@@ -1,0 +1,60 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --canvas: 255 255 255;
+  --surface: 255 255 255;
+  --ink: 55 53 47;
+  --muted: 107 107 103;
+  --border: 233 233 231;
+
+  /*
+   * ponytail: HeroUI's default primary is a fixed blue with no dark variant, so buttons/radios/
+   * selects/focus rings ignore our theme -> remap the whole primary ramp onto the neutral palette
+   * (same warm-gray hue as --ink). Values are HeroUI's `H S% L%` format, not our `R G B`.
+   * -> drop this block if we ever adopt a real brand colour via the heroui() theme plugin.
+   */
+  --heroui-primary: 45 7.84% 20%;
+  --heroui-primary-foreground: 45 30% 98%;
+  --heroui-primary-50: 45 20% 97%;
+  --heroui-primary-100: 45 14% 93%;
+  --heroui-primary-200: 45 11% 87%;
+  --heroui-primary-300: 45 9% 78%;
+  --heroui-primary-400: 45 8% 66%;
+  --heroui-primary-500: 45 8% 52%;
+  --heroui-primary-600: 45 8% 38%;
+  --heroui-primary-700: 45 8% 28%;
+  --heroui-primary-800: 45 8% 22%;
+  --heroui-primary-900: 45 8% 15%;
+}
+
+.dark {
+  color-scheme: dark;
+  --canvas: 25 25 25;
+  --surface: 32 32 32;
+  --ink: 233 233 231;
+  --muted: 155 155 155;
+  --border: 47 47 47;
+
+  /* Inverted neutral ramp: the "solid" button goes light-on-dark instead of dark-on-light. */
+  --heroui-primary: 60 0.43% 90.98%;
+  --heroui-primary-foreground: 0 0% 9.8%;
+  --heroui-primary-50: 0 0% 15%;
+  --heroui-primary-100: 0 0% 20%;
+  --heroui-primary-200: 0 0% 27%;
+  --heroui-primary-300: 0 0% 36%;
+  --heroui-primary-400: 0 0% 48%;
+  --heroui-primary-500: 0 0% 62%;
+  --heroui-primary-600: 0 0% 72%;
+  --heroui-primary-700: 0 0% 80%;
+  --heroui-primary-800: 0 0% 86%;
+  --heroui-primary-900: 0 0% 92%;
+}
+
+html,
+body {
+  background-color: rgb(var(--canvas));
+  color: rgb(var(--ink));
+}

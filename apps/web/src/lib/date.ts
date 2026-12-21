@@ -1,0 +1,44 @@
+// All app dates are plain `YYYY-MM-DD` strings interpreted as Asia/Bangkok days.
+
+const DAY_MONTH = new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' });
+const FULL = new Intl.DateTimeFormat('th-TH', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'Asia/Bangkok',
+});
+const MONTH_YEAR = new Intl.DateTimeFormat('th-TH', { month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' });
+
+/** `YYYY-MM-DD` -> Date at Bangkok midnight (offset is fixed, no DST in TH). */
+export function toBangkokDate(iso: string): Date {
+  return new Date(`${iso}T00:00:00+07:00`);
+}
+
+/** e.g. 21 ธ.ค. */
+export const formatDay = (iso: string) => DAY_MONTH.format(toBangkokDate(iso));
+
+/** e.g. 21 ธันวาคม 2569 */
+export const formatFullDate = (iso: string) => FULL.format(toBangkokDate(iso));
+
+/** e.g. ธันวาคม 2569 — pass a Date pointing anywhere inside the month. */
+export const formatMonthYear = (date: Date) => MONTH_YEAR.format(date);
+
+/** Today as `YYYY-MM-DD` in Bangkok — matches `<input type="date">`. */
+export const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** `YYYY-MM-DD` from a year + 1-based month + day, built in UTC so it never shifts. */
+export const isoFromParts = (year: number, month1: number, day: number) =>
+  `${year}-${pad(month1)}-${pad(day)}`;
+
+/**
+ * เลื่อนวัน `YYYY-MM-DD` ไปข้างหน้าเป็นจำนวนเดือน (UTC ล้วน ไม่ขยับตาม timezone)
+ * ถ้าเดือนปลายทางสั้นกว่า จะถูก clamp ไปวันสุดท้ายของเดือนนั้น (31 ม.ค. +1 เดือน -> 28/29 ก.พ.)
+ */
+export function addMonths(iso: string, months: number): string {
+  const [year, month1, day] = iso.split('-').map(Number);
+  const target = new Date(Date.UTC(year, month1 - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  return isoFromParts(target.getUTCFullYear(), target.getUTCMonth() + 1, Math.min(day, lastDay));
+}

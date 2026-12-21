@@ -1,0 +1,43 @@
+export const APP_NAME = 'Expense Planner';
+
+export type DbState = 'disconnected' | 'connected' | 'connecting' | 'disconnecting' | 'unknown';
+
+/** Shape returned by the API `GET /health` endpoint and consumed by the web home page. */
+export interface HealthStatus {
+  status: 'ok' | 'error';
+  service: 'api';
+  db: DbState;
+  time: string;
+}
+
+/**
+ * Formats integer satang as Thai baht. Split into integer/fraction parts on purpose:
+ * never route money through floating point, even for display.
+ */
+export function formatTHB(satang: number): string {
+  const sign = satang < 0 ? '-' : '';
+  const abs = Math.abs(Math.trunc(satang));
+  const baht = new Intl.NumberFormat('th-TH').format(Math.trunc(abs / 100));
+  const cents = String(abs % 100).padStart(2, '0');
+  return `${sign}฿${baht}.${cents}`;
+}
+
+/**
+ * Parses a user-typed baht amount ("1,200.5") into integer satang.
+ * Digit-by-digit on purpose: no parseFloat, so 0.1 + 0.2 style drift cannot happen.
+ * Returns null when the input is not a plain non-negative amount with at most 2 decimals.
+ */
+export function parseTHB(text: string): number | null {
+  const cleaned = text.trim().replace(/,/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  const [baht, cents = ''] = cleaned.split('.');
+  return Number(baht) * 100 + Number(cents.padEnd(2, '0'));
+}
+
+/**
+ * ยอดคงเหลือหลังจ่ายค่างวดหนึ่งงวด. ตัดไม่เกินยอดคงเหลือ (ไม่ติดลบ) — integer satang ล้วน
+ * 0 หมายถึงชำระครบแล้ว
+ */
+export function remainingAfterPayment(outstandingSatang: number, paymentSatang: number): number {
+  return Math.max(0, outstandingSatang - paymentSatang);
+}

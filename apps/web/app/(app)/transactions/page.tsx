@@ -1,0 +1,342 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Card, CardBody, Input, Pagination, Tab, Tabs } from '@heroui/react';
+import { formatTHB } from '@expense-planner/shared';
+import { formatFullDate, formatMonthYear, isoFromParts, todayISO } from '@/lib/date';
+import { AddTransactionSheet } from '@/components/add-transaction-sheet';
+import { SectionTabs } from '@/components/section-tabs';
+import {
+  loadTransactions,
+  saveTransactions,
+  SEED_TRANSACTIONS,
+  type Transaction,
+} from '@/mock/transactions';
+
+type Filter = 'all' | 'expense' | 'income';
+
+const CARD = 'border border-border bg-surface';
+const WEEKDAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+/** วันต่อหน้า: เกินกว่านี้จึงแบ่งหน้า */
+const DAYS_PER_PAGE = 5;
+
+const amountClass = (satang: number) =>
+  satang < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400';
+
+/** 6-row month grid; built in UTC so the layout never shifts with the runtime timezone. */
+function monthMatrix(year: number, month1: number): (number | null)[][] {
+  const startPad = new Date(Date.UTC(year, month1 - 1, 1)).getUTCDay();
+  const daysInMonth = new Date(Date.UTC(year, month1, 0)).getUTCDate();
+  const cells: (number | null)[] = Array(startPad).fill(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+  while (cells.length % 7 !== 0) cells.push(null);
+  const weeks: (number | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+export default function TransactionsPage() {
+  const today = todayISO();
+  const [items, setItems] = useState<Transaction[]>(SEED_TRANSACTIONS);
+  const [year, setYear] = useState(() => Number(today.slice(0, 4)));
+  const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
+  /** null = โชว์ทั้งเดือน, ระบุ ISO = โชว์เฉพาะวันนั้น */
+  const [selected, setSelected] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  const [isAdding, setIsAdding] = useState(false);
+  /** ปฏิทินพับไว้ก่อน — กดที่แถบจึงขยายออกมาเลือกวัน */
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+
+  useEffect(() => {
+    const stored = loadTransactions();
+    if (stored) setItems(stored);
+  }, []);
+
+  function addTransaction(tx: Transaction) {
+    const next = [tx, ...items];
+    setItems(next);
+    saveTransactions(next);
+  }
+
+  const byDate = useMemo(() => {
+    const map = new Map<string, Transaction[]>();
+    for (const tx of items) {
+      const list = map.get(tx.date);
+      if (list) list.push(tx);
+      else map.set(tx.date, [tx]);
+    }
+    return map;
+  }, [items]);
+
+  function moveMonth(delta: number) {
+    const next = new Date(Date.UTC(year, month - 1 + delta, 1));
+    setYear(next.getUTCFullYear());
+    setMonth(next.getUTCMonth() + 1);
+    setSelected(null);
+  }
+
+  const monthPrefix = `${year}-${String(month).padStart(2, '0')}`;
+
+  // เปลี่ยนเดือน/วันที่เลือก/ตัวกรอง/คำค้น -> กลับไปหน้าแรก
+  useEffect(() => {
+    setPage(1);
+  }, [monthPrefix, selected, filter, query]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return items.filter((tx) => {
+      if (!tx.date.startsWith(monthPrefix)) return false;
+      if (selected && tx.date !== selected) return false;
+      if (filter === 'expense' && tx.amountSatang >= 0) return false;
+      if (filter === 'income' && tx.amountSatang <= 0) return false;
+      return !q || `${tx.name} ${tx.category}`.toLowerCase().includes(q);
+    });
+  }, [items, monthPrefix, selected, filter, query]);
+
+  const income = visible.reduce((s, t) => (t.amountSatang > 0 ? s + t.amountSatang : s), 0);
+  const expense = visible.reduce((s, t) => (t.amountSatang < 0 ? s + Math.abs(t.amountSatang) : s), 0);
+
+  const groups = useMemo(() => {
+    const map = new Map<string, Transaction[]>();
+    for (const tx of visible) {
+      const list = map.get(tx.date);
+      if (list) list.push(tx);
+      else map.set(tx.date, [tx]);
+    }
+    return [...map.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
+  }, [visible]);
+
+  const pageCount = Math.max(1, Math.ceil(groups.length / DAYS_PER_PAGE));
+  const shownGroups = groups.slice((page - 1) * DAYS_PER_PAGE, page * DAYS_PER_PAGE);
+
+  const weeks = monthMatrix(year, month);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="sr-only">รายการ</h1>
+      <SectionTabs />
+
+      <Card shadow="none" className={CARD}>
+        <CardBody className="p-0">
+          <button
+            type="button"
+            aria-expanded={isCalendarOpen}
+            aria-controls="tx-calendar"
+            onClick={() => setIsCalendarOpen((open) => !open)}
+            className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left"
+          >
+            <span className="flex items-center gap-2">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                aria-hidden="true"
+                className="size-5 shrink-0 text-muted"
+              >
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M8 3v4M16 3v4M3 10h18" strokeLinecap="round" />
+              </svg>
+              <span className="text-sm font-medium">
+                {selected
+                  ? formatFullDate(selected)
+                  : `ทั้งเดือน · ${formatMonthYear(new Date(Date.UTC(year, month - 1, 1)))}`}
+              </span>
+            </span>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              aria-hidden="true"
+              className={`size-5 shrink-0 text-muted transition-transform ${isCalendarOpen ? 'rotate-180' : ''}`}
+            >
+              <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+
+          {isCalendarOpen && (
+            <div id="tx-calendar" className="flex flex-col gap-4 border-t border-border p-4">
+              <div className="flex items-center justify-between">
+                <Button
+                  isIconOnly
+                  variant="light"
+                  aria-label="เดือนก่อนหน้า"
+                  className="size-11"
+                  onPress={() => moveMonth(-1)}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
+                    <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </Button>
+                <span className="font-medium">{formatMonthYear(new Date(Date.UTC(year, month - 1, 1)))}</span>
+                <Button
+                  isIconOnly
+                  variant="light"
+                  aria-label="เดือนถัดไป"
+                  className="size-11"
+                  onPress={() => moveMonth(1)}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
+                    <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1 text-center text-xs text-muted">
+                {WEEKDAYS.map((d) => (
+                  <span key={d}>{d}</span>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-1">
+                {weeks.flat().map((day, i) => {
+                  if (day === null) return <span key={i} />;
+                  const iso = isoFromParts(year, month, day);
+                  const list = byDate.get(iso) ?? [];
+                  const net = list.reduce((s, t) => s + t.amountSatang, 0);
+                  const isToday = iso === today;
+                  const isSelected = iso === selected;
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      // แตะวันเดิมซ้ำ = ยกเลิก กลับไปโชว์ทั้งเดือน; เลือกวันแล้วพับปฏิทินกลับ
+                      onClick={() => {
+                        setSelected((prev) => (prev === iso ? null : iso));
+                        setIsCalendarOpen(false);
+                      }}
+                      aria-label={formatFullDate(iso)}
+                      aria-pressed={isSelected}
+                      className={`flex aspect-square flex-col items-center justify-center gap-0.5 rounded-md text-sm transition-colors ${
+                        isSelected
+                          ? 'bg-ink font-medium text-canvas'
+                          : isToday
+                            ? 'bg-black/5 dark:bg-white/10'
+                            : 'hover:bg-black/5 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="tabular-nums">{day}</span>
+                      {list.length > 0 && (
+                        <span className={`size-1.5 rounded-full ${net < 0 ? 'bg-rose-500' : 'bg-emerald-500'}`} />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </CardBody>
+      </Card>
+
+      {selected && (
+        <div className="flex min-h-11 items-center justify-end">
+          <Button size="sm" variant="light" className="min-h-11" onPress={() => setSelected(null)}>
+            แสดงทั้งเดือน
+          </Button>
+        </div>
+      )}
+
+      <Card shadow="none" className={CARD}>
+        <CardBody className="flex-row items-center justify-between gap-3 p-4">
+          <span className="flex flex-col">
+            <span className="text-xs text-muted">รายรับ</span>
+            <span className="tabular-nums text-emerald-600 dark:text-emerald-400">{formatTHB(income)}</span>
+          </span>
+          <span className="flex flex-col items-end">
+            <span className="text-xs text-muted">รายจ่าย</span>
+            <span className="tabular-nums text-rose-600 dark:text-rose-400">{formatTHB(expense)}</span>
+          </span>
+        </CardBody>
+      </Card>
+
+      <Input
+        aria-label="ค้นหารายการ"
+        placeholder="ค้นหาชื่อหรือหมวดหมู่"
+        value={query}
+        onValueChange={setQuery}
+        isClearable
+        onClear={() => setQuery('')}
+      />
+
+      <Tabs
+        aria-label="กรองประเภทรายการ"
+        variant="light"
+        selectedKey={filter}
+        onSelectionChange={(key) => setFilter(key as Filter)}
+      >
+        <Tab key="all" title="ทั้งหมด" />
+        <Tab key="expense" title="รายจ่าย" />
+        <Tab key="income" title="รายรับ" />
+      </Tabs>
+
+      {groups.length === 0 ? (
+        <p className="text-sm text-muted">ไม่พบรายการที่ตรงกับเงื่อนไข</p>
+      ) : (
+        <>
+          {shownGroups.map(([date, list]) => (
+            <section key={date} className="flex flex-col gap-2">
+              <h2 className="text-sm font-medium text-muted">{formatFullDate(date)}</h2>
+              <Card shadow="none" className={CARD}>
+                <CardBody className="divide-y divide-border p-0">
+                  {list.map((tx) => (
+                    <div key={tx.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                      <span className="flex flex-col">
+                        <span className="font-medium">{tx.name}</span>
+                        <span className="text-xs text-muted">{tx.category}</span>
+                      </span>
+                      <span className={`tabular-nums ${amountClass(tx.amountSatang)}`}>
+                        {formatTHB(tx.amountSatang)}
+                      </span>
+                    </div>
+                  ))}
+                </CardBody>
+              </Card>
+            </section>
+          ))}
+
+          {pageCount > 1 && (
+            <Pagination
+              aria-label="แบ่งหน้ารายการ"
+              className="self-center"
+              size="sm"
+              showControls
+              total={pageCount}
+              page={page}
+              onChange={setPage}
+            />
+          )}
+        </>
+      )}
+
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-20 mx-auto w-full max-w-md px-5">
+        <Button
+          color="primary"
+          radius="full"
+          className="pointer-events-auto h-12 w-full text-base font-medium shadow-lg"
+          onPress={() => setIsAdding(true)}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            className="size-5"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          เพิ่มรายการ
+        </Button>
+      </div>
+
+      <AddTransactionSheet
+        isOpen={isAdding}
+        onClose={() => setIsAdding(false)}
+        onSubmit={addTransaction}
+      />
+    </div>
+  );
+}

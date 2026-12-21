@@ -1,0 +1,206 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import {
+  Button,
+  Input,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+  Select,
+  SelectItem,
+} from '@heroui/react';
+import { parseTHB } from '@expense-planner/shared';
+import { DEBT_KIND_LABEL, THAI_BANKS, type Debt, type DebtKind } from '@/mock/finance';
+
+const KINDS: DebtKind[] = ['credit-card', 'loan', 'installment'];
+
+/** `<input type="date">` needs YYYY-MM-DD, and the app runs on Bangkok time. */
+const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+
+/** satang -> ข้อความบาทสำหรับ prefill — แยกจำนวนเต็ม/ทศนิยม ไม่ผ่านทศนิยมลอยตัว */
+function bahtText(satang: number): string {
+  const abs = Math.abs(Math.trunc(satang));
+  const baht = Math.trunc(abs / 100);
+  const cents = abs % 100;
+  return cents === 0 ? String(baht) : `${baht}.${String(cents).padStart(2, '0')}`;
+}
+
+interface Props {
+  isOpen: boolean;
+  onClose: () => void;
+  onSubmit: (debt: Debt) => void;
+  /** ส่งมาเมื่อเป็นการแก้ไขหนี้เดิม */
+  initial?: Debt | null;
+}
+
+export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
+  const [name, setName] = useState(initial?.name ?? '');
+  const [kind, setKind] = useState<DebtKind>(initial?.kind ?? 'credit-card');
+  const [outstanding, setOutstanding] = useState(initial ? bahtText(initial.outstandingSatang) : '');
+  const [limit, setLimit] = useState(initial ? bahtText(initial.totalSatang) : '');
+  const [installment, setInstallment] = useState(initial ? bahtText(initial.minPaymentSatang) : '');
+  const [dueDate, setDueDate] = useState(initial?.dueDate ?? todayISO());
+  const [bankCode, setBankCode] = useState(initial?.bankCode ?? THAI_BANKS[0].code);
+  const [submitted, setSubmitted] = useState(false);
+
+  const outstandingSatang = parseTHB(outstanding);
+  const limitSatang = parseTHB(limit);
+  const installmentSatang = parseTHB(installment);
+
+  const amountError = (value: string, satang: number | null) =>
+    !value.trim()
+      ? 'กรอกจำนวนเงิน'
+      : satang === null
+        ? 'ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง'
+        : satang <= 0
+          ? 'จำนวนเงินต้องมากกว่า 0'
+          : undefined;
+
+  const outstandingError =
+    amountError(outstanding, outstandingSatang) ??
+    (outstandingSatang !== null && limitSatang !== null && outstandingSatang > limitSatang
+      ? 'ยอดคงเหลือต้องไม่เกินวงเงิน/ยอดตั้งต้น'
+      : undefined);
+  const limitError = amountError(limit, limitSatang);
+  const installmentError = amountError(installment, installmentSatang);
+  const nameError = name.trim() ? undefined : 'กรอกชื่อหนี้';
+  const dateError = dueDate ? undefined : 'เลือกวันครบกำหนด';
+
+  function close() {
+    onClose();
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setSubmitted(true);
+    if (outstandingError || limitError || installmentError || nameError || dateError) return;
+    if (outstandingSatang === null || limitSatang === null || installmentSatang === null) return;
+
+    onSubmit({
+      id: initial?.id ?? crypto.randomUUID(),
+      name: name.trim(),
+      kind,
+      outstandingSatang,
+      totalSatang: limitSatang,
+      minPaymentSatang: installmentSatang,
+      dueDate,
+      bankCode,
+    });
+    close();
+  }
+
+  return (
+    <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()} size="lg" scrollBehavior="inside">
+      <ModalContent>
+        <form onSubmit={handleSubmit} noValidate>
+          <ModalHeader className="text-lg">{initial ? 'แก้ไขหนี้' : 'เพิ่มหนี้'}</ModalHeader>
+          <ModalBody className="gap-5">
+            <Input
+              label="ชื่อหนี้"
+              isRequired
+              autoComplete="off"
+              value={name}
+              onValueChange={setName}
+              isInvalid={submitted && Boolean(nameError)}
+              errorMessage={submitted ? nameError : undefined}
+            />
+
+            <Select
+              label="ประเภทหนี้"
+              selectedKeys={[kind]}
+              onSelectionChange={(keys) => setKind(Array.from(keys)[0] as DebtKind)}
+            >
+              {KINDS.map((k) => (
+                <SelectItem key={k}>{DEBT_KIND_LABEL[k]}</SelectItem>
+              ))}
+            </Select>
+
+            <Input
+              label="ยอดคงเหลือ"
+              isRequired
+              inputMode="decimal"
+              autoComplete="off"
+              startContent={<span className="text-muted">฿</span>}
+              value={outstanding}
+              onValueChange={setOutstanding}
+              isInvalid={submitted && Boolean(outstandingError)}
+              errorMessage={submitted ? outstandingError : undefined}
+            />
+
+            <Input
+              label="วงเงิน / ยอดตั้งต้น"
+              isRequired
+              inputMode="decimal"
+              autoComplete="off"
+              startContent={<span className="text-muted">฿</span>}
+              value={limit}
+              onValueChange={setLimit}
+              isInvalid={submitted && Boolean(limitError)}
+              errorMessage={submitted ? limitError : undefined}
+            />
+
+            <Input
+              label="ผ่อนต่องวด"
+              isRequired
+              inputMode="decimal"
+              autoComplete="off"
+              startContent={<span className="text-muted">฿</span>}
+              value={installment}
+              onValueChange={setInstallment}
+              isInvalid={submitted && Boolean(installmentError)}
+              errorMessage={submitted ? installmentError : undefined}
+            />
+
+            <Input
+              label="วันครบกำหนดครั้งถัดไป"
+              isRequired
+              type="date"
+              value={dueDate}
+              onValueChange={setDueDate}
+              isInvalid={submitted && Boolean(dateError)}
+              errorMessage={submitted ? dateError : undefined}
+            />
+
+            <Select
+              label="ต้องชำระกับธนาคาร"
+              isRequired
+              selectedKeys={[bankCode]}
+              onSelectionChange={(keys) => setBankCode(String(Array.from(keys)[0]))}
+              renderValue={(items) =>
+                items.map((item) => {
+                  const bank = THAI_BANKS.find((b) => b.code === item.key);
+                  return (
+                    <span key={item.key} className="flex items-center gap-2">
+                      <span className="size-2.5 rounded-full" style={{ backgroundColor: bank?.color }} />
+                      {bank?.name}
+                    </span>
+                  );
+                })
+              }
+            >
+              {THAI_BANKS.map((bank) => (
+                <SelectItem key={bank.code} textValue={bank.name}>
+                  <span className="flex items-center gap-2">
+                    <span className="size-2.5 rounded-full" style={{ backgroundColor: bank.color }} />
+                    {bank.name}
+                  </span>
+                </SelectItem>
+              ))}
+            </Select>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="light" className="min-h-11" onPress={close}>
+              ยกเลิก
+            </Button>
+            <Button type="submit" color="primary" className="min-h-11">
+              บันทึก
+            </Button>
+          </ModalFooter>
+        </form>
+      </ModalContent>
+    </Modal>
+  );
+}
