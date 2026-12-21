@@ -42,10 +42,13 @@ export function loadTransactions(): Transaction[] | null {
   }
 }
 
-export function saveTransactions(items: Transaction[]): void {
+/** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
+export function saveTransactions(items: Transaction[]): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    return true;
   } catch {
-    // ponytail: private mode / quota exceeded -> keep this session in memory only
+    // ponytail: private mode / quota exceeded -> keep this session in memory only (user gets a danger toast)
+    return false;
   }
 }

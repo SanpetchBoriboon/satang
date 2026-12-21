@@ -1,17 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Button, Card, CardBody, Progress } from '@heroui/react';
-import { formatTHB } from '@expense-planner/shared';
-import { formatDay } from '@/lib/date';
+import { Button, Card, CardBody, Checkbox, Progress } from '@heroui/react';
+import { formatTHB, remainingAfterPayment } from '@expense-planner/shared';
+import { addMonths, formatDay } from '@/lib/date';
+import { notifySaved } from '@/lib/toast';
 import { DEBTS, DEBT_KIND_LABEL, loadDebts, saveDebts, type Debt } from '@/mock/finance';
-import {
-  SEED_RECURRING,
-  loadRecurring,
-  recurringFromDebt,
-  saveRecurring,
-} from '@/mock/recurring';
+import { recordPayment } from '@/mock/payments';
 import { DebtSheet } from '@/components/debt-sheet';
+import { ExtraPaymentModal } from '@/components/extra-payment-modal';
 
 const CARD = 'border border-border bg-surface';
 
@@ -21,6 +18,8 @@ export default function DebtsPage() {
   const [editing, setEditing] = useState<Debt | null>(null);
   // เปลี่ยน key ทุกครั้งที่เปิด เพื่อให้ฟอร์ม remount และไม่ค้างค่าเดิม
   const [formId, setFormId] = useState(0);
+  /** หนี้ที่กำลังชำระโป๊ะ (เปิด popup) */
+  const [extraFor, setExtraFor] = useState<Debt | null>(null);
 
   useEffect(() => {
     const stored = loadDebts();
@@ -43,21 +42,36 @@ export default function DebtsPage() {
   }
 
   function upsert(debt: Debt) {
-    const next = debts.some((d) => d.id === debt.id)
+    const isEdit = debts.some((d) => d.id === debt.id);
+    const next = isEdit
       ? debts.map((d) => (d.id === debt.id ? debt : d))
       : [debt, ...debts];
     setDebts(next);
-    saveDebts(next);
-
-    // link กับรายการประจำ: หนี้เป็นตัวหลัก -> create/update ค่างวดที่ผูกด้วย id r-<debtId>
-    const linked = recurringFromDebt(debt);
-    const recurring = loadRecurring() ?? SEED_RECURRING;
-    const nextRecurring = recurring.some((r) => r.id === linked.id)
-      ? recurring.map((r) => (r.id === linked.id ? linked : r))
-      : [linked, ...recurring];
-    saveRecurring(nextRecurring);
-
+    notifySaved(saveDebts(next), isEdit ? 'บันทึกการแก้ไขหนี้แล้ว' : 'เพิ่มหนี้แล้ว', debt.name);
     setIsOpen(false);
+  }
+
+  /**
+   * ชำระหนึ่งงวด (ค่าเริ่มต้น = ยอดขั้นต่ำ) หรือโป๊ะ (ส่งยอดที่จ่ายจริงมา): ตัดยอดคงเหลือตามที่จ่าย
+   * แล้วเลื่อนวันครบกำหนดไปเดือนถัดไปหนึ่งเดือน — จ่ายจนเหลือ 0 = ผ่อนครบ หยุดที่วันเดิม
+   */
+  function pay(debt: Debt, amountSatang = debt.minPaymentSatang) {
+    const remaining = remainingAfterPayment(debt.outstandingSatang, amountSatang);
+    // จ่ายจริง = ส่วนที่ตัดออกได้ (งวดสุดท้ายเหลือน้อยกว่าหนึ่งงวด จ่ายแค่ที่เหลือ)
+    const paidSatang = debt.outstandingSatang - remaining;
+    const cleared = remaining === 0;
+    const next = debts.map((d) =>
+      d.id === debt.id
+        ? { ...d, outstandingSatang: remaining, dueDate: cleared ? d.dueDate : addMonths(d.dueDate, 1) }
+        : d,
+    );
+    setDebts(next);
+    const saved = recordPayment({ sourceId: debt.id, name: debt.name, kind: 'debt', amountSatang: paidSatang });
+    notifySaved(
+      saveDebts(next) && saved,
+      `ชำระ ${debt.name} แล้ว`,
+      `${formatTHB(paidSatang)}${cleared ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
+    );
   }
 
   return (
@@ -77,6 +91,7 @@ export default function DebtsPage() {
       <section className="flex flex-col gap-3">
         {debts.map((debt) => {
           const pct = Math.round((debt.outstandingSatang / debt.totalSatang) * 100);
+          const finished = debt.outstandingSatang === 0;
           return (
             <Card
               key={debt.id}
@@ -90,7 +105,12 @@ export default function DebtsPage() {
                   <span className="flex flex-col">
                     <span className="font-medium">{debt.name}</span>
                     <span className="text-xs text-muted">
-                      {DEBT_KIND_LABEL[debt.kind]} · ครบกำหนด {formatDay(debt.dueDate)}
+                      {DEBT_KIND_LABEL[debt.kind]} ·{' '}
+                      {finished ? (
+                        <span className="text-emerald-600 dark:text-emerald-400">ผ่อนครบทุกงวดแล้ว</span>
+                      ) : (
+                        `ครบกำหนด ${formatDay(debt.dueDate)}`
+                      )}
                     </span>
                   </span>
                   <span className="font-medium tabular-nums">{formatTHB(debt.outstandingSatang)}</span>
@@ -104,13 +124,38 @@ export default function DebtsPage() {
                     {pct}% ของ{debt.kind === 'credit-card' ? 'วงเงิน' : 'ยอดตั้งต้น'}
                   </span>
                 </div>
+
+                {/* กัน event ไม่ให้ทะลุไปเปิดฟอร์มแก้ไขของการ์ด; ผ่อนครบแล้วไม่มีปุ่ม */}
+                {!finished && (
+                  <div
+                    className="flex items-center justify-between gap-2 border-t border-border pt-3"
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <Checkbox
+                      size="sm"
+                      radius="full"
+                      color="success"
+                      lineThrough
+                      // ติ๊กไม่ค้าง: กดแล้วบันทึกทันที งวดถัดไปกลายเป็น "ยังไม่ชำระ" จึงกลับเป็นไม่ติ๊ก
+                      isSelected={false}
+                      onValueChange={() => pay(debt)}
+                      classNames={{ label: 'text-xs text-ink' }}
+                    >
+                      ชำระแล้ว
+                    </Checkbox>
+                    <Button size="sm" variant="flat" className="min-h-11" onPress={() => setExtraFor(debt)}>
+                      ชำระโป๊ะ
+                    </Button>
+                  </div>
+                )}
               </CardBody>
             </Card>
           );
         })}
       </section>
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-20 mx-auto w-full max-w-md px-5">
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5">
         <Button
           color="primary"
           radius="full"
@@ -130,6 +175,18 @@ export default function DebtsPage() {
           เพิ่มหนี้
         </Button>
       </div>
+
+      {extraFor && (
+        <ExtraPaymentModal
+          key={extraFor.id}
+          isOpen
+          onClose={() => setExtraFor(null)}
+          onConfirm={(paidSatang) => pay(extraFor, paidSatang)}
+          name={extraFor.name}
+          installmentSatang={extraFor.minPaymentSatang}
+          outstandingSatang={extraFor.outstandingSatang}
+        />
+      )}
 
       <DebtSheet
         key={formId}

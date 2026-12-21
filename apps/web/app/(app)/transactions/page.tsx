@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, CardBody, Input, Pagination, Tab, Tabs } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
 import { formatFullDate, formatMonthYear, isoFromParts, todayISO } from '@/lib/date';
+import { notifySaved } from '@/lib/toast';
 import { AddTransactionSheet } from '@/components/add-transaction-sheet';
 import { SectionTabs } from '@/components/section-tabs';
 import {
@@ -57,7 +58,7 @@ export default function TransactionsPage() {
   function addTransaction(tx: Transaction) {
     const next = [tx, ...items];
     setItems(next);
-    saveTransactions(next);
+    notifySaved(saveTransactions(next), 'เพิ่มรายการแล้ว', `${tx.name} ${formatTHB(tx.amountSatang)}`);
   }
 
   const byDate = useMemo(() => {
@@ -311,7 +312,7 @@ export default function TransactionsPage() {
         </>
       )}
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-20 mx-auto w-full max-w-md px-5">
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5">
         <Button
           color="primary"
           radius="full"

@@ -2,7 +2,7 @@
 
 Mobile-first personal finance planning app (Thai UI, THB, Asia/Bangkok).
 
-**Status:** Phase 0 — Scaffold only. No features yet.
+**Status:** Track A (UI-first) — หน้าเว็บทำงานบน mock + localStorage, API มีแค่ `/health`.
 
 ## Stack
 
@@ -67,10 +67,27 @@ AGENTS.md         Ponytail working agreement
 
 ## Roadmap
 
-- Phase 0 — Scaffold (current)
-- Phase 1 — Auth (email + password) + user-scoped guards
-- Phase 2 — Banks seed + payment methods + transactions + categories + Home
-- Phase 3 — Subscriptions + Calendar
-- Phase 4 — Loans / credit card installments / statements + calculator + tests
-- Phase 4b — Investment plans, contributions, manual valuation
-- Phase 5 — Social login + fly.io deploy
+ทำ UI ให้ครบทุกฟีเจอร์ก่อน (บน mock) แล้วค่อยต่อ service หลังบ้านทีละโดเมน
+
+**กติกาของ Track A** เพื่อให้สลับไปใช้ API ได้โดยไม่ต้องรื้อ UI:
+- type / zod schema ของทุก entity อยู่ใน `packages/shared` และ mock ต้องใช้ type เหล่านี้ เพื่อให้ schema เหล่านี้เป็นสัญญาของ API ด้วย
+- ทุกหน้าอ่านและเขียนข้อมูลผ่านฟังก์ชัน `load*` / `save*` ใน `apps/web/src/mock/` เท่านั้น ฟังก์ชันพวกนี้คือจุดเดียวที่ต้องเปลี่ยนเป็น fetch ตอนต่อ API
+- ฟังก์ชันคำนวณเงินอยู่ใน `packages/shared` (คิดเป็น satang) และต้องมีเทสต์ตั้งแต่ Track A
+
+### Track A — UI (mock + localStorage)
+
+- Phase 0 — Scaffold ✅
+- Phase A1 — Home + transactions + categories + payment methods + banks (ย้าย Thai bank seed ไป `packages/shared`)
+- Phase A2 — Subscriptions / recurring + Calendar
+- Phase A3 — Loans / credit card installments / statements + calculator (calc + tests ใน shared)
+- Phase A4 — Investment plans, contributions, manual valuation
+- Phase A5 — Auth screens: login / register / social-login buttons (UI only, mock session)
+
+### Track B — Backend (NestJS + MongoDB) แล้วสลับ mock เป็น API
+
+- Phase B1 — Auth (email + password) + user-scoped guards → ต่อหน้า login / register
+- Phase B2 — Banks seed + payment methods + transactions + categories → แทน mock ของ A1
+- Phase B3 — Subscriptions + Calendar → แทน mock ของ A2
+- Phase B4 — Loans / installments / statements → แทน mock ของ A3
+- Phase B5 — Investments → แทน mock ของ A4
+- Phase B6 — Social login + fly.io deploy

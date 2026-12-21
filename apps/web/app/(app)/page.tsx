@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, CardBody } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
+import { notifySaved } from '@/lib/toast';
 import { AddTransactionSheet } from '@/components/add-transaction-sheet';
-import { loadPayments, type PaymentRecord } from '@/mock/payments';
-import { RECURRING_KIND_LABEL } from '@/mock/recurring';
+import { loadPayments, PAYMENT_KIND_LABEL, type PaymentRecord } from '@/mock/payments';
 import {
   loadTransactions,
   saveTransactions,
@@ -75,7 +75,7 @@ export default function OverviewPage() {
   function addTransaction(tx: Transaction) {
     const next = [tx, ...items];
     setItems(next);
-    saveTransactions(next);
+    notifySaved(saveTransactions(next), 'เพิ่มรายการแล้ว', `${tx.name} ${formatTHB(tx.amountSatang)}`);
   }
 
   return (
@@ -135,7 +135,7 @@ export default function OverviewPage() {
           <CardBody className="divide-y divide-border p-0">
             {paymentsByMonth.length === 0 ? (
               <p className="px-4 py-3 text-sm text-muted">
-                ยังไม่มีประวัติ — กด “ชำระแล้ว” ในหน้ารายการประจำ
+                ยังไม่มีประวัติ — กด “ชำระแล้ว” ในหน้าหนี้หรือรายการประจำ
               </p>
             ) : (
               paymentsByMonth.map(([month, group]) => (
@@ -151,7 +151,7 @@ export default function OverviewPage() {
                       <span className="flex flex-col">
                         <span className="font-medium">{payment.name}</span>
                         <span className="text-xs text-muted">
-                          {RECURRING_KIND_LABEL[payment.kind]} · {formatDay(payment.paidAt)}
+                          {PAYMENT_KIND_LABEL[payment.kind]} · {formatDay(payment.paidAt)}
                         </span>
                       </span>
                       <span className="tabular-nums text-rose-600 dark:text-rose-400">
@@ -193,7 +193,7 @@ export default function OverviewPage() {
         </Card>
       </section>
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-20 mx-auto w-full max-w-md px-5">
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5">
         <Button
           color="primary"
           radius="full"

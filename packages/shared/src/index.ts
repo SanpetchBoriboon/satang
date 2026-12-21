@@ -41,3 +41,18 @@ export function parseTHB(text: string): number | null {
 export function remainingAfterPayment(outstandingSatang: number, paymentSatang: number): number {
   return Math.max(0, outstandingSatang - paymentSatang);
 }
+
+/**
+ * แยกยอด "ชำระโป๊ะ" เป็นค่างวด + ชำระเพิ่มเติม (integer satang ล้วน)
+ * งวดสุดท้ายที่ยอดคงเหลือน้อยกว่าค่างวด: ค่างวด = ยอดคงเหลือ
+ * คืน null เมื่อจ่ายน้อยกว่าค่างวด หรือเกินยอดคงเหลือ
+ */
+export function splitExtraPayment(
+  outstandingSatang: number,
+  installmentSatang: number,
+  paidSatang: number,
+): { installmentSatang: number; extraSatang: number } | null {
+  const due = Math.min(installmentSatang, outstandingSatang);
+  if (!Number.isInteger(paidSatang) || paidSatang < due || paidSatang > outstandingSatang) return null;
+  return { installmentSatang: due, extraSatang: paidSatang - due };
+}

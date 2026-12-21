@@ -110,11 +110,14 @@ export function loadDebts(): Debt[] | null {
   }
 }
 
-export function saveDebts(items: Debt[]): void {
+/** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
+export function saveDebts(items: Debt[]): boolean {
   try {
     localStorage.setItem(DEBTS_STORAGE_KEY, JSON.stringify(items));
+    return true;
   } catch {
-    // ponytail: private mode / quota exceeded -> keep this session in memory only
+    // ponytail: private mode / quota exceeded -> keep this session in memory only (user gets a danger toast)
+    return false;
   }
 }
 

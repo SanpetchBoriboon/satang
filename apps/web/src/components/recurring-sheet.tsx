@@ -9,17 +9,14 @@ import {
   ModalContent,
   ModalFooter,
   ModalHeader,
-  Radio,
-  RadioGroup,
   Select,
   SelectItem,
   Switch,
 } from '@heroui/react';
 import { parseTHB } from '@expense-planner/shared';
 import { PAYMENT_SOURCES, THAI_BANKS } from '@/mock/finance';
-import { CYCLE_LABEL, RECURRING_KIND_LABEL, type Cycle, type RecurringItem, type RecurringKind } from '@/mock/recurring';
+import { CYCLE_LABEL, type Cycle, type RecurringItem } from '@/mock/recurring';
 
-const KINDS: RecurringKind[] = ['debt', 'subscription'];
 const CYCLES: Cycle[] = ['monthly', 'yearly'];
 
 /** `<input type="date">` needs YYYY-MM-DD, and the app runs on Bangkok time. */
@@ -42,12 +39,10 @@ interface Props {
 }
 
 export function RecurringSheet({ isOpen, onClose, onSubmit, initial }: Props) {
-  const [kind, setKind] = useState<RecurringKind>(initial?.kind ?? 'debt');
   const [name, setName] = useState(initial?.name ?? '');
   const [amount, setAmount] = useState(initial ? bahtText(initial.amountSatang) : '');
   const [cycle, setCycle] = useState<Cycle>(initial?.cycle ?? 'monthly');
   const [nextDueDate, setNextDueDate] = useState(initial?.nextDueDate ?? todayISO());
-  const [bankCode, setBankCode] = useState(initial?.bankCode ?? THAI_BANKS[0].code);
   const [paymentMethodId, setPaymentMethodId] = useState(
     initial?.paymentMethodId ?? PAYMENT_SOURCES[1].id,
   );
@@ -77,12 +72,10 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial }: Props) {
     onSubmit({
       id: initial?.id ?? crypto.randomUUID(),
       name: name.trim(),
-      kind,
       amountSatang,
       cycle,
       nextDueDate,
-      bankCode: kind === 'debt' ? bankCode : undefined,
-      paymentMethodId: kind === 'subscription' ? paymentMethodId : undefined,
+      paymentMethodId,
       autoPay,
     });
     close();
@@ -94,19 +87,6 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial }: Props) {
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader className="text-lg">{initial ? 'แก้ไขรายการประจำ' : 'เพิ่มรายการประจำ'}</ModalHeader>
           <ModalBody className="gap-5">
-            <RadioGroup
-              label="ประเภท"
-              orientation="horizontal"
-              value={kind}
-              onValueChange={(value) => setKind(value as RecurringKind)}
-            >
-              {KINDS.map((k) => (
-                <Radio key={k} value={k}>
-                  {RECURRING_KIND_LABEL[k]}
-                </Radio>
-              ))}
-            </RadioGroup>
-
             <Input
               label="ชื่อรายการ"
               isRequired
@@ -149,76 +129,45 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial }: Props) {
               errorMessage={submitted ? dateError : undefined}
             />
 
-            {kind === 'debt' && (
-              <Select
-                label="ต้องชำระกับธนาคาร"
-                isRequired
-                selectedKeys={[bankCode]}
-                onSelectionChange={(keys) => setBankCode(String(Array.from(keys)[0]))}
-                renderValue={(items) =>
-                  items.map((item) => (
+          <Select
+              label="ตัดจาก"
+              isRequired
+              selectedKeys={[paymentMethodId]}
+              onSelectionChange={(keys) => setPaymentMethodId(String(Array.from(keys)[0]))}
+              renderValue={(items) =>
+                items.map((item) => {
+                  const source = PAYMENT_SOURCES.find((s) => s.id === item.key);
+                  return (
                     <span key={item.key} className="flex items-center gap-2">
-                      <span
-                        className="size-2.5 rounded-full"
-                        style={{ backgroundColor: THAI_BANKS.find((b) => b.code === item.key)?.color }}
-                      />
-                      {THAI_BANKS.find((b) => b.code === item.key)?.name}
-                    </span>
-                  ))
-                }
-              >
-                {THAI_BANKS.map((bank) => (
-                  <SelectItem key={bank.code} textValue={bank.name}>
-                    <span className="flex items-center gap-2">
-                      <span className="size-2.5 rounded-full" style={{ backgroundColor: bank.color }} />
-                      {bank.name}
-                    </span>
-                  </SelectItem>
-                ))}
-              </Select>
-            )}
-
-            {kind === 'subscription' && (
-              <Select
-                label="ตัดจาก"
-                isRequired
-                selectedKeys={[paymentMethodId]}
-                onSelectionChange={(keys) => setPaymentMethodId(String(Array.from(keys)[0]))}
-                renderValue={(items) =>
-                  items.map((item) => {
-                    const source = PAYMENT_SOURCES.find((s) => s.id === item.key);
-                    return (
-                      <span key={item.key} className="flex items-center gap-2">
-                        {source?.bankCode && (
-                          <span
-                            className="size-2.5 rounded-full"
-                            style={{ backgroundColor: THAI_BANKS.find((b) => b.code === source.bankCode)?.color }}
-                          />
-                        )}
-                        {source?.name} {source ? `(${source.detail})` : ''}
-                      </span>
-                    );
-                  })
-                }
-              >
-                {PAYMENT_SOURCES.map((source) => (
-                  <SelectItem key={source.id} textValue={`${source.name} ${source.detail}`}>
-                    <span className="flex items-center gap-2">
-                      {source.bankCode && (
+                      {source?.bankCode && (
                         <span
                           className="size-2.5 rounded-full"
                           style={{ backgroundColor: THAI_BANKS.find((b) => b.code === source.bankCode)?.color }}
                         />
                       )}
-                      <span className="flex flex-col">
-                        <span>{source.name}</span>
-                        <span className="text-xs text-muted">{source.detail}</span>
-                      </span>
+                      {source?.name} {source ? `(${source.detail})` : ''}
                     </span>
-                  </SelectItem>
-                ))}
-              </Select>
-            )}
+                  );
+                })
+              }
+            >
+              {PAYMENT_SOURCES.map((source) => (
+                <SelectItem key={source.id} textValue={`${source.name} ${source.detail}`}>
+                  <span className="flex items-center gap-2">
+                    {source.bankCode && (
+                      <span
+                        className="size-2.5 rounded-full"
+                        style={{ backgroundColor: THAI_BANKS.find((b) => b.code === source.bankCode)?.color }}
+                      />
+                    )}
+                    <span className="flex flex-col">
+                      <span>{source.name}</span>
+                      <span className="text-xs text-muted">{source.detail}</span>
+                    </span>
+                  </span>
+                </SelectItem>
+              ))}
+            </Select>
 
             <Switch isSelected={autoPay} onValueChange={setAutoPay}>
               ตัดชำระอัตโนมัติ
