@@ -7,7 +7,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "if [ -f .env ]; then set -a; . ./.env; set +a; fi; turbo run dev",
+    "dev": "if [ -f .env ]; then set -a; . ./.env; set +a; fi; export DEV_BOOT=$(date +%s)-$$; turbo run dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",

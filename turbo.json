@@ -8,7 +8,15 @@
     "dev": {
       "cache": false,
       "persistent": true,
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "passThroughEnv": [
+        "DEV_BOOT",
+        "WEB_PORT",
+        "API_PORT",
+        "NEXT_PUBLIC_API_URL",
+        "MONGODB_URI",
+        "CORS_ORIGIN"
+      ]
     },
     "typecheck": {
       "dependsOn": ["^build"]

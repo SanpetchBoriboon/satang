@@ -47,7 +47,7 @@ services:
       dockerfile: Dockerfile.dev
     restart: unless-stopped
     working_dir: /workspace
-    command: sh -c "pnpm --filter @expense-planner/shared build && pnpm --filter @expense-planner/web dev"
+    command: sh -c "export DEV_BOOT=$$(date +%s)-$$$$; pnpm --filter @expense-planner/shared build && pnpm --filter @expense-planner/web dev"
     environment:
       NODE_ENV: development
       NEXT_TELEMETRY_DISABLED: "1"
