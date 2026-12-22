@@ -152,6 +152,12 @@ const IsoDateSchema = z
     return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
   });
 
+export const BudgetSchema = z.object({
+  category: z.string().trim().min(1),
+  limitSatang: SatangSchema,
+});
+export type Budget = z.infer<typeof BudgetSchema>;
+
 export const CategorySchema = z.object({
   id: z.string().min(1),
   name: z.string().trim().min(1),

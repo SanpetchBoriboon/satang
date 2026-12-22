@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BudgetSchema,
   calculateBudgetCarryoverSatang,
   calculateLoanPlan,
   CategorySchema,
@@ -146,6 +147,13 @@ describe('calculateBudgetCarryoverSatang', () => {
 });
 
 describe('shared mock entity schemas', () => {
+  it('validates monthly budgets in integer satang', () => {
+    expect(BudgetSchema.safeParse({ category: 'อาหาร', limitSatang: 500_000 }).success).toBe(true);
+    expect(BudgetSchema.safeParse({ category: '', limitSatang: 500_000 }).success).toBe(false);
+    expect(BudgetSchema.safeParse({ category: 'อาหาร', limitSatang: -1 }).success).toBe(false);
+    expect(BudgetSchema.safeParse({ category: 'อาหาร', limitSatang: 1.5 }).success).toBe(false);
+  });
+
   it('validates Thai bank seed and payment methods by provider kind', () => {
     expect(THAI_BANKS).toHaveLength(12);
     expect(CategorySchema.safeParse({ id: 'c1', name: 'อาหาร', kind: 'expense' }).success).toBe(true);

@@ -12,7 +12,7 @@ import { formatMonthYear, todayISO } from '@/lib/date';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { BudgetSheet } from '@/components/budget-sheet';
 import { loadCategories, subCategoriesOf, type Category } from '@/mock/finance';
-import { BUDGETS, loadBudgets, saveBudgets, type Budget } from '@/mock/budget';
+import { loadBudgets, saveBudgets, type Budget } from '@/mock/budget';
 import { loadTransactions, type Transaction } from '@/mock/transactions';
 
 const CARD = 'border border-border bg-surface';
@@ -116,7 +116,8 @@ export default function PlanningPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [budgets, setBudgets] = useState<Budget[]>(BUDGETS);
+  const [loadError, setLoadError] = useState(false);
+  const [budgets, setBudgets] = useState<Budget[]>([]);
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
   /** ชื่อหมวดย่อย (หรือหมวดที่ไม่มีหมวดย่อย) ที่กำลังตั้งงบ — null = ปิดฟอร์ม */
@@ -125,16 +126,17 @@ export default function PlanningPage() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    Promise.all([
-      loadCategories()
-        .then(setCategories)
-        .catch((error: unknown) => notifyLoadFailed('หมวดหมู่', error)),
-      loadTransactions()
-        .then(setTransactions)
-        .catch((error: unknown) => notifyLoadFailed('รายการ', error)),
-    ]).finally(() => setIsLoading(false));
-    const storedBudgets = loadBudgets();
-    if (storedBudgets) setBudgets(storedBudgets);
+    Promise.all([loadCategories(), loadTransactions(), loadBudgets()])
+      .then(([loadedCategories, loadedTransactions, loadedBudgets]) => {
+        setCategories(loadedCategories);
+        setTransactions(loadedTransactions);
+        setBudgets(loadedBudgets);
+      })
+      .catch((error: unknown) => {
+        setLoadError(true);
+        notifyLoadFailed('ข้อมูลวางแผน', error);
+      })
+      .finally(() => setIsLoading(false));
   }, []);
 
   const monthPrefix = `${year}-${String(month).padStart(2, '0')}`;
@@ -217,20 +219,20 @@ export default function PlanningPage() {
     });
   }
 
-  function upsert(budget: Budget) {
+  async function upsert(budget: Budget) {
     const isEdit = budgets.some((b) => b.category === budget.category);
     const next = isEdit
       ? budgets.map((b) => (b.category === budget.category ? budget : b))
       : [...budgets, budget];
     setBudgets(next);
-    notifySaved(saveBudgets(next), isEdit ? 'บันทึกงบแล้ว' : 'ตั้งงบแล้ว', budget.category);
+    notifySaved(await saveBudgets(next), isEdit ? 'บันทึกงบแล้ว' : 'ตั้งงบแล้ว', budget.category);
     setEditing(null);
   }
 
-  function remove(category: string) {
+  async function remove(category: string) {
     const next = budgets.filter((b) => b.category !== category);
     setBudgets(next);
-    notifySaved(saveBudgets(next), 'ลบงบแล้ว', category);
+    notifySaved(await saveBudgets(next), 'ลบงบแล้ว', category);
     setEditing(null);
   }
 
@@ -255,6 +257,10 @@ export default function PlanningPage() {
       : undefined;
   const editingMin =
     editing && editingChildren.length > 0 ? subBudgetsSum(editing, limitByCategory, categories) : undefined;
+
+  if (loadError) {
+    return <p role="alert" className="text-sm text-danger">โหลดข้อมูลวางแผนไม่สำเร็จ กรุณารีเฟรชเพื่อลองอีกครั้ง</p>;
+  }
 
   return (
     <div className="flex flex-col gap-6">

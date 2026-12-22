@@ -1,20 +1,19 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Button, Card, CardBody } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { AddTransactionSheet } from '@/components/add-transaction-sheet';
+import { todayISO } from '@/lib/date';
+import { loadDebts, type Debt } from '@/mock/finance';
 import { loadPayments, PAYMENT_KIND_LABEL, type PaymentRecord } from '@/mock/payments';
+import { loadRecurring, type RecurringItem } from '@/mock/recurring';
 import { loadTransactions, saveTransactions, type Transaction } from '@/mock/transactions';
 
 /** ยอดยกมาก่อนรายการทั้งหมด — mock จนกว่าจะมี API */
 const OPENING_BALANCE_SATANG = 4_821_350;
-
-const UPCOMING = [
-  { id: 'u1', name: 'บัตรเครดิต KBank', due: '2026-12-25', amountSatang: 845_000 },
-  { id: 'u2', name: 'สินเชื่อส่วนบุคคล', due: '2026-12-28', amountSatang: 612_500 },
-];
 
 const CARD = 'border border-border bg-surface';
 
@@ -55,8 +54,19 @@ function groupByMonth(payments: PaymentRecord[]) {
 export default function OverviewPage() {
   const [items, setItems] = useState<Transaction[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [debts, setDebts] = useState<Debt[]>([]);
+  const [recurring, setRecurring] = useState<RecurringItem[]>([]);
+  const [upcomingError, setUpcomingError] = useState(false);
+  const [paymentsError, setPaymentsError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
+  const [today, setToday] = useState(todayISO);
+
+  useEffect(() => {
+    const nextMidnight = new Date(`${today}T00:00:00+07:00`).getTime() + 86_400_000;
+    const timer = setTimeout(() => setToday(todayISO()), Math.max(0, nextMidnight - Date.now()) + 100);
+    return () => clearTimeout(timer);
+  }, [today]);
 
   useEffect(() => {
     Promise.all([
@@ -65,13 +75,52 @@ export default function OverviewPage() {
         .catch((error: unknown) => notifyLoadFailed('รายการ', error)),
       loadPayments()
         .then(setPayments)
-        .catch((error: unknown) => notifyLoadFailed('ประวัติชำระ', error)),
+        .catch((error: unknown) => {
+          setPaymentsError(true);
+          notifyLoadFailed('ประวัติชำระ', error);
+        }),
+      Promise.all([loadDebts(), loadRecurring()])
+        .then(([loadedDebts, loadedRecurring]) => {
+          setDebts(loadedDebts);
+          setRecurring(loadedRecurring);
+        })
+        .catch((error: unknown) => {
+          setUpcomingError(true);
+          notifyLoadFailed('งวดที่ใกล้ถึง', error);
+        }),
     ]).finally(() => setIsLoading(false));
   }, []);
 
   const income = items.reduce((sum, tx) => (tx.amountSatang > 0 ? sum + tx.amountSatang : sum), 0);
   const expense = items.reduce((sum, tx) => (tx.amountSatang < 0 ? sum + Math.abs(tx.amountSatang) : sum), 0);
   const paymentsByMonth = groupByMonth(payments);
+  const paidThisMonth = new Set(
+    payments
+      .filter((payment) => payment.paidAt.slice(0, 7) === today.slice(0, 7) && payment.paidAt <= today)
+      .map((payment) => `${payment.kind}:${payment.sourceId}`),
+  );
+  const upcoming = [
+    ...debts
+      .filter((debt) =>
+        debt.outstandingSatang > 0 && debt.dueDate >= today && !paidThisMonth.has(`debt:${debt.id}`),
+      )
+      .map((debt) => ({
+        id: `debt:${debt.id}`,
+        name: debt.name,
+        due: debt.dueDate,
+        amountSatang: Math.min(debt.minPaymentSatang, debt.outstandingSatang),
+        href: '/debts',
+      })),
+    ...recurring
+      .filter((item) => item.nextDueDate >= today && !paidThisMonth.has(`subscription:${item.id}`))
+      .map((item) => ({
+        id: `recurring:${item.id}`,
+        name: item.name,
+        due: item.nextDueDate,
+        amountSatang: item.amountSatang,
+        href: `/recurring?month=${item.nextDueDate.slice(0, 7)}`,
+      })),
+  ].sort((a, b) => a.due.localeCompare(b.due));
 
   async function addTransaction(tx: Transaction) {
     const next = [tx, ...items];
@@ -119,14 +168,30 @@ export default function OverviewPage() {
         <h2 className="text-sm font-medium text-muted">งวดที่ใกล้ถึง</h2>
         <Card shadow="none" className={CARD}>
           <CardBody className="divide-y divide-border p-0">
-            {UPCOMING.map((item) => (
-              <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
+            {isLoading ? (
+              <p role="status" className="px-4 py-3 text-sm text-muted">กำลังโหลดงวดที่ใกล้ถึง...</p>
+            ) : upcomingError || paymentsError ? (
+              <p role="alert" className="px-4 py-3 text-sm text-danger">โหลดงวดที่ใกล้ถึงไม่สำเร็จ</p>
+            ) : upcoming.length === 0 ? (
+              <p className="px-4 py-3 text-sm text-muted">ไม่มีรายการที่ยังไม่ชำระและครบกำหนดตั้งแต่วันนี้</p>
+            ) : upcoming.map((item) => (
+              <Link
+                key={item.id}
+                href={item.href}
+                aria-label={`ไปหน้าชำระ ${item.name}`}
+                className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 hover:bg-black/5 dark:hover:bg-white/10"
+              >
                 <span className="flex flex-col">
                   <span className="font-medium">{item.name}</span>
                   <span className="text-xs text-muted">ครบกำหนด {formatDay(item.due)}</span>
                 </span>
-                <span className="tabular-nums">{formatTHB(item.amountSatang)}</span>
-              </div>
+                <span className="flex items-center gap-2">
+                  <span className="tabular-nums">{formatTHB(item.amountSatang)}</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" className="size-4 text-muted">
+                    <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              </Link>
             ))}
           </CardBody>
         </Card>
@@ -138,6 +203,8 @@ export default function OverviewPage() {
           <CardBody className="divide-y divide-border p-0">
             {isLoading ? (
               <p role="status" className="px-4 py-3 text-sm text-muted">กำลังโหลดประวัติ...</p>
+            ) : paymentsError ? (
+              <p role="alert" className="px-4 py-3 text-sm text-danger">โหลดประวัติชำระไม่สำเร็จ</p>
             ) : paymentsByMonth.length === 0 ? (
               <p className="px-4 py-3 text-sm text-muted">
                 ยังไม่มีประวัติ — กด “ชำระแล้ว” ในหน้าหนี้หรือรายการประจำ

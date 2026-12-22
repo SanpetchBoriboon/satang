@@ -104,6 +104,17 @@ export default function RecurringPage() {
   const [debts, setDebts] = useState<Debt[]>([]);
 
   useEffect(() => {
+    const selectedMonth = new URLSearchParams(window.location.search).get('month');
+    if (selectedMonth === null) return;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(selectedMonth) || Number(selectedMonth.slice(0, 4)) === 0) {
+      notifyLoadFailed('เดือนที่เลือก', new Error('รูปแบบเดือนไม่ถูกต้อง'));
+      return;
+    }
+    setYear(Number(selectedMonth.slice(0, 4)));
+    setMonth(Number(selectedMonth.slice(5, 7)));
+  }, []);
+
+  useEffect(() => {
     Promise.all([
       loadRecurring()
         .then(setItems)
