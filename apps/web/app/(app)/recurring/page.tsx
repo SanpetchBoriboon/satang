@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Button, Card, CardBody, Checkbox, Chip } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
-import { formatDay, formatMonthYear, isoFromParts, todayISO } from '@/lib/date';
+import { formatDay, formatFullDate, formatMonthYear, isoFromParts, monthMatrix, todayISO } from '@/lib/date';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import {
   DEBT_KIND_LABEL,
@@ -36,6 +36,7 @@ const PAID_CARD = 'border border-emerald-300 bg-emerald-50 dark:border-emerald-9
 // (light: ดำทับพื้นขาว = เทา, dark: ดำทับพื้นเข้ม = เข้มลง) ถ้าใช้ white ทับใน dark การ์ดจะสว่างขึ้นจนดูเหมือนถูกเลือก
 /** เดือนที่ยังมาไม่ถึง — พื้นหรี่ลงพร้อมปิดการจ่ายล่วงหน้า */
 const MUTED_CARD = 'border border-border bg-black/5 dark:bg-black/30';
+const WEEKDAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 
 /** ชื่อเดือนไทยแบบย่อ 12 เดือน — สร้างครั้งเดียว ที่ UTC เพื่อไม่ให้เลื่อนตาม timezone */
 const MONTH_SHORT = Array.from({ length: 12 }, (_, i) =>
@@ -98,6 +99,7 @@ export default function RecurringPage() {
   const [editing, setEditing] = useState<RecurringItem | null>(null);
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   /** ตัวเลือกเดือน/ปีพับไว้ก่อน — กดที่แถบจึงขยาย */
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [sources, setSources] = useState<PaymentMethod[]>([]);
@@ -140,17 +142,25 @@ export default function RecurringPage() {
    * รอบที่ตกในเดือนที่เลือก พร้อมวันครบกำหนด — รายการที่เดือนนี้ไม่มีรอบไม่ถูกแสดง
    * หนี้ยังไม่ผ่อนครบถือเป็นงวดรายเดือน จึงขึ้นทุกเดือนเหมือนรายการรายเดือน
    */
-  const visible = useMemo<Row[]>(() => {
+  const monthRows = useMemo<Row[]>(() => {
     const rows: Row[] = [];
     for (const item of items) {
-      const due = occurrenceIn(item.nextDueDate, item.cycle, year, month);
+      const due = item.lastPaidDate?.startsWith(monthPrefix)
+        ? item.lastPaidDate
+        : occurrenceIn(item.nextDueDate, item.cycle, year, month);
       if (due) rows.push({ type: 'recurring', item, due });
     }
     for (const debt of debts) {
-      if (debt.outstandingSatang > 0) rows.push({ type: 'debt', debt, due: debtOccurrenceIn(debt, year, month) });
+      if (debt.outstandingSatang > 0) {
+        const due = debt.lastPaidDate?.startsWith(monthPrefix) ? debt.lastPaidDate : debtOccurrenceIn(debt, year, month);
+        rows.push({ type: 'debt', debt, due });
+      }
     }
-    return rows.sort((a, b) => (a.due < b.due ? -1 : 1));
-  }, [items, debts, year, month]);
+    return rows.sort((a, b) => a.due.localeCompare(b.due));
+  }, [items, debts, year, month, monthPrefix]);
+  const visible = selectedDate ? monthRows.filter((row) => row.due === selectedDate) : monthRows;
+  const dueCounts = new Map<string, number>();
+  for (const row of monthRows) dueCounts.set(row.due, (dueCounts.get(row.due) ?? 0) + 1);
 
   const isPaid = (row: Row) => paidIn(rowLastPaid(row), monthPrefix);
 
@@ -158,8 +168,8 @@ export default function RecurringPage() {
   const dueSatang = (row: Row) =>
     row.type === 'recurring' ? row.item.amountSatang : row.debt.minPaymentSatang;
 
-  const paidCount = visible.filter(isPaid).length;
-  const dueTotal = visible.reduce((s, row) => (isPaid(row) ? s : s + dueSatang(row)), 0);
+  const paidCount = monthRows.filter(isPaid).length;
+  const dueTotal = monthRows.reduce((s, row) => (isPaid(row) ? s : s + dueSatang(row)), 0);
 
   /** เดือน (YYYY-MM) ที่มีรายการครบกำหนด — ใช้วาดจุดในตารางเดือน */
   const monthsWithItems = useMemo(() => {
@@ -178,6 +188,12 @@ export default function RecurringPage() {
     const next = new Date(Date.UTC(year, month - 1 + delta, 1));
     setYear(next.getUTCFullYear());
     setMonth(next.getUTCMonth() + 1);
+    setSelectedDate(null);
+  }
+
+  function moveYear(delta: number) {
+    setYear((current) => current + delta);
+    setSelectedDate(null);
   }
 
   function openAdd() {
@@ -200,6 +216,7 @@ export default function RecurringPage() {
     // ให้การ์ดที่เพิ่งบันทึกโผล่ในเดือนของวันครบกำหนดเสมอ
     setYear(Number(item.nextDueDate.slice(0, 4)));
     setMonth(Number(item.nextDueDate.slice(5, 7)));
+    setSelectedDate(null);
     notifySaved(await saveRecurring(next), isEdit ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มรายการประจำแล้ว', item.name);
     setIsOpen(false);
   }
@@ -268,9 +285,9 @@ export default function RecurringPage() {
             <Button
               isIconOnly
               variant="light"
-              aria-label="เดือนก่อนหน้า"
+              aria-label={isPickerOpen ? 'ปีก่อนหน้า' : 'เดือนก่อนหน้า'}
               className="size-11 shrink-0"
-              onPress={() => moveMonth(-1)}
+              onPress={() => isPickerOpen ? moveYear(-1) : moveMonth(-1)}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
                 <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
@@ -279,23 +296,26 @@ export default function RecurringPage() {
 
             <button
               type="button"
+              aria-label={isPickerOpen ? `ปิดตัวเลือกเดือน ปี ${year + 543}` : undefined}
               aria-expanded={isPickerOpen}
               aria-controls="recurring-months"
               onClick={() => setIsPickerOpen((open) => !open)}
               className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md text-sm font-medium hover:bg-black/5 dark:hover:bg-white/10"
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                aria-hidden="true"
-                className="size-5 shrink-0 text-muted"
-              >
-                <rect x="3" y="5" width="18" height="16" rx="2" />
-                <path d="M8 3v4M16 3v4M3 10h18" strokeLinecap="round" />
-              </svg>
-              <span>{formatMonthYear(new Date(Date.UTC(year, month - 1, 1)))}</span>
+              {!isPickerOpen && (
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  aria-hidden="true"
+                  className="size-5 shrink-0 text-muted"
+                >
+                  <rect x="3" y="5" width="18" height="16" rx="2" />
+                  <path d="M8 3v4M16 3v4M3 10h18" strokeLinecap="round" />
+                </svg>
+              )}
+              <span>{isPickerOpen ? year + 543 : formatMonthYear(new Date(Date.UTC(year, month - 1, 1)))}</span>
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -311,9 +331,9 @@ export default function RecurringPage() {
             <Button
               isIconOnly
               variant="light"
-              aria-label="เดือนถัดไป"
+              aria-label={isPickerOpen ? 'ปีถัดไป' : 'เดือนถัดไป'}
               className="size-11 shrink-0"
-              onPress={() => moveMonth(1)}
+              onPress={() => isPickerOpen ? moveYear(1) : moveMonth(1)}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
                 <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
@@ -322,33 +342,7 @@ export default function RecurringPage() {
           </div>
 
           {isPickerOpen && (
-            <div id="recurring-months" className="flex flex-col gap-4 border-t border-border p-4">
-              <div className="flex items-center justify-between">
-                <Button
-                  isIconOnly
-                  variant="light"
-                  aria-label="ปีก่อนหน้า"
-                  className="size-11"
-                  onPress={() => setYear((y) => y - 1)}
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
-                    <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </Button>
-                <span className="font-medium tabular-nums">{year + 543}</span>
-                <Button
-                  isIconOnly
-                  variant="light"
-                  aria-label="ปีถัดไป"
-                  className="size-11"
-                  onPress={() => setYear((y) => y + 1)}
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
-                    <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </Button>
-              </div>
-
+            <div id="recurring-months" className="border-t border-border p-4">
               <div className="grid grid-cols-3 gap-1">
                 {MONTH_SHORT.map((label, i) => {
                   const m = i + 1;
@@ -362,6 +356,7 @@ export default function RecurringPage() {
                       aria-pressed={isSelected}
                       onClick={() => {
                         setMonth(m);
+                        setSelectedDate(null);
                         setIsPickerOpen(false);
                       }}
                       className={`flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-md text-sm transition-colors ${
@@ -376,6 +371,41 @@ export default function RecurringPage() {
               </div>
             </div>
           )}
+
+          <div hidden={isPickerOpen} className="overflow-x-auto border-t border-border px-2 py-3" aria-label="ปฏิทินวันครบกำหนด">
+            <div className="min-w-[315px]">
+              <div className="grid grid-cols-7 text-center text-xs text-muted" aria-hidden="true">
+                {WEEKDAYS.map((day) => <span key={day}>{day}</span>)}
+              </div>
+              <div className="grid grid-cols-7">
+                {monthMatrix(year, month).flat().map((day, index) => {
+                  if (day === null) return <span key={index} />;
+                  const date = isoFromParts(year, month, day);
+                  const count = dueCounts.get(date) ?? 0;
+                  return (
+                    <button
+                      key={date}
+                      type="button"
+                      aria-label={`${formatFullDate(date)}${count ? ` · ${count} รายการครบกำหนด` : ''}`}
+                      aria-pressed={selectedDate === date}
+                      aria-current={date === today ? 'date' : undefined}
+                      onClick={() => setSelectedDate((current) => current === date ? null : date)}
+                      className={`flex min-h-[45px] min-w-[45px] flex-col items-center justify-center gap-0.5 rounded-md text-sm ${
+                        selectedDate === date
+                          ? 'bg-ink font-medium text-canvas'
+                          : date === today
+                            ? 'bg-black/5 dark:bg-white/10'
+                            : 'hover:bg-black/5 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      <span className="tabular-nums">{day}</span>
+                      <span aria-hidden="true" className={`size-1.5 rounded-full bg-current ${count ? 'opacity-70' : 'opacity-0'}`} />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         </CardBody>
       </Card>
 
@@ -388,16 +418,27 @@ export default function RecurringPage() {
           <span className="text-xs text-muted">
             {isLoading
               ? 'กำลังโหลดรายการ...'
-              : `${visible.length - paidCount} รายการ${paidCount > 0 ? ` · จ่ายแล้ว ${paidCount}` : ''}`}
+              : `${monthRows.length - paidCount} รายการ${paidCount > 0 ? ` · จ่ายแล้ว ${paidCount}` : ''}`}
           </span>
         </CardBody>
       </Card>
 
-      <section className="flex flex-col gap-3">
+      {selectedDate && (
+        <div className="flex min-h-11 items-center justify-between gap-2">
+          <span className="text-sm text-muted">{isPickerOpen ? 'กรองตามวันที่' : formatFullDate(selectedDate)}</span>
+          <Button size="sm" variant="light" className="min-h-11" onPress={() => setSelectedDate(null)}>
+            แสดงทั้งเดือน
+          </Button>
+        </div>
+      )}
+
+      <section className="flex flex-col gap-3" aria-label="รายการครบกำหนด">
         {isLoading ? (
           <p role="status" className="text-sm text-muted">กำลังโหลดรายการ...</p>
         ) : visible.length === 0 ? (
-          <p className="text-sm text-muted">ไม่มีรายการที่ต้องจ่ายในเดือนนี้</p>
+          <p className="text-sm text-muted">
+            {selectedDate ? 'ไม่มีรายการครบกำหนดในวันที่เลือก' : 'ไม่มีรายการที่ต้องจ่ายในเดือนนี้'}
+          </p>
         ) : (
           visible.map((row) => {
             /** รอบนี้จ่ายไปแล้วหรือยัง — จ่ายแล้ว = การ์ดเขียว กดซ้ำไม่ได้ */

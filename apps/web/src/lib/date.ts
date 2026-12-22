@@ -32,6 +32,18 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export const isoFromParts = (year: number, month1: number, day: number) =>
   `${year}-${pad(month1)}-${pad(day)}`;
 
+/** Month grid in UTC; empty cells align the first and last weeks. */
+export function monthMatrix(year: number, month1: number): (number | null)[][] {
+  const startPad = new Date(Date.UTC(year, month1 - 1, 1)).getUTCDay();
+  const daysInMonth = new Date(Date.UTC(year, month1, 0)).getUTCDate();
+  const cells: (number | null)[] = Array(startPad).fill(null);
+  for (let day = 1; day <= daysInMonth; day++) cells.push(day);
+  while (cells.length % 7 !== 0) cells.push(null);
+  const weeks: (number | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
 /**
  * เลื่อนวัน `YYYY-MM-DD` ไปข้างหน้าเป็นจำนวนเดือน (UTC ล้วน ไม่ขยับตาม timezone)
  * ถ้าเดือนปลายทางสั้นกว่า จะถูก clamp ไปวันสุดท้ายของเดือนนั้น (31 ม.ค. +1 เดือน -> 28/29 ก.พ.)

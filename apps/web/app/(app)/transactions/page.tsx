@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, CardBody, Input, Pagination } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
-import { formatFullDate, formatMonthYear, isoFromParts, todayISO } from '@/lib/date';
+import { formatFullDate, formatMonthYear, isoFromParts, monthMatrix, todayISO } from '@/lib/date';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { AddTransactionSheet } from '@/components/add-transaction-sheet';
 import { SectionTabs } from '@/components/section-tabs';
@@ -22,18 +22,6 @@ const DAYS_PER_PAGE = 5;
 
 const amountClass = (satang: number) =>
   satang < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400';
-
-/** 6-row month grid; built in UTC so the layout never shifts with the runtime timezone. */
-function monthMatrix(year: number, month1: number): (number | null)[][] {
-  const startPad = new Date(Date.UTC(year, month1 - 1, 1)).getUTCDay();
-  const daysInMonth = new Date(Date.UTC(year, month1, 0)).getUTCDate();
-  const cells: (number | null)[] = Array(startPad).fill(null);
-  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
-  while (cells.length % 7 !== 0) cells.push(null);
-  const weeks: (number | null)[][] = [];
-  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
-  return weeks;
-}
 
 export default function TransactionsPage() {
   const today = todayISO();

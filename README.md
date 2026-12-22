@@ -79,12 +79,13 @@ AGENTS.md         Ponytail working agreement
 
 งบที่เหลือของเดือนจะสะสมยกไปเป็นกองกลาง ใช้ข้ามหมวดได้ โดยไม่ยกยอดติดลบ; คำนวณย้อนหลังตั้งแต่เดือนแรกที่มีรายการตามประวัติ และใช้เพดานงบรายเดือนปัจจุบันกับแต่ละเดือน
 หน้า Home แสดงวันครบกำหนดถัดไปของหนี้ที่ยังค้างและรายการประจำ ตั้งแต่วันนี้เป็นต้นไป เรียงตามวันที่และไม่จำกัดจำนวน กดไปหน้าชำระได้ โดยซ่อนรายการที่ชำระแล้วในเดือนปัจจุบันจนขึ้นเดือนใหม่
+หน้ารายการประจำแสดงปฏิทินรายวันพร้อมจุดวันครบกำหนด กดวันที่เพื่อกรองรายการและกดซ้ำเพื่อยกเลิก โดยยอดสรุปยังเป็นยอดรวมของเดือน
 
 ### Track A — UI (mock + localStorage)
 
 - Phase 0 — Scaffold ✅
 - Phase A1 — Home + transactions + categories + payment methods + banks (ย้าย Thai bank seed ไป `packages/shared`)
-- Phase A2 — Subscriptions / recurring + Calendar
+- Phase A2 — Subscriptions / recurring + Calendar ✅
 - Phase A3 — Loans / credit card installments / statements + calculator (flat / reducing-balance calc + tests ใน shared) ✅
 - Phase A4 — Investment plans, contributions, manual valuation
 - Phase A5 — Auth screens: login / register / social-login buttons (UI only, mock session)
