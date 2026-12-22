@@ -17,7 +17,10 @@ import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { createSampleInvestments, hasSampleInvestments, loadInvestmentPlans, removeSampleInvestments, saveInvestmentPlans } from '@/mock/investments';
 import { loadTransactions, saveTransactions } from '@/mock/transactions';
 
-type Editor = { kind: 'plan'; plan?: InvestmentPlan } | { kind: 'contribution' | 'valuation'; plan: InvestmentPlan };
+type Editor =
+  | { kind: 'plan'; plan?: InvestmentPlan }
+  | { kind: 'contribution'; plan: InvestmentPlan; initialDate?: string }
+  | { kind: 'valuation'; plan: InvestmentPlan };
 
 function InvestmentForm({
   editor,
@@ -35,7 +38,9 @@ function InvestmentForm({
   const [monthly, setMonthly] = useState(editor.plan?.monthlySatang ? bahtText(editor.plan.monthlySatang) : '');
   const [monthlyDay, setMonthlyDay] = useState(editor.plan?.monthlyDay?.toString() ?? '');
   const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(todayISO);
+  const [date, setDate] = useState(() =>
+    editor.kind === 'contribution' && editor.initialDate !== undefined ? editor.initialDate : todayISO(),
+  );
   const [error, setError] = useState('');
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -99,6 +104,12 @@ function InvestmentForm({
                 <p className="text-sm text-muted">{editor.plan.name}</p>
                 <Input label={editor.kind === 'contribution' ? 'จำนวนเงินลงทุน (บาท)' : 'มูลค่าประเมิน (บาท)'} isRequired inputMode="decimal" value={amount} onValueChange={setAmount} />
                 <Input label="วันที่" isRequired type="date" max={todayISO()} value={date} onValueChange={setDate} />
+                {editor.kind === 'contribution' && editor.initialDate === '' && (
+                  <p className="text-xs text-muted">แผนนี้ยังไม่ได้ตั้งวันที่ลงทุน กรุณาเลือกวันที่</p>
+                )}
+                {editor.kind === 'contribution' && date > todayISO() && (
+                  <p className="text-xs text-muted">วันที่ลงทุนตามรอบยังมาไม่ถึง กรุณาเลือกวันที่ไม่เกินวันนี้</p>
+                )}
                 <p className="text-xs text-muted">
                   {editor.kind === 'contribution'
                     ? 'จะสร้างรายจ่ายหมวดลงทุนในหน้ารายการด้วย'
@@ -147,6 +158,26 @@ export default function InvestmentsPage() {
     if (loading || !window.location.hash.startsWith('#investment-')) return;
     document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ block: 'start' });
   }, [loading]);
+
+  useEffect(() => {
+    if (loading || loadError) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('contribute')) return;
+    const planId = url.searchParams.get('contribute');
+    const initialDate = url.searchParams.get('date') ?? '';
+    url.searchParams.delete('contribute');
+    url.searchParams.delete('date');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+
+    const plan = plans.find((item) => item.id === planId);
+    if (!plan) {
+      notifyLoadFailed('แผนลงทุน', new Error('ไม่พบแผนที่ต้องการบันทึกเงินลงทุน'));
+    } else if (initialDate && !InvestmentValuationSchema.safeParse({ date: initialDate, valueSatang: 0 }).success) {
+      notifyLoadFailed('วันที่ลงทุน', new Error('วันที่ลงทุนไม่ถูกต้อง'));
+    } else {
+      setEditor({ kind: 'contribution', plan, initialDate });
+    }
+  }, [loading, loadError, plans]);
 
   async function addSamples() {
     if (busy || !window.confirm('เพิ่มแผนลงทุนตัวอย่าง 2 แผนและรายจ่ายตัวอย่าง 3 รายการ? ยอดตัวอย่างจะรวมในการคำนวณรายจ่ายและงบ')) return;

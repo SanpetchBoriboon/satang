@@ -96,8 +96,14 @@ function daysUntil(iso: string, todayIso: string): number {
 const dueLabel = (days: number) =>
   days > 0 ? `อีก ${days} วัน` : days === 0 ? 'ครบกำหนดวันนี้' : `เลยกำหนด ${-days} วัน`;
 
-function InvestmentCard({ plan, contributions, due }: { plan: InvestmentPlan; contributions: Transaction[]; due?: string }) {
+function InvestmentCard({ plan, contributions, due, isFuture }: {
+  plan: InvestmentPlan;
+  contributions: Transaction[];
+  due?: string;
+  isFuture: boolean;
+}) {
   const invested = calculateInvestmentSummary(contributions).investedSatang;
+  const params = new URLSearchParams({ contribute: plan.id, date: due ?? '' });
   return (
     <Card shadow="none" className={CARD}>
       <CardBody className="gap-3 p-4">
@@ -111,11 +117,20 @@ function InvestmentCard({ plan, contributions, due }: { plan: InvestmentPlan; co
             <p className="text-xs text-muted">{plan.monthlySatang ? `เป้าหมาย ${formatTHB(plan.monthlySatang)}` : 'ไม่ได้ตั้งเป้าหมายรายเดือน'}</p>
           </div>
         </div>
-        <div className="flex items-center justify-between gap-3 border-t border-border pt-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-border pt-3 text-xs">
           <span className="text-muted">{due ? `วันที่ลงทุน ${formatDay(due)}` : 'ยังไม่ได้ตั้งวันที่ลงทุน'}</span>
-          <Link href={`/investments#investment-${plan.id}`} className="flex min-h-11 items-center text-primary">
-            จัดการแผนลงทุน
-          </Link>
+          <div className="flex flex-wrap items-center gap-x-4">
+            {isFuture ? (
+              <span className="text-muted">ยังบันทึกเดือนอนาคตไม่ได้</span>
+            ) : (
+              <Link href={`/investments?${params}#investment-${encodeURIComponent(plan.id)}`} aria-label={`บันทึกเงินลงทุน ${plan.name}`} className="flex min-h-11 items-center font-medium text-primary">
+                บันทึกเงินลงทุน
+              </Link>
+            )}
+            <Link href={`/investments#investment-${encodeURIComponent(plan.id)}`} aria-label={`จัดการแผนลงทุน ${plan.name}`} className="flex min-h-11 items-center text-primary">
+              จัดการแผนลงทุน
+            </Link>
+          </div>
         </div>
       </CardBody>
     </Card>
@@ -500,7 +515,7 @@ export default function RecurringPage() {
         ) : (
           visible.map((row) => {
             if (row.type === 'investment') {
-              return <InvestmentCard key={`investment-${row.plan.id}`} plan={row.plan} contributions={contributionsFor(row.plan)} due={row.due} />;
+              return <InvestmentCard key={`investment-${row.plan.id}`} plan={row.plan} contributions={contributionsFor(row.plan)} due={row.due} isFuture={isFuture} />;
             }
             /** รอบนี้จ่ายไปแล้วหรือยัง — จ่ายแล้ว = การ์ดเขียว กดซ้ำไม่ได้ */
             const paid = isPaid(row);
@@ -621,7 +636,7 @@ export default function RecurringPage() {
         <section className="flex flex-col gap-3" aria-label="แผนลงทุนที่ยังไม่ได้ตั้งวัน">
           <h2 className="text-sm font-medium text-muted">แผนลงทุนที่ยังไม่ได้ตั้งวัน</h2>
           {unscheduledInvestments.map((plan) => (
-            <InvestmentCard key={plan.id} plan={plan} contributions={contributionsFor(plan)} />
+            <InvestmentCard key={plan.id} plan={plan} contributions={contributionsFor(plan)} isFuture={isFuture} />
           ))}
         </section>
       )}
