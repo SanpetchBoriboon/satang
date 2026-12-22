@@ -64,6 +64,8 @@ export const CATEGORIES: Category[] = CategorySchema.array().parse([
   { id: 'sc-education-course', name: 'คอร์สเรียน', kind: 'expense', parent: 'การศึกษา' },
   { id: 'sc-education-book', name: 'หนังสือ', kind: 'expense', parent: 'การศึกษา' },
 
+  { id: 'c-investment', name: 'ลงทุน', kind: 'expense' },
+
   // หมวดที่ไม่มีหมวดย่อย -> ตั้งงบที่ตัวหมวดเองได้เลย
   { id: 'c-other', name: 'อื่น ๆ', kind: 'expense' },
 

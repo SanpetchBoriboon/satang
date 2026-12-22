@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Button, Card, CardBody, Checkbox, Chip } from '@heroui/react';
-import { formatTHB } from '@expense-planner/shared';
+import { calculateInvestmentSummary, formatTHB } from '@expense-planner/shared';
+import type { InvestmentPlan, Transaction } from '@expense-planner/shared';
 import { formatDay, formatFullDate, formatMonthYear, isoFromParts, monthMatrix, todayISO } from '@/lib/date';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import {
@@ -20,6 +21,8 @@ import {
 import { recordPayment } from '@/mock/payments';
 import { RecurringSheet } from '@/components/recurring-sheet';
 import { SectionTabs } from '@/components/section-tabs';
+import { loadInvestmentPlans } from '@/mock/investments';
+import { loadTransactions } from '@/mock/transactions';
 import {
   CYCLE_LABEL,
   advanceDueDate,
@@ -46,6 +49,8 @@ const MONTH_SHORT = Array.from({ length: 12 }, (_, i) =>
 );
 
 const pad = (n: number) => String(n).padStart(2, '0');
+const monthlyOccurrence = (day: number, year: number, month: number) =>
+  isoFromParts(year, month, Math.min(day, new Date(Date.UTC(year, month, 0)).getUTCDate()));
 
 /** ประมาณยอดต่อเดือน (satang) — รายปีหาร 12 แบบปัดเต็มสตางค์ ใช้เพื่อสรุปเท่านั้น */
 const perMonth = (item: RecurringItem) =>
@@ -63,8 +68,7 @@ const paidIn = (lastPaidDate: string | undefined, monthPrefix: string) =>
 function occurrenceIn(dueDate: string, cycle: Cycle, year: number, month: number): string | null {
   const day = Number(dueDate.slice(8, 10));
   if (cycle === 'yearly' && Number(dueDate.slice(5, 7)) !== month) return null;
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return isoFromParts(year, month, Math.min(day, lastDay));
+  return monthlyOccurrence(day, year, month);
 }
 
 /** หนี้มีงวดทุกเดือน -> ใช้ occurrenceIn แบบรายเดือนด้วยวันครบกำหนดเดิมของหนี้ */
@@ -75,6 +79,7 @@ const debtOccurrenceIn = (debt: Debt, year: number, month: number) =>
 type Row =
   | { type: 'recurring'; item: RecurringItem; due: string }
   | { type: 'debt'; debt: Debt; due: string };
+type DisplayRow = Row | { type: 'investment'; plan: InvestmentPlan; due: string };
 
 const rowLastPaid = (row: Row) => (row.type === 'recurring' ? row.item.lastPaidDate : row.debt.lastPaidDate);
 
@@ -91,6 +96,32 @@ function daysUntil(iso: string, todayIso: string): number {
 const dueLabel = (days: number) =>
   days > 0 ? `อีก ${days} วัน` : days === 0 ? 'ครบกำหนดวันนี้' : `เลยกำหนด ${-days} วัน`;
 
+function InvestmentCard({ plan, contributions, due }: { plan: InvestmentPlan; contributions: Transaction[]; due?: string }) {
+  const invested = calculateInvestmentSummary(contributions).investedSatang;
+  return (
+    <Card shadow="none" className={CARD}>
+      <CardBody className="gap-3 p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="font-medium">{plan.name}</p>
+            <p className="text-xs text-muted">แผนลงทุน · รายเดือน</p>
+          </div>
+          <div className="text-right text-sm tabular-nums">
+            <p>ลงทุนแล้ว {formatTHB(invested)}</p>
+            <p className="text-xs text-muted">{plan.monthlySatang ? `เป้าหมาย ${formatTHB(plan.monthlySatang)}` : 'ไม่ได้ตั้งเป้าหมายรายเดือน'}</p>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-border pt-3 text-xs">
+          <span className="text-muted">{due ? `วันที่ลงทุน ${formatDay(due)}` : 'ยังไม่ได้ตั้งวันที่ลงทุน'}</span>
+          <Link href={`/investments#investment-${plan.id}`} className="flex min-h-11 items-center text-primary">
+            จัดการแผนลงทุน
+          </Link>
+        </div>
+      </CardBody>
+    </Card>
+  );
+}
+
 export default function RecurringPage() {
   const today = todayISO();
   const [items, setItems] = useState<RecurringItem[]>([]);
@@ -104,6 +135,9 @@ export default function RecurringPage() {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [sources, setSources] = useState<PaymentMethod[]>([]);
   const [debts, setDebts] = useState<Debt[]>([]);
+  const [investments, setInvestments] = useState<InvestmentPlan[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [investmentError, setInvestmentError] = useState(false);
 
   useEffect(() => {
     const selectedMonth = new URLSearchParams(window.location.search).get('month');
@@ -127,6 +161,18 @@ export default function RecurringPage() {
       loadDebts()
         .then(setDebts)
         .catch((error: unknown) => notifyLoadFailed('หนี้', error)),
+      Promise.all([loadInvestmentPlans(), loadTransactions()])
+        .then(([plans, loadedTransactions]) => {
+          for (const plan of plans) {
+            calculateInvestmentSummary(loadedTransactions.filter((tx) => tx.investmentPlanId === plan.id));
+          }
+          setInvestments(plans);
+          setTransactions(loadedTransactions);
+        })
+        .catch((error: unknown) => {
+          setInvestmentError(true);
+          notifyLoadFailed('แผนลงทุน', error);
+        }),
     ]).finally(() => setIsLoading(false));
   }, []);
 
@@ -158,9 +204,16 @@ export default function RecurringPage() {
     }
     return rows.sort((a, b) => a.due.localeCompare(b.due));
   }, [items, debts, year, month, monthPrefix]);
-  const visible = selectedDate ? monthRows.filter((row) => row.due === selectedDate) : monthRows;
+  const investmentRows: DisplayRow[] = investments
+    .filter((plan): plan is InvestmentPlan & { monthlyDay: number } => plan.monthlyDay !== undefined)
+    .map((plan) => ({ type: 'investment', plan, due: monthlyOccurrence(plan.monthlyDay, year, month) }));
+  const displayRows: DisplayRow[] = [...monthRows, ...investmentRows].sort((a, b) => a.due.localeCompare(b.due));
+  const visible = selectedDate ? displayRows.filter((row) => row.due === selectedDate) : displayRows;
+  const unscheduledInvestments = investments.filter((plan) => plan.monthlyDay === undefined);
+  const contributionsFor = (plan: InvestmentPlan) =>
+    transactions.filter((tx) => tx.investmentPlanId === plan.id && tx.date.startsWith(monthPrefix));
   const dueCounts = new Map<string, number>();
-  for (const row of monthRows) dueCounts.set(row.due, (dueCounts.get(row.due) ?? 0) + 1);
+  for (const row of displayRows) dueCounts.set(row.due, (dueCounts.get(row.due) ?? 0) + 1);
 
   const isPaid = (row: Row) => paidIn(rowLastPaid(row), monthPrefix);
 
@@ -175,14 +228,14 @@ export default function RecurringPage() {
   const monthsWithItems = useMemo(() => {
     const set = new Set<string>();
     // หนี้มีงวดทุกเดือน -> ถ้ามีหนี้ค้างอยู่ เดือนไหนก็มีรายการ
-    const everyMonth = debts.some((debt) => debt.outstandingSatang > 0);
+    const everyMonth = debts.some((debt) => debt.outstandingSatang > 0) || investments.some((plan) => plan.monthlyDay !== undefined);
     for (let m = 1; m <= 12; m++) {
       if (everyMonth || items.some((item) => occurrenceIn(item.nextDueDate, item.cycle, year, m) !== null)) {
         set.add(`${year}-${pad(m)}`);
       }
     }
     return set;
-  }, [items, debts, year]);
+  }, [items, debts, investments, year]);
 
   function moveMonth(delta: number) {
     const next = new Date(Date.UTC(year, month - 1 + delta, 1));
@@ -386,7 +439,7 @@ export default function RecurringPage() {
                     <button
                       key={date}
                       type="button"
-                      aria-label={`${formatFullDate(date)}${count ? ` · ${count} รายการครบกำหนด` : ''}`}
+                      aria-label={`${formatFullDate(date)}${count ? ` · ${count} รายการในวันนี้` : ''}`}
                       aria-pressed={selectedDate === date}
                       aria-current={date === today ? 'date' : undefined}
                       onClick={() => setSelectedDate((current) => current === date ? null : date)}
@@ -423,6 +476,11 @@ export default function RecurringPage() {
         </CardBody>
       </Card>
 
+      {investmentError && <p role="alert" className="text-sm text-danger">โหลดแผนลงทุนไม่สำเร็จ กรุณารีเฟรชเพื่อลองอีกครั้ง</p>}
+      {!investmentError && investments.length > 0 && (
+        <p className="text-xs text-muted">เป้าหมายลงทุนแสดงแยกจากยอดที่ต้องจ่าย และไม่ถือเป็นรายการบังคับชำระ</p>
+      )}
+
       {selectedDate && (
         <div className="flex min-h-11 items-center justify-between gap-2">
           <span className="text-sm text-muted">{isPickerOpen ? 'กรองตามวันที่' : formatFullDate(selectedDate)}</span>
@@ -441,6 +499,9 @@ export default function RecurringPage() {
           </p>
         ) : (
           visible.map((row) => {
+            if (row.type === 'investment') {
+              return <InvestmentCard key={`investment-${row.plan.id}`} plan={row.plan} contributions={contributionsFor(row.plan)} due={row.due} />;
+            }
             /** รอบนี้จ่ายไปแล้วหรือยัง — จ่ายแล้ว = การ์ดเขียว กดซ้ำไม่ได้ */
             const paid = isPaid(row);
             /** เทา = จ่ายไม่ได้: เดือนที่ยังมาไม่ถึง (จ่ายล่วงหน้าไม่ได้) */
@@ -555,6 +616,15 @@ export default function RecurringPage() {
           })
         )}
       </section>
+
+      {!isLoading && !selectedDate && unscheduledInvestments.length > 0 && (
+        <section className="flex flex-col gap-3" aria-label="แผนลงทุนที่ยังไม่ได้ตั้งวัน">
+          <h2 className="text-sm font-medium text-muted">แผนลงทุนที่ยังไม่ได้ตั้งวัน</h2>
+          {unscheduledInvestments.map((plan) => (
+            <InvestmentCard key={plan.id} plan={plan} contributions={contributionsFor(plan)} />
+          ))}
+        </section>
+      )}
 
       <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5">
         <Button

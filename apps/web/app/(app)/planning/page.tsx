@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, CardBody, Progress } from '@heroui/react';
+import Link from 'next/link';
 import {
   calculateBudgetCarryoverSatang,
   formatTHB,
@@ -266,6 +267,10 @@ export default function PlanningPage() {
     <div className="flex flex-col gap-6">
       <h1 className="sr-only">วางแผนการเงิน</h1>
       {isLoading && <p role="status" className="text-sm text-muted">กำลังโหลดข้อมูล...</p>}
+
+      <Link href="/investments" className="flex min-h-11 items-center justify-between rounded-xl border border-border bg-surface px-4 py-3 font-medium">
+        แผนลงทุน <span aria-hidden="true">›</span>
+      </Link>
 
       <Card shadow="none" className={CARD}>
         <CardBody className="flex-row items-center p-1">

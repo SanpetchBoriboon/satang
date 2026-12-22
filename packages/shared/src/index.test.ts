@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   BudgetSchema,
   calculateBudgetCarryoverSatang,
+  calculateInvestmentSummary,
   calculateLoanPlan,
   CategorySchema,
   DebtSchema,
   formatPercentBps,
+  InvestmentPlanSchema,
+  parseTHB,
   parsePercentBps,
   parentBudgetLimit,
   payDebtOnce,
@@ -19,6 +22,47 @@ import {
   THAI_BANKS,
   TransactionSchema,
 } from './index';
+
+describe('investments', () => {
+  const contribution = (amountSatang: number, date: string) => ({
+    id: date, name: 'ลงทุน', category: 'ลงทุน', date, amountSatang, investmentPlanId: 'plan',
+  });
+
+  it('uses exact satang and rejects unsafe amounts', () => {
+    expect(parseTHB('90071992547409.91')).toBe(Number.MAX_SAFE_INTEGER);
+    expect(parseTHB('90071992547409.92')).toBeNull();
+    expect(parseTHB('0.01')).toBe(1);
+    expect(InvestmentPlanSchema.safeParse({ id: 'p', name: 'แผน', goalSatang: 0, valuations: [] }).success).toBe(false);
+  });
+
+  it('accepts an optional monthly investment day from 1 to 31', () => {
+    const plan = { id: 'p', name: 'แผน', valuations: [] };
+    expect(InvestmentPlanSchema.safeParse(plan).success).toBe(true);
+    for (const monthlyDay of [1, 31]) expect(InvestmentPlanSchema.safeParse({ ...plan, monthlyDay }).success).toBe(true);
+    for (const monthlyDay of [0, 32, 1.5]) expect(InvestmentPlanSchema.safeParse({ ...plan, monthlyDay }).success).toBe(false);
+  });
+
+  it('preserves no valuation and computes returns as of the valuation date', () => {
+    const transactions = [contribution(-10000, '2026-01-01'), contribution(-5000, '2026-02-01')];
+    expect(calculateInvestmentSummary(transactions)).toEqual({ investedSatang: 15000 });
+    expect(calculateInvestmentSummary(transactions, { date: '2026-01-01', valueSatang: 0 }))
+      .toEqual({ investedSatang: 15000, returnSatang: -10000 });
+    expect(calculateInvestmentSummary(transactions, { date: '2026-02-01', valueSatang: 16000 }))
+      .toEqual({ investedSatang: 15000, returnSatang: 1000 });
+  });
+
+  it('rejects invalid contributions, totals over the safe range and duplicate valuation dates', () => {
+    expect(() => calculateInvestmentSummary([contribution(1, '2026-01-01')])).toThrow(RangeError);
+    expect(() => calculateInvestmentSummary([
+      contribution(-Number.MAX_SAFE_INTEGER, '2026-01-01'), contribution(-1, '2026-01-02'),
+    ])).toThrow(RangeError);
+    expect(InvestmentPlanSchema.safeParse({
+      id: 'p', name: 'แผน',
+      valuations: [{ date: '2026-01-01', valueSatang: 0 }, { date: '2026-01-01', valueSatang: 1 }],
+    }).success).toBe(false);
+    expect(TransactionSchema.safeParse({ ...contribution(1, '2026-01-01') }).success).toBe(false);
+  });
+});
 
 describe('parsePercentBps', () => {
   it('converts percentage text to integer basis points', () => {

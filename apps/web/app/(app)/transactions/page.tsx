@@ -46,9 +46,14 @@ export default function TransactionsPage() {
   }, []);
 
   async function addTransaction(tx: Transaction) {
-    const next = [tx, ...items];
-    setItems(next);
-    notifySaved(await saveTransactions(next), 'เพิ่มรายการแล้ว', `${tx.name} ${formatTHB(tx.amountSatang)}`);
+    try {
+      const next = [tx, ...await loadTransactions()];
+      const saved = await saveTransactions(next);
+      if (saved) setItems(next);
+      notifySaved(saved, 'เพิ่มรายการแล้ว', `${tx.name} ${formatTHB(tx.amountSatang)}`);
+    } catch (error: unknown) {
+      notifyLoadFailed('รายการ', error);
+    }
   }
 
   const byDate = useMemo(() => {

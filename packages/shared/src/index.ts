@@ -26,14 +26,15 @@ export function formatTHB(satang: number): string {
 
 /**
  * Parses a user-typed baht amount ("1,200.5") into integer satang.
- * Digit-by-digit on purpose: no parseFloat, so 0.1 + 0.2 style drift cannot happen.
+ * Uses integer arithmetic, so 0.1 + 0.2 style drift cannot happen.
  * Returns null when the input is not a plain non-negative amount with at most 2 decimals.
  */
 export function parseTHB(text: string): number | null {
   const cleaned = text.trim().replace(/,/g, '');
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
   const [baht, cents = ''] = cleaned.split('.');
-  return Number(baht) * 100 + Number(cents.padEnd(2, '0'));
+  const satang = BigInt(baht) * 100n + BigInt(cents.padEnd(2, '0'));
+  return satang <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(satang) : null;
 }
 
 /** Parses a percentage with up to 2 decimal places into basis points. */
@@ -223,12 +224,61 @@ export const TransactionSchema = z
     subcategory: z.string().trim().min(1).optional(),
     date: IsoDateSchema,
     amountSatang: z.number().int().safe(),
+    investmentPlanId: z.string().min(1).optional(),
   })
   .refine((transaction) => transaction.amountSatang !== 0, {
     message: 'จำนวนเงินต้องไม่เป็นศูนย์',
     path: ['amountSatang'],
+  })
+  .refine((transaction) => !transaction.investmentPlanId || transaction.amountSatang < 0, {
+    message: 'เงินลงทุนต้องเป็นรายจ่าย',
+    path: ['amountSatang'],
   });
 export type Transaction = z.infer<typeof TransactionSchema>;
+
+export const InvestmentValuationSchema = z.object({
+  date: IsoDateSchema,
+  valueSatang: SatangSchema,
+});
+export type InvestmentValuation = z.infer<typeof InvestmentValuationSchema>;
+
+export const InvestmentPlanSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1),
+  goalSatang: PositiveSatangSchema.optional(),
+  monthlySatang: PositiveSatangSchema.optional(),
+  monthlyDay: z.number().int().min(1).max(31).optional(),
+  valuations: InvestmentValuationSchema.array().refine(
+    (values) => new Set(values.map((value) => value.date)).size === values.length,
+    'วันที่ประเมินต้องไม่ซ้ำกัน',
+  ),
+});
+export type InvestmentPlan = z.infer<typeof InvestmentPlanSchema>;
+
+/** Contributions are expenses; return compares a valuation with contributions through its date. */
+export function calculateInvestmentSummary(
+  transactions: Transaction[],
+  valuation?: InvestmentValuation,
+): { investedSatang: number; returnSatang?: number } {
+  let total = 0n;
+  let atValuation = 0n;
+  for (const transaction of transactions) {
+    if (!Number.isSafeInteger(transaction.amountSatang) || transaction.amountSatang >= 0) {
+      throw new RangeError('Investment contributions must be negative safe integer expenses');
+    }
+    const amount = -BigInt(transaction.amountSatang);
+    total += amount;
+    if (valuation && transaction.date <= valuation.date) atValuation += amount;
+  }
+  if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError('Investment contributions exceed the safe integer range');
+  }
+  if (valuation) {
+    InvestmentValuationSchema.parse(valuation);
+    return { investedSatang: Number(total), returnSatang: Number(BigInt(valuation.valueSatang) - atValuation) };
+  }
+  return { investedSatang: Number(total) };
+}
 
 export const RecurringItemSchema = z.object({
   id: z.string().min(1),
