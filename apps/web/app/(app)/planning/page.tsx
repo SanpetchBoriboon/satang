@@ -2,7 +2,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, CardBody, Progress } from '@heroui/react';
-import { formatTHB, parentBudgetLimit, subBudgetCap } from '@expense-planner/shared';
+import {
+  calculateBudgetCarryoverSatang,
+  formatTHB,
+  parentBudgetLimit,
+  subBudgetCap,
+} from '@expense-planner/shared';
 import { formatMonthYear, todayISO } from '@/lib/date';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { BudgetSheet } from '@/components/budget-sheet';
@@ -14,6 +19,12 @@ const CARD = 'border border-border bg-surface';
 
 /** คีย์ยอดจ่ายของหมวดย่อยในเดือนหนึ่ง (NUL กันชื่อชนกัน) */
 const subKey = (category: string, subcategory: string) => `${category}\u0000${subcategory}`;
+const monthIndex = (month: string) => {
+  const [year, month1] = month.split('-').map(Number);
+  return year * 12 + month1 - 1;
+};
+const monthPrefixAt = (index: number) =>
+  `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
 
 /**
  * งบ "หลัก" ที่ใช้จริงของหมวดหนึ่ง (กติกาอยู่ใน @expense-planner/shared)
@@ -153,7 +164,7 @@ export default function PlanningPage() {
   const limitByCategory = useMemo(() => new Map(budgets.map((b) => [b.category, b.limitSatang])), [budgets]);
 
   // งบรวม = รวม "งบหลัก" ของแต่ละหมวด (งบหลักนับครั้งเดียว ไม่บวกงบย่อยซ้ำ)
-  const limitTotal = useMemo(
+  const monthlyLimitTotal = useMemo(
     () =>
       expenseCategories.reduce(
         (sum, cat) => sum + (parentLimitOf(cat.name, limitByCategory, categories) ?? 0),
@@ -161,6 +172,31 @@ export default function PlanningPage() {
       ),
     [categories, expenseCategories, limitByCategory],
   );
+  const carryoverSatang = useMemo(() => {
+    const expensesByMonth = new Map<string, number>();
+    let firstMonthIndex = Number.POSITIVE_INFINITY;
+    for (const tx of transactions) {
+      firstMonthIndex = Math.min(firstMonthIndex, monthIndex(tx.date));
+      if (tx.amountSatang < 0) {
+        const month = tx.date.slice(0, 7);
+        const monthlyExpenses = (expensesByMonth.get(month) ?? 0) + Math.abs(tx.amountSatang);
+        if (!Number.isSafeInteger(monthlyExpenses)) {
+          throw new RangeError(`Monthly expenses for ${month} exceed the safe satang range`);
+        }
+        expensesByMonth.set(month, monthlyExpenses);
+      }
+    }
+
+    const selectedMonthIndex = year * 12 + month - 1;
+    const monthsBeforeSelected = Math.max(0, selectedMonthIndex - firstMonthIndex);
+    if (!Number.isFinite(firstMonthIndex) || monthsBeforeSelected === 0) return 0;
+
+    const previousMonthlyExpenses = Array.from({ length: monthsBeforeSelected }, (_, offset) =>
+      expensesByMonth.get(monthPrefixAt(firstMonthIndex + offset)) ?? 0,
+    );
+    return calculateBudgetCarryoverSatang(monthlyLimitTotal, previousMonthlyExpenses);
+  }, [transactions, year, month, monthlyLimitTotal]);
+  const limitTotal = monthlyLimitTotal + carryoverSatang;
   const remainingTotal = limitTotal - spentTotal;
   const over = remainingTotal < 0;
   // ponytail: cap ที่ 100 เพื่อไม่ให้แถบเกินความกว้าง -> ทำ marker "เกินงบ" แยกถ้าต้องการละเอียดกว่านี้
@@ -268,6 +304,9 @@ export default function PlanningPage() {
               )}
             </span>
           </div>
+          <span className="text-xs text-muted">
+            งบประจำ {formatTHB(monthlyLimitTotal)} · ยกมาสะสม {formatTHB(carryoverSatang)} (ใช้ร่วมทุกหมวด)
+          </span>
           <Progress aria-label="สัดส่วนการใช้งบรวม" value={totalPct} color={over ? 'danger' : 'primary'} size="sm" />
           <span className="text-xs text-muted">
             {limitTotal === 0

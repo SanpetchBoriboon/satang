@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  calculateBudgetCarryoverSatang,
   calculateLoanPlan,
   CategorySchema,
   DebtSchema,
@@ -126,6 +127,21 @@ describe('subBudgetCap', () => {
 
   it('ยังไม่มีงบย่อยรายการอื่น -> เพดานเท่างบหลัก', () => {
     expect(subBudgetCap(800_000, [null, undefined])).toBe(800_000);
+  });
+});
+
+describe('calculateBudgetCarryoverSatang', () => {
+  it('carries unspent budget forward across months', () => {
+    expect(calculateBudgetCarryoverSatang(1_000_000, [700_000, 0, 1_200_000])).toBe(1_100_000);
+  });
+
+  it('drops overspending instead of carrying a deficit', () => {
+    expect(calculateBudgetCarryoverSatang(1_000_000, [1_200_000])).toBe(0);
+  });
+
+  it('rejects invalid satang inputs', () => {
+    expect(() => calculateBudgetCarryoverSatang(-1, [])).toThrow(RangeError);
+    expect(() => calculateBudgetCarryoverSatang(1_000, [1.5])).toThrow(RangeError);
   });
 });
 

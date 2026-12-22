@@ -113,6 +113,35 @@ export function subBudgetCap(
   return Math.max(0, parentBudgetSatang - used);
 }
 
+/**
+ * Carries positive unused monthly budget forward, oldest month first.
+ * A month with no spending still contributes its full budget.
+ */
+export function calculateBudgetCarryoverSatang(
+  monthlyBudgetSatang: number,
+  monthlyExpensesSatang: number[],
+): number {
+  if (!Number.isSafeInteger(monthlyBudgetSatang) || monthlyBudgetSatang < 0) {
+    throw new RangeError('Monthly budget must be a non-negative safe integer number of satang');
+  }
+
+  let carryover = 0n;
+  const monthlyBudget = BigInt(monthlyBudgetSatang);
+  for (const expensesSatang of monthlyExpensesSatang) {
+    if (!Number.isSafeInteger(expensesSatang) || expensesSatang < 0) {
+      throw new RangeError('Monthly expenses must be non-negative safe integers in satang');
+    }
+
+    carryover = monthlyBudget + carryover - BigInt(expensesSatang);
+    if (carryover < 0n) carryover = 0n;
+  }
+
+  if (carryover > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError('Budget carryover exceeds the safe integer range');
+  }
+  return Number(carryover);
+}
+
 const SatangSchema = z.number().int().safe().nonnegative();
 const PositiveSatangSchema = SatangSchema.positive();
 const IsoDateSchema = z
