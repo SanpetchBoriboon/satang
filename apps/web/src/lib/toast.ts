@@ -12,3 +12,11 @@ export function notifySaved(ok: boolean, title: string, description?: string) {
         },
   );
 }
+
+export function notifyLoadFailed(entity: string, error: unknown) {
+  addToast({
+    title: `โหลด${entity}ไม่สำเร็จ`,
+    description: error instanceof Error ? error.message : 'ข้อมูลที่บันทึกไว้ไม่ถูกต้อง',
+    color: 'danger',
+  });
+}

@@ -5,11 +5,10 @@ import Link from 'next/link';
 import { Button, Card, CardBody, Checkbox, Chip } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
 import { formatDay, formatMonthYear, isoFromParts, todayISO } from '@/lib/date';
+import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import {
-  DEBTS,
   DEBT_KIND_LABEL,
   PAY_TO_BY_CODE,
-  SEED_PAYMENT_SOURCES,
   loadDebts,
   loadPaymentSources,
   maskDetail,
@@ -19,12 +18,10 @@ import {
   type PaymentMethod,
 } from '@/mock/finance';
 import { recordPayment } from '@/mock/payments';
-import { notifySaved } from '@/lib/toast';
 import { RecurringSheet } from '@/components/recurring-sheet';
 import { SectionTabs } from '@/components/section-tabs';
 import {
   CYCLE_LABEL,
-  SEED_RECURRING,
   advanceDueDate,
   loadRecurring,
   saveRecurring,
@@ -95,23 +92,29 @@ const dueLabel = (days: number) =>
 
 export default function RecurringPage() {
   const today = todayISO();
-  const [items, setItems] = useState<RecurringItem[]>(SEED_RECURRING);
+  const [items, setItems] = useState<RecurringItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState<RecurringItem | null>(null);
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
   /** ตัวเลือกเดือน/ปีพับไว้ก่อน — กดที่แถบจึงขยาย */
   const [isPickerOpen, setIsPickerOpen] = useState(false);
-  const [sources, setSources] = useState<PaymentMethod[]>(SEED_PAYMENT_SOURCES);
-  const [debts, setDebts] = useState<Debt[]>(DEBTS);
+  const [sources, setSources] = useState<PaymentMethod[]>([]);
+  const [debts, setDebts] = useState<Debt[]>([]);
 
   useEffect(() => {
-    const stored = loadRecurring();
-    if (stored) setItems(stored);
-    const storedSources = loadPaymentSources();
-    if (storedSources) setSources(storedSources);
-    const storedDebts = loadDebts();
-    if (storedDebts) setDebts(storedDebts);
+    Promise.all([
+      loadRecurring()
+        .then(setItems)
+        .catch((error: unknown) => notifyLoadFailed('รายการประจำ', error)),
+      loadPaymentSources()
+        .then(setSources)
+        .catch((error: unknown) => notifyLoadFailed('วิธีจ่าย', error)),
+      loadDebts()
+        .then(setDebts)
+        .catch((error: unknown) => notifyLoadFailed('หนี้', error)),
+    ]).finally(() => setIsLoading(false));
   }, []);
 
   /** วิธีจ่ายที่ผู้ใช้จัดการไว้ (หน้าโปรไฟล์) — ตัวเลือก "ตัดจาก" */
@@ -176,7 +179,7 @@ export default function RecurringPage() {
     setIsOpen(true);
   }
 
-  function upsert(item: RecurringItem) {
+  async function upsert(item: RecurringItem) {
     const isEdit = items.some((i) => i.id === item.id);
     // ฟอร์มไม่รู้จัก lastPaidDate -> คงค่าเดิมไว้ (ไม่งั้นแก้ชื่อแล้วสถานะ "จ่ายแล้ว" หาย)
     const next = isEdit
@@ -186,15 +189,15 @@ export default function RecurringPage() {
     // ให้การ์ดที่เพิ่งบันทึกโผล่ในเดือนของวันครบกำหนดเสมอ
     setYear(Number(item.nextDueDate.slice(0, 4)));
     setMonth(Number(item.nextDueDate.slice(5, 7)));
-    notifySaved(saveRecurring(next), isEdit ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มรายการประจำแล้ว', item.name);
+    notifySaved(await saveRecurring(next), isEdit ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มรายการประจำแล้ว', item.name);
     setIsOpen(false);
   }
 
   /** ลบรายการออกจาก list (กู้คืนไม่ได้) */
-  function remove(item: RecurringItem) {
+  async function remove(item: RecurringItem) {
     const next = items.filter((i) => i.id !== item.id);
     setItems(next);
-    notifySaved(saveRecurring(next), 'ลบรายการแล้ว', item.name);
+    notifySaved(await saveRecurring(next), 'ลบรายการแล้ว', item.name);
     setIsOpen(false);
   }
 
@@ -202,10 +205,10 @@ export default function RecurringPage() {
    * กด "ชำระแล้ว": จ่ายรอบของเดือนที่เลือก จำรอบนั้นไว้เป็น lastPaidDate (การ์ดเปลี่ยนเป็นสีเขียว)
    * แล้วเลื่อนวันครบกำหนดไปรอบถัดไป — เดือนที่ไม่มีรอบ (การ์ดเทา) จ่ายไม่ได้ จึงเรียกไม่ถึง
    */
-  function pay(item: RecurringItem) {
+  async function pay(item: RecurringItem) {
     const due = occurrenceIn(item.nextDueDate, item.cycle, year, month);
     if (!due) return;
-    const saved = recordPayment({
+    const savedPayment = recordPayment({
       sourceId: item.id,
       name: item.name,
       kind: 'subscription',
@@ -217,26 +220,30 @@ export default function RecurringPage() {
         : i,
     );
     setItems(next);
-    notifySaved(saveRecurring(next) && saved, `ชำระ ${item.name} แล้ว`, formatTHB(item.amountSatang));
+    const [savedRecurring, saved] = await Promise.all([saveRecurring(next), savedPayment]);
+    notifySaved(savedRecurring && saved, `ชำระ ${item.name} แล้ว`, formatTHB(item.amountSatang));
   }
 
   /** ชำระหนี้หนึ่งงวดจากลิสต์นี้ — สูตรเดียวกับหน้า "หนี้" (ตัดยอดคงเหลือ + เลื่อนงวดถัดไป) */
-  function payDebt(debt: Debt, due: string) {
+  async function payDebt(debt: Debt, due: string) {
     const { paidSatang, cleared, next } = payDebtOnce(debt);
     const nextDebts = debts.map((d) => (d.id === debt.id ? { ...next, lastPaidDate: due } : d));
     setDebts(nextDebts);
-    const saved = recordPayment({ sourceId: debt.id, name: debt.name, kind: 'debt', amountSatang: paidSatang });
+    const [savedDebts, saved] = await Promise.all([
+      saveDebts(nextDebts),
+      recordPayment({ sourceId: debt.id, name: debt.name, kind: 'debt', amountSatang: paidSatang }),
+    ]);
     notifySaved(
-      saveDebts(nextDebts) && saved,
+      savedDebts && saved,
       `ชำระ ${debt.name} แล้ว`,
       `${formatTHB(paidSatang)}${cleared ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
     );
   }
 
   /** แถวไหนถูกกด "ชำระแล้ว" ก็แยกไปตามชนิด */
-  function payRow(row: Row) {
-    if (row.type === 'debt') payDebt(row.debt, row.due);
-    else pay(row.item);
+  async function payRow(row: Row) {
+    if (row.type === 'debt') await payDebt(row.debt, row.due);
+    else await pay(row.item);
   }
 
   return (
@@ -364,16 +371,21 @@ export default function RecurringPage() {
       <Card shadow="none" className={CARD}>
         <CardBody className="gap-1 p-4">
           <span className="text-xs text-muted">ยอดที่ต้องจ่ายในเดือนนี้</span>
-          <span className="text-2xl font-semibold tabular-nums">{formatTHB(dueTotal)}</span>
+          <span className="text-2xl font-semibold tabular-nums">
+            {isLoading ? 'กำลังโหลด...' : formatTHB(dueTotal)}
+          </span>
           <span className="text-xs text-muted">
-            {visible.length - paidCount} รายการ
-            {paidCount > 0 ? ` · จ่ายแล้ว ${paidCount}` : ''}
+            {isLoading
+              ? 'กำลังโหลดรายการ...'
+              : `${visible.length - paidCount} รายการ${paidCount > 0 ? ` · จ่ายแล้ว ${paidCount}` : ''}`}
           </span>
         </CardBody>
       </Card>
 
       <section className="flex flex-col gap-3">
-        {visible.length === 0 ? (
+        {isLoading ? (
+          <p role="status" className="text-sm text-muted">กำลังโหลดรายการ...</p>
+        ) : visible.length === 0 ? (
           <p className="text-sm text-muted">ไม่มีรายการที่ต้องจ่ายในเดือนนี้</p>
         ) : (
           visible.map((row) => {
@@ -469,7 +481,11 @@ export default function RecurringPage() {
                         // จ่ายแล้ว หรือเดือนอนาคต (เทา) -> ปิดการใช้งาน, ยังไม่จ่าย: กดแล้วบันทึกทันที
                         isSelected={paid}
                         isDisabled={paid || locked}
-                        onValueChange={() => payRow(row)}
+                        onValueChange={() => {
+                          void payRow(row).catch((error: unknown) =>
+                            notifyLoadFailed('ประวัติชำระ', error),
+                          );
+                        }}
                         classNames={{ label: 'text-xs text-ink' }}
                       >
                         {paid ? 'จ่ายแล้ว' : 'ชำระแล้ว'}
@@ -493,6 +509,7 @@ export default function RecurringPage() {
           color="primary"
           radius="full"
           className="pointer-events-auto h-12 w-full text-base font-medium shadow-lg"
+          isDisabled={isLoading}
           onPress={openAdd}
         >
           <svg

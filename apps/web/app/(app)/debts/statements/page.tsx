@@ -8,25 +8,30 @@ import type { Statement } from '@expense-planner/shared';
 import { BackLink } from '@/components/back-link';
 import { StatementSheet } from '@/components/statement-sheet';
 import { formatDay, todayISO } from '@/lib/date';
-import { notifySaved } from '@/lib/toast';
-import { DEBTS, loadDebts, type Debt } from '@/mock/finance';
-import { loadStatements, saveStatements, STATEMENTS } from '@/mock/statements';
+import { notifyLoadFailed, notifySaved } from '@/lib/toast';
+import { loadDebts, type Debt } from '@/mock/finance';
+import { loadStatements, saveStatements } from '@/mock/statements';
 
 const CARD = 'border border-border bg-surface';
 
 export default function StatementsPage() {
-  const [debts, setDebts] = useState<Debt[]>(DEBTS);
-  const [statements, setStatements] = useState<Statement[]>(STATEMENTS);
+  const [debts, setDebts] = useState<Debt[]>([]);
+  const [statements, setStatements] = useState<Statement[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [editing, setEditing] = useState<Statement | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [formId, setFormId] = useState(0);
   const today = todayISO();
 
   useEffect(() => {
-    const storedDebts = loadDebts();
-    if (storedDebts) setDebts(storedDebts);
-    const storedStatements = loadStatements();
-    if (storedStatements) setStatements(storedStatements);
+    Promise.all([
+      loadDebts()
+        .then(setDebts)
+        .catch((error: unknown) => notifyLoadFailed('หนี้', error)),
+      loadStatements()
+        .then(setStatements)
+        .catch((error: unknown) => notifyLoadFailed('ใบแจ้งยอด', error)),
+    ]).finally(() => setIsLoading(false));
   }, []);
 
   const debtById = useMemo(() => new Map(debts.map((debt) => [debt.id, debt])), [debts]);
@@ -51,7 +56,7 @@ export default function StatementsPage() {
     setIsOpen(true);
   }
 
-  function upsert(statement: Statement) {
+  async function upsert(statement: Statement) {
     const duplicate = statements.some(
       (item) =>
         item.id !== statement.id &&
@@ -69,17 +74,17 @@ export default function StatementsPage() {
       : [statement, ...statements];
     setStatements(next);
     notifySaved(
-      saveStatements(next),
+      await saveStatements(next),
       isEdit ? 'บันทึกใบแจ้งยอดแล้ว' : 'เพิ่มใบแจ้งยอดแล้ว',
       `${debtById.get(statement.debtId)?.name ?? 'หนี้'} · ${statement.cycleMonth}`,
     );
     setIsOpen(false);
   }
 
-  function remove(statement: Statement) {
+  async function remove(statement: Statement) {
     const next = statements.filter((item) => item.id !== statement.id);
     setStatements(next);
-    notifySaved(saveStatements(next), 'ลบใบแจ้งยอดแล้ว', statement.cycleMonth);
+    notifySaved(await saveStatements(next), 'ลบใบแจ้งยอดแล้ว', statement.cycleMonth);
     setIsOpen(false);
   }
 
@@ -90,7 +95,7 @@ export default function StatementsPage() {
         <h1 className="text-2xl font-semibold">ใบแจ้งยอด</h1>
         <p className="text-sm text-muted">ยอดค้างจากใบแจ้งยอดทั้งหมด</p>
         <p className="text-2xl font-semibold tabular-nums text-rose-600 dark:text-rose-400">
-          {formatTHB(remainingTotal)}
+          {isLoading ? 'กำลังโหลด...' : formatTHB(remainingTotal)}
         </p>
       </header>
 
@@ -101,7 +106,9 @@ export default function StatementsPage() {
         เปิดเครื่องคำนวณสินเชื่อ
       </Link>
 
-      {sorted.length === 0 ? (
+      {isLoading ? (
+        <p role="status" className="text-sm text-muted">กำลังโหลดใบแจ้งยอด...</p>
+      ) : sorted.length === 0 ? (
         <Card shadow="none" className={CARD}>
           <CardBody className="gap-2 p-4">
             <p className="text-sm font-medium">ยังไม่มีใบแจ้งยอด</p>
@@ -162,7 +169,12 @@ export default function StatementsPage() {
         </section>
       )}
 
-      <Button color="primary" className="min-h-11" isDisabled={debts.length === 0} onPress={openAdd}>
+      <Button
+        color="primary"
+        className="min-h-11"
+        isDisabled={isLoading || debts.length === 0}
+        onPress={openAdd}
+      >
         เพิ่มใบแจ้งยอด
       </Button>
       {debts.length === 0 && (

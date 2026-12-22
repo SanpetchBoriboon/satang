@@ -1,15 +1,14 @@
+'use client';
+
+import { useEffect, useState } from 'react';
 import { Card, CardBody } from '@heroui/react';
+import type { Transaction } from '@expense-planner/shared';
 import { BackLink } from '@/components/back-link';
-import { CATEGORIES, subCategoriesOf, type Category } from '@/mock/finance';
-import { SEED_TRANSACTIONS } from '@/mock/transactions';
+import { notifyLoadFailed } from '@/lib/toast';
+import { loadCategories, subCategoriesOf, type Category } from '@/mock/finance';
+import { loadTransactions } from '@/mock/transactions';
 
 const CARD = 'border border-border bg-surface';
-
-/** หมวดหลัก: นับทุกรายการที่หมวดเป็นชื่อนี้ (รวมรายการที่ระบุหมวดย่อยแล้ว) */
-const countFor = (name: string) => SEED_TRANSACTIONS.filter((tx) => tx.category === name).length;
-/** หมวดย่อย: นับเฉพาะรายการที่ระบุหมวดย่อยตรงกัน */
-const countSub = (parent: string, name: string) =>
-  SEED_TRANSACTIONS.filter((tx) => tx.category === parent && tx.subcategory === name).length;
 
 function Row({ cat, count, indent }: { cat: Category; count: number; indent?: boolean }) {
   return (
@@ -27,7 +26,15 @@ function Row({ cat, count, indent }: { cat: Category; count: number; indent?: bo
   );
 }
 
-function CategoryList({ title, items }: { title: string; items: Category[] }) {
+function CategoryList({
+  title,
+  items,
+  transactions,
+}: {
+  title: string;
+  items: Category[];
+  transactions: Transaction[];
+}) {
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-sm font-medium text-muted">{title}</h2>
@@ -35,9 +42,16 @@ function CategoryList({ title, items }: { title: string; items: Category[] }) {
         <CardBody className="divide-y divide-border p-0">
           {items.map((cat) => (
             <div key={cat.id}>
-              <Row cat={cat} count={countFor(cat.name)} />
-              {subCategoriesOf(cat.name).map((sub) => (
-                <Row key={sub.id} cat={sub} count={countSub(cat.name, sub.name)} indent />
+              <Row cat={cat} count={transactions.filter((tx) => tx.category === cat.name).length} />
+              {subCategoriesOf(cat.name, items).map((sub) => (
+                <Row
+                  key={sub.id}
+                  cat={sub}
+                  count={
+                    transactions.filter((tx) => tx.category === cat.name && tx.subcategory === sub.name).length
+                  }
+                  indent
+                />
               ))}
             </div>
           ))}
@@ -48,15 +62,30 @@ function CategoryList({ title, items }: { title: string; items: Category[] }) {
 }
 
 export default function CategoriesPage() {
-  const expense = CATEGORIES.filter((cat) => cat.kind === 'expense' && !cat.parent);
-  const income = CATEGORIES.filter((cat) => cat.kind === 'income' && !cat.parent);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const expense = categories.filter((cat) => cat.kind === 'expense' && !cat.parent);
+  const income = categories.filter((cat) => cat.kind === 'income' && !cat.parent);
+
+  useEffect(() => {
+    Promise.all([
+      loadCategories()
+        .then(setCategories)
+        .catch((error: unknown) => notifyLoadFailed('หมวดหมู่', error)),
+      loadTransactions()
+        .then(setTransactions)
+        .catch((error: unknown) => notifyLoadFailed('รายการ', error)),
+    ]).finally(() => setIsLoading(false));
+  }, []);
 
   return (
     <div className="flex flex-col gap-6">
       <BackLink href="/profile" label="โปรไฟล์" />
       <h1 className="text-2xl font-semibold">หมวดหมู่</h1>
-      <CategoryList title="รายจ่าย" items={expense} />
-      <CategoryList title="รายรับ" items={income} />
+      {isLoading && <p role="status" className="text-sm text-muted">กำลังโหลดหมวดหมู่...</p>}
+      <CategoryList title="รายจ่าย" items={expense} transactions={transactions} />
+      <CategoryList title="รายรับ" items={income} transactions={transactions} />
     </div>
   );
 }

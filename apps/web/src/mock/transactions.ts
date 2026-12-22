@@ -1,20 +1,9 @@
 // ponytail: mock in web -> swap for the transactions API once it exists
-export interface Transaction {
-  id: string;
-  name: string;
-  category: string;
-  /** ชื่อ "หมวดย่อย" ของ category — ว่าง = ยังไม่ระบุ นับเข้างบหมวดหลักอย่างเดียว */
-  subcategory?: string;
-  /** ISO date YYYY-MM-DD (Asia/Bangkok) */
-  date: string;
-  /**
-   * integer satang, signed: negative = รายจ่าย, positive = รายรับ
-   * ponytail: ยังไม่มีชนิด "โอนลงทุน" -> กองทุน/ประกันสะสมทรัพย์ จึงถูกกรอกเป็นรายจ่ายไปก่อน
-   * (Phase 4b: เพิ่ม kind = expense | income | transfer แล้วแยกประกันเป็น
-   * สุขภาพ/ชีวิต = รายจ่าย, สะสมทรัพย์/บำนาญ = โอน)
-   */
-  amountSatang: number;
-}
+import { TransactionSchema } from '@expense-planner/shared';
+import type { Transaction } from '@expense-planner/shared';
+import { loadMockCollection, saveMockCollection } from './storage';
+
+export type { Transaction } from '@expense-planner/shared';
 
 const STORAGE_KEY = 'expense-planner:transactions';
 
@@ -36,22 +25,9 @@ export const SEED_TRANSACTIONS: Transaction[] = [
   { id: 't14', name: 'ดอกเบี้ยเงินฝาก', category: 'ดอกเบี้ย', date: '2026-12-01', amountSatang: 3_250 },
 ];
 
-export function loadTransactions(): Transaction[] | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Transaction[]) : null;
-  } catch {
-    return null;
-  }
-}
+export const loadTransactions = () =>
+  loadMockCollection(STORAGE_KEY, 'รายการ', TransactionSchema, SEED_TRANSACTIONS);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
-export function saveTransactions(items: Transaction[]): boolean {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    return true;
-  } catch {
-    // ponytail: private mode / quota exceeded -> keep this session in memory only (user gets a danger toast)
-    return false;
-  }
-}
+export const saveTransactions = (items: Transaction[]) =>
+  saveMockCollection(STORAGE_KEY, TransactionSchema, items);

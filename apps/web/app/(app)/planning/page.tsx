@@ -4,16 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, CardBody, Progress } from '@heroui/react';
 import { formatTHB, parentBudgetLimit, subBudgetCap } from '@expense-planner/shared';
 import { formatMonthYear, todayISO } from '@/lib/date';
-import { notifySaved } from '@/lib/toast';
+import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { BudgetSheet } from '@/components/budget-sheet';
-import { CATEGORIES, subCategoriesOf } from '@/mock/finance';
+import { loadCategories, subCategoriesOf, type Category } from '@/mock/finance';
 import { BUDGETS, loadBudgets, saveBudgets, type Budget } from '@/mock/budget';
-import { SEED_TRANSACTIONS, loadTransactions, type Transaction } from '@/mock/transactions';
+import { loadTransactions, type Transaction } from '@/mock/transactions';
 
 const CARD = 'border border-border bg-surface';
-
-/** หมวดหลักรายจ่าย — ตัวที่มีหมวดย่อยจะแสดงเป็นกลุ่มที่กางออกได้ */
-const EXPENSE_CATEGORIES = CATEGORIES.filter((cat) => cat.kind === 'expense' && !cat.parent);
 
 /** คีย์ยอดจ่ายของหมวดย่อยในเดือนหนึ่ง (NUL กันชื่อชนกัน) */
 const subKey = (category: string, subcategory: string) => `${category}\u0000${subcategory}`;
@@ -22,18 +19,22 @@ const subKey = (category: string, subcategory: string) => `${category}\u0000${su
  * งบ "หลัก" ที่ใช้จริงของหมวดหนึ่ง (กติกาอยู่ใน @expense-planner/shared)
  * ตั้งเองไว้ -> ใช้ค่านั้น; ยังไม่ตั้งแต่ลูกมีงบ -> ผลรวมย่อย; ไม่มีเลย -> undefined
  */
-function parentLimitOf(category: string, limitBy: Map<string, number>): number | undefined {
+function parentLimitOf(
+  category: string,
+  limitBy: Map<string, number>,
+  categories: Category[],
+): number | undefined {
   return (
     parentBudgetLimit(
       limitBy.get(category),
-      subCategoriesOf(category).map((child) => limitBy.get(child.name)),
+      subCategoriesOf(category, categories).map((child) => limitBy.get(child.name)),
     ) ?? undefined
   );
 }
 
 /** ผลรวมงบของหมวดย่อย — ใช้เป็นพื้นที่ต่ำสุดของงบหลัก */
-function subBudgetsSum(category: string, limitBy: Map<string, number>): number {
-  return subCategoriesOf(category).reduce((sum, child) => sum + (limitBy.get(child.name) ?? 0), 0);
+function subBudgetsSum(category: string, limitBy: Map<string, number>, categories: Category[]): number {
+  return subCategoriesOf(category, categories).reduce((sum, child) => sum + (limitBy.get(child.name) ?? 0), 0);
 }
 
 /** แถวหมวดที่ตั้งงบได้เอง — แสดงยอดใช้จริง/เพดาน + แถบสัดส่วน (มีแถบเมื่อตั้งงบแล้วเท่านั้น) */
@@ -101,7 +102,9 @@ function BudgetRow({
 
 export default function PlanningPage() {
   const today = todayISO();
-  const [transactions, setTransactions] = useState<Transaction[]>(SEED_TRANSACTIONS);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [budgets, setBudgets] = useState<Budget[]>(BUDGETS);
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
@@ -111,13 +114,23 @@ export default function PlanningPage() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    const storedTx = loadTransactions();
-    if (storedTx) setTransactions(storedTx);
+    Promise.all([
+      loadCategories()
+        .then(setCategories)
+        .catch((error: unknown) => notifyLoadFailed('หมวดหมู่', error)),
+      loadTransactions()
+        .then(setTransactions)
+        .catch((error: unknown) => notifyLoadFailed('รายการ', error)),
+    ]).finally(() => setIsLoading(false));
     const storedBudgets = loadBudgets();
     if (storedBudgets) setBudgets(storedBudgets);
   }, []);
 
   const monthPrefix = `${year}-${String(month).padStart(2, '0')}`;
+  const expenseCategories = useMemo(
+    () => categories.filter((cat) => cat.kind === 'expense' && !cat.parent),
+    [categories],
+  );
 
   // ยอดจ่ายจริงในเดือนที่เลือก แยกสองชั้น: รวมต่อหมวดหลัก และแยกตามหมวดย่อย
   const { spentByCategory, spentBySub, spentTotal } = useMemo(() => {
@@ -141,8 +154,12 @@ export default function PlanningPage() {
 
   // งบรวม = รวม "งบหลัก" ของแต่ละหมวด (งบหลักนับครั้งเดียว ไม่บวกงบย่อยซ้ำ)
   const limitTotal = useMemo(
-    () => EXPENSE_CATEGORIES.reduce((sum, cat) => sum + (parentLimitOf(cat.name, limitByCategory) ?? 0), 0),
-    [limitByCategory],
+    () =>
+      expenseCategories.reduce(
+        (sum, cat) => sum + (parentLimitOf(cat.name, limitByCategory, categories) ?? 0),
+        0,
+      ),
+    [categories, expenseCategories, limitByCategory],
   );
   const remainingTotal = limitTotal - spentTotal;
   const over = remainingTotal < 0;
@@ -184,28 +201,29 @@ export default function PlanningPage() {
   const editingBudget = editing ? (budgets.find((b) => b.category === editing) ?? null) : null;
   // หมวดหลักของรายการที่กำลังแก้ (โชว์เป็น "อาหาร · กาแฟ" ในฟอร์ม) — ไม่มี = ตั้งงบที่หมวดหลักเอง
   const editingParent = editing
-    ? (CATEGORIES.find((cat) => cat.name === editing)?.parent ?? undefined)
+    ? (categories.find((cat) => cat.name === editing)?.parent ?? undefined)
     : undefined;
 
   // เพดาน/พื้นที่ของงบที่กำลังแก้:
   // - งบย่อย: ห้ามรวมกับพี่น้องแล้วเกินงบหลัก (จำกัดเฉพาะเมื่องบหลักถูกตั้งไว้)
   // - งบหลัก: ห้ามต่ำกว่าผลรวมงบย่อยที่มีอยู่
-  const editingChildren = editing ? subCategoriesOf(editing) : [];
+  const editingChildren = editing ? subCategoriesOf(editing, categories) : [];
   const editingMax =
     editing && editingParent
       ? (subBudgetCap(
           limitByCategory.get(editingParent),
-          subCategoriesOf(editingParent)
+          subCategoriesOf(editingParent, categories)
             .filter((child) => child.name !== editing)
             .map((child) => limitByCategory.get(child.name)),
         ) ?? undefined)
       : undefined;
   const editingMin =
-    editing && editingChildren.length > 0 ? subBudgetsSum(editing, limitByCategory) : undefined;
+    editing && editingChildren.length > 0 ? subBudgetsSum(editing, limitByCategory, categories) : undefined;
 
   return (
     <div className="flex flex-col gap-6">
       <h1 className="sr-only">วางแผนการเงิน</h1>
+      {isLoading && <p role="status" className="text-sm text-muted">กำลังโหลดข้อมูล...</p>}
 
       <Card shadow="none" className={CARD}>
         <CardBody className="flex-row items-center p-1">
@@ -242,8 +260,12 @@ export default function PlanningPage() {
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs text-muted">ใช้ไปเดือนนี้</span>
             <span className="text-sm tabular-nums">
-              <span className={over ? 'text-rose-600 dark:text-rose-400' : ''}>{formatTHB(spentTotal)}</span>
-              <span className="text-muted"> / {formatTHB(limitTotal)}</span>
+              {isLoading ? 'กำลังโหลด...' : (
+                <>
+                  <span className={over ? 'text-rose-600 dark:text-rose-400' : ''}>{formatTHB(spentTotal)}</span>
+                  <span className="text-muted"> / {formatTHB(limitTotal)}</span>
+                </>
+              )}
             </span>
           </div>
           <Progress aria-label="สัดส่วนการใช้งบรวม" value={totalPct} color={over ? 'danger' : 'primary'} size="sm" />
@@ -261,8 +283,8 @@ export default function PlanningPage() {
         <h2 className="text-sm font-medium text-muted">งบตามหมวด</h2>
         <Card shadow="none" className={CARD}>
           <CardBody className="divide-y divide-border p-0">
-            {EXPENSE_CATEGORIES.map((cat) => {
-              const children = subCategoriesOf(cat.name);
+            {expenseCategories.map((cat) => {
+              const children = subCategoriesOf(cat.name, categories);
               const parentSpent = spentByCategory.get(cat.name) ?? 0;
 
               // หมวดที่ไม่มีหมวดย่อย -> ตั้งงบที่ตัวหมวดได้เลย
@@ -278,7 +300,7 @@ export default function PlanningPage() {
                 );
               }
 
-              const parentLimit = parentLimitOf(cat.name, limitByCategory);
+              const parentLimit = parentLimitOf(cat.name, limitByCategory, categories);
               const parentOver = parentLimit !== undefined && parentSpent > parentLimit;
               const parentPct = parentLimit ? Math.min(100, Math.round((parentSpent / parentLimit) * 100)) : 0;
               const childrenSpent = children.reduce(

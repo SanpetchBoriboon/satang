@@ -1,15 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateLoanPlan,
+  CategorySchema,
   DebtSchema,
   formatPercentBps,
   parsePercentBps,
   parentBudgetLimit,
   payDebtOnce,
+  PaymentMethodSchema,
+  PaymentRecordSchema,
+  RecurringItemSchema,
   remainingAfterPayment,
   splitExtraPayment,
   StatementSchema,
   subBudgetCap,
+  THAI_BANKS,
+  TransactionSchema,
 } from './index';
 
 describe('parsePercentBps', () => {
@@ -120,6 +126,64 @@ describe('subBudgetCap', () => {
 
   it('ยังไม่มีงบย่อยรายการอื่น -> เพดานเท่างบหลัก', () => {
     expect(subBudgetCap(800_000, [null, undefined])).toBe(800_000);
+  });
+});
+
+describe('shared mock entity schemas', () => {
+  it('validates Thai bank seed and payment methods by provider kind', () => {
+    expect(THAI_BANKS).toHaveLength(12);
+    expect(CategorySchema.safeParse({ id: 'c1', name: 'อาหาร', kind: 'expense' }).success).toBe(true);
+    expect(PaymentMethodSchema.safeParse({
+      id: 'm1',
+      name: 'บัตรเครดิต',
+      detail: '1234',
+      kind: 'card',
+    }).success).toBe(false);
+    expect(PaymentMethodSchema.safeParse({
+      id: 'm2',
+      name: 'เงินสด',
+      detail: 'กระเป๋าหลัก',
+      kind: 'cash',
+    }).success).toBe(true);
+  });
+
+  it('rejects invalid transaction dates and non-integer or zero satang', () => {
+    const transaction = {
+      id: 't1',
+      name: 'กาแฟ',
+      category: 'อาหาร',
+      date: '2026-12-22',
+      amountSatang: -4_500,
+    };
+
+    expect(TransactionSchema.safeParse(transaction).success).toBe(true);
+    expect(TransactionSchema.safeParse({ ...transaction, date: '2026-02-31' }).success).toBe(false);
+    expect(TransactionSchema.safeParse({ ...transaction, amountSatang: 0 }).success).toBe(false);
+    expect(TransactionSchema.safeParse({ ...transaction, amountSatang: 10.5 }).success).toBe(false);
+  });
+
+  it('validates recurring schedules and payment history dates and amounts', () => {
+    const recurring = {
+      id: 'r1',
+      name: 'บริการรายเดือน',
+      amountSatang: 1_000,
+      cycle: 'monthly',
+      nextDueDate: '2026-12-31',
+      autoPay: false,
+    };
+    const payment = {
+      id: 'p1',
+      sourceId: 'r1',
+      name: 'บริการรายเดือน',
+      kind: 'subscription',
+      amountSatang: 1_000,
+      paidAt: '2026-12-22',
+    };
+
+    expect(RecurringItemSchema.safeParse(recurring).success).toBe(true);
+    expect(RecurringItemSchema.safeParse({ ...recurring, nextDueDate: '2026-02-31' }).success).toBe(false);
+    expect(PaymentRecordSchema.safeParse(payment).success).toBe(true);
+    expect(PaymentRecordSchema.safeParse({ ...payment, amountSatang: 0 }).success).toBe(false);
   });
 });
 
@@ -248,6 +312,7 @@ describe('payDebtOnce', () => {
     dueDate: '2027-01-31',
     bankCode: 'KBANK',
     annualInterestRateBps: 1_200,
+    interestMethod: 'reducing' as const,
     installmentsTotal: 12,
     installmentsPaid: 4,
   };

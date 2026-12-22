@@ -4,13 +4,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, CardBody, Input, Pagination } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
 import { formatFullDate, formatMonthYear, isoFromParts, todayISO } from '@/lib/date';
-import { notifySaved } from '@/lib/toast';
+import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { AddTransactionSheet } from '@/components/add-transaction-sheet';
 import { SectionTabs } from '@/components/section-tabs';
 import {
   loadTransactions,
   saveTransactions,
-  SEED_TRANSACTIONS,
   type Transaction,
 } from '@/mock/transactions';
 
@@ -38,7 +37,8 @@ function monthMatrix(year: number, month1: number): (number | null)[][] {
 
 export default function TransactionsPage() {
   const today = todayISO();
-  const [items, setItems] = useState<Transaction[]>(SEED_TRANSACTIONS);
+  const [items, setItems] = useState<Transaction[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
   /** null = โชว์ทั้งเดือน, ระบุ ISO = โชว์เฉพาะวันนั้น */
@@ -51,14 +51,16 @@ export default function TransactionsPage() {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
   useEffect(() => {
-    const stored = loadTransactions();
-    if (stored) setItems(stored);
+    loadTransactions()
+      .then(setItems)
+      .catch((error: unknown) => notifyLoadFailed('รายการ', error))
+      .finally(() => setIsLoading(false));
   }, []);
 
-  function addTransaction(tx: Transaction) {
+  async function addTransaction(tx: Transaction) {
     const next = [tx, ...items];
     setItems(next);
-    notifySaved(saveTransactions(next), 'เพิ่มรายการแล้ว', `${tx.name} ${formatTHB(tx.amountSatang)}`);
+    notifySaved(await saveTransactions(next), 'เพิ่มรายการแล้ว', `${tx.name} ${formatTHB(tx.amountSatang)}`);
   }
 
   const byDate = useMemo(() => {
@@ -256,6 +258,7 @@ export default function TransactionsPage() {
       >
         <button
           type="button"
+          disabled={isLoading}
           aria-pressed={filter === 'income'}
           onClick={() => setFilter((current) => (current === 'income' ? 'all' : 'income'))}
           className={`flex min-h-16 min-w-0 flex-1 flex-col items-start justify-center rounded-lg px-3 py-2 text-left transition-colors ${
@@ -272,6 +275,7 @@ export default function TransactionsPage() {
         <span aria-hidden="true" className="my-2 w-px shrink-0 bg-border" />
         <button
           type="button"
+          disabled={isLoading}
           aria-pressed={filter === 'expense'}
           onClick={() => setFilter((current) => (current === 'expense' ? 'all' : 'expense'))}
           className={`flex min-h-16 min-w-0 flex-1 flex-col items-end justify-center rounded-lg px-3 py-2 text-right transition-colors ${
@@ -296,7 +300,9 @@ export default function TransactionsPage() {
         onClear={() => setQuery('')}
       />
 
-      {groups.length === 0 ? (
+      {isLoading ? (
+        <p role="status" className="text-sm text-muted">กำลังโหลดรายการ...</p>
+      ) : groups.length === 0 ? (
         <p className="text-sm text-muted">ไม่พบรายการที่ตรงกับเงื่อนไข</p>
       ) : (
         <>
@@ -340,6 +346,7 @@ export default function TransactionsPage() {
           color="primary"
           radius="full"
           className="pointer-events-auto h-12 w-full text-base font-medium shadow-lg"
+          isDisabled={isLoading}
           onPress={() => setIsAdding(true)}
         >
           <svg

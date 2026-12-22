@@ -1,23 +1,32 @@
-// ponytail: mock in web -> back these with the Phase 2 API (categories / payment methods / banks) later
+// ponytail: mock in web -> back categories and payment methods with API later
 
-import { DebtSchema, payDebtOnce } from '@expense-planner/shared';
-import type { Debt, DebtKind, InterestMethod } from '@expense-planner/shared';
-export { payDebtOnce };
-export type { Debt, DebtKind, InterestMethod };
+import {
+  CategorySchema,
+  DebtSchema,
+  PaymentMethodSchema,
+  PayToSchema,
+  THAI_BANKS,
+  payDebtOnce,
+} from '@expense-planner/shared';
+import type {
+  Bank,
+  Category,
+  Debt,
+  DebtKind,
+  InterestMethod,
+  PaymentMethod,
+  PayTo,
+} from '@expense-planner/shared';
+import { loadMockCollection, saveMockCollection } from './storage';
 
-export interface Category {
-  id: string;
-  name: string;
-  kind: 'expense' | 'income';
-  /** ชื่อหมวดหลัก — มีค่า = หมวดนี้เป็น "หมวดย่อย" ของหมวดนั้น (งบย่อยตั้งที่ระดับนี้) */
-  parent?: string;
-}
+export { payDebtOnce, THAI_BANKS };
+export type { Bank, Category, Debt, DebtKind, InterestMethod, PaymentMethod, PayTo };
 
 /**
  * หมวดหมู่แบบ 2 ชั้น: หมวดหลัก ตามด้วยหมวดย่อยของมัน
  * หมวดย่อยเก็บ `kind` ซ้ำกับหมวดหลัก เพื่อให้กรองรายรับ/รายจ่ายได้ด้วยเงื่อนไขเดียว
  */
-export const CATEGORIES: Category[] = [
+export const CATEGORIES: Category[] = CategorySchema.array().parse([
   { id: 'c-food', name: 'อาหาร', kind: 'expense' },
   { id: 'sc-food-coffee', name: 'กาแฟ', kind: 'expense', parent: 'อาหาร' },
   { id: 'sc-food-lunch', name: 'อาหารกลางวัน', kind: 'expense', parent: 'อาหาร' },
@@ -62,20 +71,13 @@ export const CATEGORIES: Category[] = [
   { id: 'c-bonus', name: 'โบนัส', kind: 'income' },
   { id: 'c-interest', name: 'ดอกเบี้ย', kind: 'income' },
   { id: 'c-other-income', name: 'รายได้อื่น', kind: 'income' },
-];
+]);
 
 /** หมวดย่อยของหมวดหลักหนึ่ง (เรียงตามลำดับใน CATEGORIES) — ว่าง = หมวดนี้เป็นใบ ตั้งงบเองได้ */
-export const subCategoriesOf = (parent: string): Category[] =>
-  CATEGORIES.filter((cat) => cat.parent === parent);
+export const loadCategories = async () => CATEGORIES;
 
-export interface PaymentMethod {
-  id: string;
-  name: string;
-  detail: string;
-  kind: 'cash' | 'card' | 'transfer' | 'account' | 'paylater';
-  /** ปลายทางของบัตร/บัญชี/Pay Later — ใช้แสดงจุดสีแบรนด์ (อ้าง PAY_TO_BY_CODE) */
-  bankCode?: string;
-}
+export const subCategoriesOf = (parent: string, categories: Category[] = CATEGORIES): Category[] =>
+  categories.filter((cat) => cat.parent === parent);
 
 /** เก็บเลขบัญชี/บัตรแบบเต็ม — ปิดเลขตอนแสดงผลด้วย maskDetail() */
 export const PAYMENT_METHODS: PaymentMethod[] = [
@@ -166,29 +168,12 @@ export const DEBTS: Debt[] = [
 
 const DEBTS_STORAGE_KEY = 'expense-planner:debts';
 
-export function loadDebts(): Debt[] | null {
-  try {
-    const raw = localStorage.getItem(DEBTS_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = DebtSchema.array().safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
+export const loadDebts = () =>
+  loadMockCollection(DEBTS_STORAGE_KEY, 'หนี้', DebtSchema, DEBTS);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
-export function saveDebts(items: Debt[]): boolean {
-  try {
-    const parsed = DebtSchema.array().safeParse(items);
-    if (!parsed.success) return false;
-    localStorage.setItem(DEBTS_STORAGE_KEY, JSON.stringify(parsed.data));
-    return true;
-  } catch {
-    // ponytail: private mode / quota exceeded -> keep this session in memory only (user gets a danger toast)
-    return false;
-  }
-}
+export const saveDebts = (items: Debt[]) =>
+  saveMockCollection(DEBTS_STORAGE_KEY, DebtSchema, items);
 
 export const DEBT_KIND_LABEL: Record<DebtKind, string> = {
   'credit-card': 'บัตรเครดิต',
@@ -196,45 +181,15 @@ export const DEBT_KIND_LABEL: Record<DebtKind, string> = {
   installment: 'ผ่อนชำระ',
 };
 
-export interface Bank {
-  code: string;
-  name: string;
-  nameEn: string;
-  /** สีแบรนด์โดยประมาณ ใช้เป็นพื้น badge */
-  color: string;
-}
-
-// ponytail: ย้ายไป packages/shared ตอนทำ Phase 2 (banks seed) — ตอนนั้น seed เข้า Mongo ด้วย
-export const THAI_BANKS: Bank[] = [
-  { code: 'KBANK', name: 'ธนาคารกสิกรไทย', nameEn: 'Kasikornbank', color: '#138f2d' },
-  { code: 'SCB', name: 'ธนาคารไทยพาณิชย์', nameEn: 'Siam Commercial Bank', color: '#4e2a84' },
-  { code: 'BBL', name: 'ธนาคารกรุงเทพ', nameEn: 'Bangkok Bank', color: '#1e4598' },
-  { code: 'KTB', name: 'ธนาคารกรุงไทย', nameEn: 'Krungthai Bank', color: '#0066b3' },
-  { code: 'TTB', name: 'ธนาคารทหารไทยธนชาต', nameEn: 'TMBThanachart', color: '#0055a6' },
-  { code: 'BAY', name: 'ธนาคารกรุงศรีอยุธยา', nameEn: 'Bank of Ayudhya', color: '#c8a24a' },
-  { code: 'GSB', name: 'ธนาคารออมสิน', nameEn: 'Government Savings Bank', color: '#eb198d' },
-  { code: 'BAAC', name: 'ธ.ก.ส.', nameEn: 'Bank for Agriculture and Agricultural Cooperatives', color: '#1c8b3c' },
-  { code: 'CIMB', name: 'ธนาคารซีไอเอ็มบี ไทย', nameEn: 'CIMB Thai', color: '#b01e24' },
-  { code: 'UOB', name: 'ธนาคารยูโอบี', nameEn: 'United Overseas Bank', color: '#0f5ea8' },
-  { code: 'KKP', name: 'ธนาคารเกียรตินาคินภัทร', nameEn: 'Kiatnakin Phatra Bank', color: '#0d3b66' },
-  { code: 'TISCO', name: 'ธนาคารทิสโก้', nameEn: 'TISCO Bank', color: '#007f4e' },
-];
-
 /** ปลายทางที่ต้องชำระ — ธนาคารหรือผู้ให้บริการจ่ายทีหลัง มีรูปทรงเดียวกันเพื่อใช้ select ร่วมกันได้ */
-export interface PayTo {
-  code: string;
-  name: string;
-  color: string;
-}
-
 /** ผู้ให้บริการ "จ่ายทีหลัง" (BNPL) — ไม่ใช่ธนาคาร แต่เป็นปลายทางที่ต้องชำระ */
 // ponytail: สีแบรนด์ใส่ไว้ให้ดูออกตอนนี้ -> ย้ายเป็น seed ใน Mongo ตอน Phase 2
-export const PAY_LATER: PayTo[] = [
+export const PAY_LATER: PayTo[] = PayToSchema.array().parse([
   { code: 'SPAYLATER', name: 'Shopee Pay Later', color: '#ee4d2d' },
   { code: 'LAZPAYLATER', name: 'Lazada PayLater', color: '#0f146d' },
   { code: 'GRABPAYLATER', name: 'Grab PayLater', color: '#00b14f' },
   { code: 'ATOME', name: 'Atome', color: '#f04e5c' },
-];
+]);
 
 /** หาปลายทางจากรหัส (ธนาคาร + จ่ายทีหลัง) — ใช้แสดงจุดสีแบรนด์ */
 export const PAY_TO_BY_CODE = new Map<string, PayTo>(
@@ -255,25 +210,12 @@ export const SEED_PAYMENT_SOURCES: PaymentMethod[] = [...PAYMENT_METHODS, ...BAN
 
 const SOURCES_STORAGE_KEY = 'expense-planner:payment-sources';
 
-export function loadPaymentSources(): PaymentMethod[] | null {
-  try {
-    const raw = localStorage.getItem(SOURCES_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as PaymentMethod[]) : null;
-  } catch {
-    return null;
-  }
-}
+export const loadPaymentSources = () =>
+  loadMockCollection(SOURCES_STORAGE_KEY, 'วิธีจ่าย', PaymentMethodSchema, SEED_PAYMENT_SOURCES);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
-export function savePaymentSources(items: PaymentMethod[]): boolean {
-  try {
-    localStorage.setItem(SOURCES_STORAGE_KEY, JSON.stringify(items));
-    return true;
-  } catch {
-    // ponytail: private mode / quota exceeded -> keep this session in memory only (user gets a danger toast)
-    return false;
-  }
-}
+export const savePaymentSources = (items: PaymentMethod[]) =>
+  saveMockCollection(SOURCES_STORAGE_KEY, PaymentMethodSchema, items);
 
 export interface UserProfile {
   name: string;

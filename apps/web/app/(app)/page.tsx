@@ -3,15 +3,10 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, CardBody } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
-import { notifySaved } from '@/lib/toast';
+import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { AddTransactionSheet } from '@/components/add-transaction-sheet';
 import { loadPayments, PAYMENT_KIND_LABEL, type PaymentRecord } from '@/mock/payments';
-import {
-  loadTransactions,
-  saveTransactions,
-  SEED_TRANSACTIONS,
-  type Transaction,
-} from '@/mock/transactions';
+import { loadTransactions, saveTransactions, type Transaction } from '@/mock/transactions';
 
 /** ยอดยกมาก่อนรายการทั้งหมด — mock จนกว่าจะมี API */
 const OPENING_BALANCE_SATANG = 4_821_350;
@@ -58,24 +53,30 @@ function groupByMonth(payments: PaymentRecord[]) {
 }
 
 export default function OverviewPage() {
-  const [items, setItems] = useState<Transaction[]>(SEED_TRANSACTIONS);
+  const [items, setItems] = useState<Transaction[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
 
   useEffect(() => {
-    const stored = loadTransactions();
-    if (stored) setItems(stored);
-    setPayments(loadPayments() ?? []);
+    Promise.all([
+      loadTransactions()
+        .then(setItems)
+        .catch((error: unknown) => notifyLoadFailed('รายการ', error)),
+      loadPayments()
+        .then(setPayments)
+        .catch((error: unknown) => notifyLoadFailed('ประวัติชำระ', error)),
+    ]).finally(() => setIsLoading(false));
   }, []);
 
   const income = items.reduce((sum, tx) => (tx.amountSatang > 0 ? sum + tx.amountSatang : sum), 0);
   const expense = items.reduce((sum, tx) => (tx.amountSatang < 0 ? sum + Math.abs(tx.amountSatang) : sum), 0);
   const paymentsByMonth = groupByMonth(payments);
 
-  function addTransaction(tx: Transaction) {
+  async function addTransaction(tx: Transaction) {
     const next = [tx, ...items];
     setItems(next);
-    notifySaved(saveTransactions(next), 'เพิ่มรายการแล้ว', `${tx.name} ${formatTHB(tx.amountSatang)}`);
+    notifySaved(await saveTransactions(next), 'เพิ่มรายการแล้ว', `${tx.name} ${formatTHB(tx.amountSatang)}`);
   }
 
   return (
@@ -83,7 +84,7 @@ export default function OverviewPage() {
       <header className="flex flex-col gap-1">
         <p className="text-sm text-muted">ยอดคงเหลือรวม</p>
         <p className="text-3xl font-semibold tabular-nums">
-          {formatTHB(OPENING_BALANCE_SATANG + income - expense)}
+          {isLoading ? 'กำลังโหลด...' : formatTHB(OPENING_BALANCE_SATANG + income - expense)}
         </p>
       </header>
 
@@ -92,7 +93,7 @@ export default function OverviewPage() {
           <CardBody className="gap-1 p-4">
             <span className="text-xs text-muted">รายรับรวม</span>
             <span className="text-lg font-medium tabular-nums text-emerald-600 dark:text-emerald-400">
-              {formatTHB(income)}
+              {isLoading ? 'กำลังโหลด...' : formatTHB(income)}
             </span>
           </CardBody>
         </Card>
@@ -100,14 +101,16 @@ export default function OverviewPage() {
           <CardBody className="gap-1 p-4">
             <span className="text-xs text-muted">รายจ่ายรวม</span>
             <span className="text-lg font-medium tabular-nums text-rose-600 dark:text-rose-400">
-              {formatTHB(expense)}
+              {isLoading ? 'กำลังโหลด...' : formatTHB(expense)}
             </span>
           </CardBody>
         </Card>
         <Card shadow="none" className={`col-span-2 ${CARD}`}>
           <CardBody className="flex-row items-center justify-between p-4">
             <span className="text-xs text-muted">คงเหลือจากรายการ</span>
-            <span className="font-medium tabular-nums">{formatTHB(income - expense)}</span>
+            <span className="font-medium tabular-nums">
+              {isLoading ? 'กำลังโหลด...' : formatTHB(income - expense)}
+            </span>
           </CardBody>
         </Card>
       </section>
@@ -133,7 +136,9 @@ export default function OverviewPage() {
         <h2 className="text-sm font-medium text-muted">ประวัติชำระค่างวด</h2>
         <Card shadow="none" className={CARD}>
           <CardBody className="divide-y divide-border p-0">
-            {paymentsByMonth.length === 0 ? (
+            {isLoading ? (
+              <p role="status" className="px-4 py-3 text-sm text-muted">กำลังโหลดประวัติ...</p>
+            ) : paymentsByMonth.length === 0 ? (
               <p className="px-4 py-3 text-sm text-muted">
                 ยังไม่มีประวัติ — กด “ชำระแล้ว” ในหน้าหนี้หรือรายการประจำ
               </p>
@@ -170,7 +175,9 @@ export default function OverviewPage() {
         <h2 className="text-sm font-medium text-muted">รายการล่าสุด</h2>
         <Card shadow="none" className={CARD}>
           <CardBody className="divide-y divide-border p-0">
-            {items.slice(0, 5).map((item) => (
+            {isLoading ? (
+              <p role="status" className="px-4 py-3 text-sm text-muted">กำลังโหลดรายการ...</p>
+            ) : items.slice(0, 5).map((item) => (
               <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
                 <span className="flex flex-col">
                   <span className="font-medium">{item.name}</span>
@@ -198,6 +205,7 @@ export default function OverviewPage() {
           color="primary"
           radius="full"
           className="pointer-events-auto h-12 w-full text-base font-medium shadow-lg"
+          isDisabled={isLoading}
           onPress={() => setIsAdding(true)}
         >
           <svg

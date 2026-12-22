@@ -70,8 +70,11 @@ AGENTS.md         Ponytail working agreement
 ทำ UI ให้ครบทุกฟีเจอร์ก่อน (บน mock) แล้วค่อยต่อ service หลังบ้านทีละโดเมน
 
 **กติกาของ Track A** เพื่อให้สลับไปใช้ API ได้โดยไม่ต้องรื้อ UI:
-- type / zod schema ของทุก entity อยู่ใน `packages/shared` และ mock ต้องใช้ type เหล่านี้ เพื่อให้ schema เหล่านี้เป็นสัญญาของ API ด้วย
-- ทุกหน้าอ่านและเขียนข้อมูลผ่านฟังก์ชัน `load*` / `save*` ใน `apps/web/src/mock/` เท่านั้น ฟังก์ชันพวกนี้คือจุดเดียวที่ต้องเปลี่ยนเป็น fetch ตอนต่อ API
+- type / zod schema ของ entity ใน A1–A3 อยู่ใน `packages/shared` และ mock ใช้ type เหล่านี้เป็นสัญญาข้อมูล
+- ข้อมูลที่เปลี่ยนได้ใน A1–A3 อ่านและเขียนผ่านฟังก์ชัน async `load*` / `save*` ใน `apps/web/src/mock/` เท่านั้น; mock ปัจจุบันใช้ localStorage แต่คืน `Promise` เหมือน service ที่ต่อ API ได้
+- ข้อมูลอ้างอิงคงที่ เช่น seed รายชื่อธนาคาร อยู่ใน `packages/shared`
+- mock ตรวจข้อมูลด้วย shared schema ทั้งตอนอ่านและเขียน; ข้อมูล localStorage ที่ผิดรูปแบบจะแจ้งข้อผิดพลาด ไม่ fallback เงียบ ๆ ไปใช้ seed
+- เมื่อต่อ API ให้เปลี่ยน implementation ของฟังก์ชันเหล่านี้เป็น `fetch` โดยคง schema และรูปแบบข้อมูลเดิม
 - ฟังก์ชันคำนวณเงินอยู่ใน `packages/shared` (คิดเป็น satang) และต้องมีเทสต์ตั้งแต่ Track A
 
 ### Track A — UI (mock + localStorage)

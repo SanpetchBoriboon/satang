@@ -2,6 +2,7 @@
 
 import { StatementSchema } from '@expense-planner/shared';
 import type { Statement } from '@expense-planner/shared';
+import { loadMockCollection, saveMockCollection } from './storage';
 
 export type { Statement } from '@expense-planner/shared';
 
@@ -40,25 +41,9 @@ export const STATEMENTS: Statement[] = [
 
 const STORAGE_KEY = 'expense-planner:statements-v1';
 
-export function loadStatements(): Statement[] | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = StatementSchema.array().safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
+export const loadStatements = () =>
+  loadMockCollection(STORAGE_KEY, 'ใบแจ้งยอด', StatementSchema, STATEMENTS);
 
 /** false = local storage write failed or data did not match the shared statement schema. */
-export function saveStatements(items: Statement[]): boolean {
-  try {
-    const parsed = StatementSchema.array().safeParse(items);
-    if (!parsed.success) return false;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed.data));
-    return true;
-  } catch {
-    return false;
-  }
-}
+export const saveStatements = (items: Statement[]) =>
+  saveMockCollection(STORAGE_KEY, StatementSchema, items);

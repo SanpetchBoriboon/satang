@@ -123,6 +123,100 @@ const IsoDateSchema = z
     return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
   });
 
+export const CategorySchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1),
+  kind: z.enum(['expense', 'income']),
+  parent: z.string().trim().min(1).optional(),
+});
+export type Category = z.infer<typeof CategorySchema>;
+
+export const PaymentMethodSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().trim().min(1),
+    detail: z.string().trim().min(1),
+    kind: z.enum(['cash', 'card', 'transfer', 'account', 'paylater']),
+    bankCode: z.string().min(1).optional(),
+  })
+  .superRefine((method, context) => {
+    if (['card', 'account', 'paylater'].includes(method.kind) && !method.bankCode) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'วิธีจ่ายชนิดนี้ต้องระบุธนาคารหรือผู้ให้บริการ',
+        path: ['bankCode'],
+      });
+    }
+  });
+export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
+
+export const BankSchema = z.object({
+  code: z.string().min(1),
+  name: z.string().trim().min(1),
+  nameEn: z.string().trim().min(1),
+  color: z.string().regex(/^#[\da-f]{6}$/i),
+});
+export type Bank = z.infer<typeof BankSchema>;
+
+export const PayToSchema = z.object({
+  code: z.string().min(1),
+  name: z.string().trim().min(1),
+  color: z.string().regex(/^#[\da-f]{6}$/i),
+});
+export type PayTo = z.infer<typeof PayToSchema>;
+
+export const THAI_BANKS: Bank[] = BankSchema.array().parse([
+  { code: 'KBANK', name: 'ธนาคารกสิกรไทย', nameEn: 'Kasikornbank', color: '#138f2d' },
+  { code: 'SCB', name: 'ธนาคารไทยพาณิชย์', nameEn: 'Siam Commercial Bank', color: '#4e2a84' },
+  { code: 'BBL', name: 'ธนาคารกรุงเทพ', nameEn: 'Bangkok Bank', color: '#1e4598' },
+  { code: 'KTB', name: 'ธนาคารกรุงไทย', nameEn: 'Krungthai Bank', color: '#0066b3' },
+  { code: 'TTB', name: 'ธนาคารทหารไทยธนชาต', nameEn: 'TMBThanachart', color: '#0055a6' },
+  { code: 'BAY', name: 'ธนาคารกรุงศรีอยุธยา', nameEn: 'Bank of Ayudhya', color: '#c8a24a' },
+  { code: 'GSB', name: 'ธนาคารออมสิน', nameEn: 'Government Savings Bank', color: '#eb198d' },
+  { code: 'BAAC', name: 'ธ.ก.ส.', nameEn: 'Bank for Agriculture and Agricultural Cooperatives', color: '#1c8b3c' },
+  { code: 'CIMB', name: 'ธนาคารซีไอเอ็มบี ไทย', nameEn: 'CIMB Thai', color: '#b01e24' },
+  { code: 'UOB', name: 'ธนาคารยูโอบี', nameEn: 'United Overseas Bank', color: '#0f5ea8' },
+  { code: 'KKP', name: 'ธนาคารเกียรตินาคินภัทร', nameEn: 'Kiatnakin Phatra Bank', color: '#0d3b66' },
+  { code: 'TISCO', name: 'ธนาคารทิสโก้', nameEn: 'TISCO Bank', color: '#007f4e' },
+]);
+
+export const TransactionSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().trim().min(1),
+    category: z.string().trim().min(1),
+    subcategory: z.string().trim().min(1).optional(),
+    date: IsoDateSchema,
+    amountSatang: z.number().int().safe(),
+  })
+  .refine((transaction) => transaction.amountSatang !== 0, {
+    message: 'จำนวนเงินต้องไม่เป็นศูนย์',
+    path: ['amountSatang'],
+  });
+export type Transaction = z.infer<typeof TransactionSchema>;
+
+export const RecurringItemSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1),
+  amountSatang: PositiveSatangSchema,
+  cycle: z.enum(['monthly', 'yearly']),
+  nextDueDate: IsoDateSchema,
+  lastPaidDate: IsoDateSchema.optional(),
+  paymentMethodId: z.string().min(1).optional(),
+  autoPay: z.boolean(),
+});
+export type RecurringItem = z.infer<typeof RecurringItemSchema>;
+
+export const PaymentRecordSchema = z.object({
+  id: z.string().min(1),
+  sourceId: z.string().min(1),
+  name: z.string().trim().min(1),
+  kind: z.enum(['debt', 'subscription']),
+  amountSatang: PositiveSatangSchema,
+  paidAt: IsoDateSchema,
+});
+export type PaymentRecord = z.infer<typeof PaymentRecordSchema>;
+
 export const DebtKindSchema = z.enum(['credit-card', 'loan', 'installment']);
 export const InterestMethodSchema = z.enum(['flat', 'reducing']);
 

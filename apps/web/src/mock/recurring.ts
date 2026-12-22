@@ -2,27 +2,15 @@
 // รายการประจำ = สมาชิกรายเดือน/รายปีเท่านั้น — ค่างวดหนี้ชำระจากหน้าหนี้ (อ่านจาก DEBTS ตรง ๆ)
 
 import { addMonths } from '@/lib/date';
+import { RecurringItemSchema } from '@expense-planner/shared';
+import type { RecurringItem } from '@expense-planner/shared';
+import { loadMockCollection, saveMockCollection } from './storage';
 
-export type Cycle = 'monthly' | 'yearly';
+export type Cycle = RecurringItem['cycle'];
+export type { RecurringItem } from '@expense-planner/shared';
 
 /** เลื่อนวันครบกำหนดไปรอบถัดไปตามรอบการชำระ (รายปี = 12 เดือน) */
 export const advanceDueDate = (iso: string, cycle: Cycle) => addMonths(iso, cycle === 'yearly' ? 12 : 1);
-
-export interface RecurringItem {
-  id: string;
-  name: string;
-  /** ยอดต่อรอบ (satang) */
-  amountSatang: number;
-  cycle: Cycle;
-  /** วันครบกำหนดครั้งถัดไป ISO (Asia/Bangkok) */
-  nextDueDate: string;
-  /** วันครบกำหนดของรอบที่ชำระไปแล้วล่าสุด ISO — ใช้บอกว่าเดือนนั้นจ่ายแล้ว */
-  lastPaidDate?: string;
-  /** บัตร/บัญชีที่ใช้ตัดชำระ (อ้าง PAYMENT_SOURCES.id) */
-  paymentMethodId?: string;
-  /** true = ตัดชำระอัตโนมัติ */
-  autoPay: boolean;
-}
 
 export const CYCLE_LABEL: Record<Cycle, string> = {
   monthly: 'รายเดือน',
@@ -71,22 +59,9 @@ export const SEED_RECURRING: RecurringItem[] = [
 // v2: ข้อมูลเดิมมีค่างวดหนี้ปนอยู่ -> เริ่มชุดใหม่ (mock เท่านั้น)
 const STORAGE_KEY = 'expense-planner:recurring-v2';
 
-export function loadRecurring(): RecurringItem[] | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as RecurringItem[]) : null;
-  } catch {
-    return null;
-  }
-}
+export const loadRecurring = () =>
+  loadMockCollection(STORAGE_KEY, 'รายการประจำ', RecurringItemSchema, SEED_RECURRING);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
-export function saveRecurring(items: RecurringItem[]): boolean {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    return true;
-  } catch {
-    // ponytail: private mode / quota exceeded -> keep this session in memory only (user gets a danger toast)
-    return false;
-  }
-}
+export const saveRecurring = (items: RecurringItem[]) =>
+  saveMockCollection(STORAGE_KEY, RecurringItemSchema, items);

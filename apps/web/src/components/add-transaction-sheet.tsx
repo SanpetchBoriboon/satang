@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Button,
   Input,
@@ -15,18 +15,14 @@ import {
   SelectItem,
 } from '@heroui/react';
 import { parseTHB } from '@expense-planner/shared';
-import { CATEGORIES, subCategoriesOf } from '@/mock/finance';
+import type { Category } from '@expense-planner/shared';
+import { loadCategories } from '@/mock/finance';
+import { notifyLoadFailed } from '@/lib/toast';
 import type { Transaction } from '@/mock/transactions';
 
 type Kind = 'expense' | 'income';
 
-/** หมวดหลักเท่านั้น (ไม่มี parent) — หมวดย่อยเลือกในช่องถัดไป */
-const TOP_LEVEL: Record<Kind, string[]> = {
-  expense: CATEGORIES.filter((cat) => cat.kind === 'expense' && !cat.parent).map((cat) => cat.name),
-  income: CATEGORIES.filter((cat) => cat.kind === 'income').map((cat) => cat.name),
-};
-
-/** ตัวเลือก "ไม่ระบุหมวดย่อย" — ตั้งใจให้ไม่ชนกับชื่อหมวดย่อยจริงใน CATEGORIES */
+/** ตัวเลือก "ไม่ระบุหมวดย่อย" — ตั้งใจไม่ให้ชนกับชื่อหมวดย่อย */
 const NO_SUB = 'ไม่ระบุ';
 
 /** `<input type="date">` needs YYYY-MM-DD, and the app runs on Bangkok time. */
@@ -39,16 +35,35 @@ interface Props {
 }
 
 export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
+  const [categories, setCategories] = useState<Category[]>([]);
   const [kind, setKind] = useState<Kind>('expense');
   const [amount, setAmount] = useState('');
   const [name, setName] = useState('');
-  const [category, setCategory] = useState(TOP_LEVEL.expense[0]);
+  const [category, setCategory] = useState('');
   const [subcategory, setSubcategory] = useState(NO_SUB);
   const [date, setDate] = useState(todayISO);
   const [submitted, setSubmitted] = useState(false);
 
+  const topLevel = useMemo(
+    () => ({
+      expense: categories.filter((cat) => cat.kind === 'expense' && !cat.parent).map((cat) => cat.name),
+      income: categories.filter((cat) => cat.kind === 'income' && !cat.parent).map((cat) => cat.name),
+    }),
+    [categories],
+  );
+
+  useEffect(() => {
+    loadCategories()
+      .then(setCategories)
+      .catch((error: unknown) => notifyLoadFailed('หมวดหมู่', error));
+  }, []);
+
+  useEffect(() => {
+    if (!category && topLevel[kind][0]) setCategory(topLevel[kind][0]);
+  }, [category, kind, topLevel]);
+
   /** หมวดย่อยของหมวดที่เลือก — หมวดที่ไม่มีหมวดย่อยจะไม่แสดงช่องนี้ */
-  const subs = subCategoriesOf(category);
+  const subs = categories.filter((cat) => cat.parent === category);
 
   const amountSatang = parseTHB(amount);
   const amountError = !amount.trim()
@@ -64,7 +79,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
     setKind('expense');
     setAmount('');
     setName('');
-    setCategory(TOP_LEVEL.expense[0]);
+    setCategory(topLevel.expense[0] ?? '');
     setSubcategory(NO_SUB);
     setDate(todayISO());
     setSubmitted(false);
@@ -74,7 +89,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (amountError || nameError || !amountSatang) return;
+    if (amountError || nameError || !amountSatang || !category) return;
 
     onSubmit({
       id: crypto.randomUUID(),
@@ -101,7 +116,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
               onValueChange={(value) => {
                 const next = value as Kind;
                 setKind(next);
-                setCategory(TOP_LEVEL[next][0]);
+                setCategory(topLevel[next][0] ?? '');
                 setSubcategory(NO_SUB);
               }}
             >
@@ -133,14 +148,18 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
 
             <Select
               label="หมวดหมู่"
-              selectedKeys={[category]}
+              isInvalid={submitted && !category}
+              errorMessage={submitted && !category ? 'ไม่พบหมวดหมู่ให้เลือก' : undefined}
+              description={categories.length === 0 ? 'กำลังโหลดหมวดหมู่...' : undefined}
+              selectedKeys={category ? [category] : []}
+              isDisabled={topLevel[kind].length === 0}
               onSelectionChange={(keys) => {
                 setCategory(String(Array.from(keys)[0]));
                 // เปลี่ยนหมวดแล้ว หมวดย่อยที่ค้างอยู่ต้องเป็นของหมวดใหม่ด้วย
                 setSubcategory(NO_SUB);
               }}
             >
-              {TOP_LEVEL[kind].map((item) => (
+              {topLevel[kind].map((item) => (
                 <SelectItem key={item}>{item}</SelectItem>
               ))}
             </Select>

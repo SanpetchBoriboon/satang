@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { Button, Card, CardBody, Progress } from '@heroui/react';
 import { formatPercentBps, formatTHB } from '@expense-planner/shared';
 import { formatDay } from '@/lib/date';
-import { notifySaved } from '@/lib/toast';
-import { DEBTS, DEBT_KIND_LABEL, loadDebts, payDebtOnce, saveDebts, type Debt } from '@/mock/finance';
+import { notifyLoadFailed, notifySaved } from '@/lib/toast';
+import { DEBT_KIND_LABEL, loadDebts, payDebtOnce, saveDebts, type Debt } from '@/mock/finance';
 import { recordPayment } from '@/mock/payments';
 import { DebtSheet } from '@/components/debt-sheet';
 import { DebtPaymentModal } from '@/components/debt-payment-modal';
@@ -15,7 +15,8 @@ import { SectionTabs } from '@/components/section-tabs';
 const CARD = 'border border-border bg-surface';
 
 export default function DebtsPage() {
-  const [debts, setDebts] = useState<Debt[]>(DEBTS);
+  const [debts, setDebts] = useState<Debt[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState<Debt | null>(null);
   // เปลี่ยน key ทุกครั้งที่เปิด เพื่อให้ฟอร์ม remount และไม่ค้างค่าเดิม
@@ -24,8 +25,10 @@ export default function DebtsPage() {
   const [payFor, setPayFor] = useState<Debt | null>(null);
 
   useEffect(() => {
-    const stored = loadDebts();
-    if (stored) setDebts(stored);
+    loadDebts()
+      .then(setDebts)
+      .catch((error: unknown) => notifyLoadFailed('หนี้', error))
+      .finally(() => setIsLoading(false));
   }, []);
 
   const total = debts.reduce((s, d) => s + d.outstandingSatang, 0);
@@ -43,13 +46,13 @@ export default function DebtsPage() {
     setIsOpen(true);
   }
 
-  function upsert(debt: Debt) {
+  async function upsert(debt: Debt) {
     const isEdit = debts.some((d) => d.id === debt.id);
     const next = isEdit
       ? debts.map((d) => (d.id === debt.id ? debt : d))
       : [debt, ...debts];
     setDebts(next);
-    notifySaved(saveDebts(next), isEdit ? 'บันทึกการแก้ไขหนี้แล้ว' : 'เพิ่มหนี้แล้ว', debt.name);
+    notifySaved(await saveDebts(next), isEdit ? 'บันทึกการแก้ไขหนี้แล้ว' : 'เพิ่มหนี้แล้ว', debt.name);
     setIsOpen(false);
   }
 
@@ -57,13 +60,16 @@ export default function DebtsPage() {
    * ชำระหนึ่งงวด (ค่าเริ่มต้น = ยอดขั้นต่ำ) หรือโป๊ะ (ส่งยอดที่จ่ายจริงมา): ตัดยอดคงเหลือตามที่จ่าย
    * แล้วเลื่อนวันครบกำหนดไปเดือนถัดไปหนึ่งเดือน — จ่ายจนเหลือ 0 = ผ่อนครบ หยุดที่วันเดิม
    */
-  function pay(debt: Debt, amountSatang = debt.minPaymentSatang) {
+  async function pay(debt: Debt, amountSatang = debt.minPaymentSatang) {
     const { paidSatang, cleared, next } = payDebtOnce(debt, amountSatang);
     const nextDebts = debts.map((d) => (d.id === debt.id ? { ...next, lastPaidDate: debt.dueDate } : d));
     setDebts(nextDebts);
-    const saved = recordPayment({ sourceId: debt.id, name: debt.name, kind: 'debt', amountSatang: paidSatang });
+    const [savedPayment, savedDebts] = await Promise.all([
+      recordPayment({ sourceId: debt.id, name: debt.name, kind: 'debt', amountSatang: paidSatang }),
+      saveDebts(nextDebts),
+    ]);
     notifySaved(
-      saveDebts(nextDebts) && saved,
+      savedDebts && savedPayment,
       `ชำระ ${debt.name} แล้ว`,
       `${formatTHB(paidSatang)}${cleared ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
     );
@@ -78,9 +84,11 @@ export default function DebtsPage() {
         <CardBody className="gap-1 p-4">
           <span className="text-xs text-muted">ยอดค้างชำระรวม</span>
           <span className="text-2xl font-semibold tabular-nums text-rose-600 dark:text-rose-400">
-            {formatTHB(total)}
+            {isLoading ? 'กำลังโหลด...' : formatTHB(total)}
           </span>
-          <span className="text-xs text-muted">ยอดขั้นต่ำเดือนนี้รวม {formatTHB(minTotal)}</span>
+          <span className="text-xs text-muted">
+            {isLoading ? 'กำลังโหลดข้อมูลหนี้...' : `ยอดขั้นต่ำเดือนนี้รวม ${formatTHB(minTotal)}`}
+          </span>
         </CardBody>
       </Card>
 
@@ -100,7 +108,9 @@ export default function DebtsPage() {
       </nav>
 
       <section className="flex flex-col gap-3">
-        {debts.map((debt) => {
+        {isLoading ? (
+          <p role="status" className="text-sm text-muted">กำลังโหลดหนี้...</p>
+        ) : debts.map((debt) => {
           const pct = Math.round((debt.outstandingSatang / debt.totalSatang) * 100);
           const finished = debt.outstandingSatang === 0;
           const installmentStatus =
@@ -173,6 +183,7 @@ export default function DebtsPage() {
           color="primary"
           radius="full"
           className="pointer-events-auto h-12 w-full text-base font-medium shadow-lg"
+          isDisabled={isLoading}
           onPress={openAdd}
         >
           <svg
@@ -194,7 +205,11 @@ export default function DebtsPage() {
           key={payFor.id}
           isOpen
           onClose={() => setPayFor(null)}
-          onConfirm={(paidSatang) => pay(payFor, paidSatang)}
+          onConfirm={(paidSatang) => {
+            void pay(payFor, paidSatang).catch((error: unknown) =>
+              notifyLoadFailed('การชำระหนี้', error),
+            );
+          }}
           name={payFor.name}
           installmentSatang={payFor.minPaymentSatang}
           outstandingSatang={payFor.outstandingSatang}

@@ -15,13 +15,12 @@ import {
   SelectItem,
 } from '@heroui/react';
 import { BackLink } from '@/components/back-link';
-import { notifySaved } from '@/lib/toast';
+import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import {
   PAYMENT_KIND_LABEL,
   PAYMENT_KIND_ORDER,
   PAY_LATER,
   PAY_TO_BY_CODE,
-  SEED_PAYMENT_SOURCES,
   THAI_BANKS,
   loadPaymentSources,
   maskDetail,
@@ -42,13 +41,16 @@ const PROVIDERS: Record<PaymentMethod['kind'], PayTo[]> = {
 };
 
 export default function PaymentMethodsPage() {
-  const [sources, setSources] = useState<PaymentMethod[]>(SEED_PAYMENT_SOURCES);
+  const [sources, setSources] = useState<PaymentMethod[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState<PaymentMethod | null>(null);
 
   useEffect(() => {
-    const stored = loadPaymentSources();
-    if (stored) setSources(stored);
+    loadPaymentSources()
+      .then(setSources)
+      .catch((error: unknown) => notifyLoadFailed('วิธีจ่าย', error))
+      .finally(() => setIsLoading(false));
   }, []);
 
   function open(sources: PaymentMethod | null) {
@@ -56,18 +58,18 @@ export default function PaymentMethodsPage() {
     setIsOpen(true);
   }
 
-  function upsert(method: PaymentMethod) {
+  async function upsert(method: PaymentMethod) {
     const isEdit = sources.some((s) => s.id === method.id);
     const next = isEdit ? sources.map((s) => (s.id === method.id ? method : s)) : [...sources, method];
     setSources(next);
-    notifySaved(savePaymentSources(next), isEdit ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มวิธีจ่ายแล้ว', method.name);
+    notifySaved(await savePaymentSources(next), isEdit ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มวิธีจ่ายแล้ว', method.name);
     setIsOpen(false);
   }
 
-  function remove(method: PaymentMethod) {
+  async function remove(method: PaymentMethod) {
     const next = sources.filter((s) => s.id !== method.id);
     setSources(next);
-    notifySaved(savePaymentSources(next), 'ลบวิธีจ่ายแล้ว', method.name);
+    notifySaved(await savePaymentSources(next), 'ลบวิธีจ่ายแล้ว', method.name);
     setIsOpen(false);
   }
 
@@ -75,6 +77,7 @@ export default function PaymentMethodsPage() {
     <div className="flex flex-col gap-6">
       <BackLink href="/profile" label="โปรไฟล์" />
       <h1 className="text-2xl font-semibold">วิธีจ่าย</h1>
+      {isLoading && <p role="status" className="text-sm text-muted">กำลังโหลดวิธีจ่าย...</p>}
 
       {/* แยกกลุ่มตามชนิด — ชนิดที่ไม่มีรายการไม่ต้องแสดงหัวข้อ */}
       {PAYMENT_KIND_ORDER.map((kind) => {
@@ -111,7 +114,7 @@ export default function PaymentMethodsPage() {
         );
       })}
 
-      <Button color="primary" className="min-h-11" onPress={() => open(null)}>
+      <Button color="primary" className="min-h-11" isDisabled={isLoading} onPress={() => open(null)}>
         เพิ่มวิธีจ่าย
       </Button>
 
