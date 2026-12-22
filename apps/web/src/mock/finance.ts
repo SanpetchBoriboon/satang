@@ -1,7 +1,9 @@
 // ponytail: mock in web -> back these with the Phase 2 API (categories / payment methods / banks) later
 
-import { remainingAfterPayment } from '@expense-planner/shared';
-import { addMonths } from '@/lib/date';
+import { DebtSchema, payDebtOnce } from '@expense-planner/shared';
+import type { Debt, DebtKind, InterestMethod } from '@expense-planner/shared';
+export { payDebtOnce };
+export type { Debt, DebtKind, InterestMethod };
 
 export interface Category {
   id: string;
@@ -103,26 +105,6 @@ export const PAYMENT_KIND_LABEL: Record<PaymentMethod['kind'], string> = {
   paylater: 'Pay Later',
 };
 
-export type DebtKind = 'credit-card' | 'loan' | 'installment';
-
-export interface Debt {
-  id: string;
-  name: string;
-  kind: DebtKind;
-  /** ยอดคงเหลือที่ต้องจ่าย (satang) */
-  outstandingSatang: number;
-  /** วงเงิน (บัตร) หรือยอดกู้ตั้งต้น (สินเชื่อ) (satang) — ใช้คำนวณแถบสัดส่วน */
-  totalSatang: number;
-  /** ยอดชำระขั้นต่ำ / งวด (satang) */
-  minPaymentSatang: number;
-  /** ISO date (Asia/Bangkok) */
-  dueDate: string;
-  /** ISO date ของงวดที่จ่ายล่าสุด — ใช้บอกว่าเดือนนั้นจ่ายไปแล้ว */
-  lastPaidDate?: string;
-  /** ปลายทางที่ต้องชำระค่างวด — อ้าง THAI_BANKS.code หรือ PAY_LATER.code */
-  bankCode: string;
-}
-
 export const DEBTS: Debt[] = [
   {
     id: 'd-kbank',
@@ -133,6 +115,10 @@ export const DEBTS: Debt[] = [
     minPaymentSatang: 845_000,
     dueDate: '2026-12-25',
     bankCode: 'KBANK',
+    annualInterestRateBps: 1_795,
+    interestMethod: 'reducing',
+    installmentsTotal: 6,
+    installmentsPaid: 2,
   },
   {
     id: 'd-scb',
@@ -143,6 +129,10 @@ export const DEBTS: Debt[] = [
     minPaymentSatang: 320_500,
     dueDate: '2026-12-22',
     bankCode: 'SCB',
+    annualInterestRateBps: 1_800,
+    interestMethod: 'reducing',
+    installmentsTotal: 6,
+    installmentsPaid: 2,
   },
   {
     id: 'd-loan',
@@ -153,6 +143,10 @@ export const DEBTS: Debt[] = [
     minPaymentSatang: 612_500,
     dueDate: '2026-12-28',
     bankCode: 'KTB',
+    annualInterestRateBps: 1_699,
+    interestMethod: 'reducing',
+    installmentsTotal: 48,
+    installmentsPaid: 18,
   },
   {
     id: 'd-phone',
@@ -163,6 +157,10 @@ export const DEBTS: Debt[] = [
     minPaymentSatang: 250_000,
     dueDate: '2026-12-30',
     bankCode: 'KBANK',
+    annualInterestRateBps: 0,
+    interestMethod: 'flat',
+    installmentsTotal: 12,
+    installmentsPaid: 6,
   },
 ];
 
@@ -171,7 +169,9 @@ const DEBTS_STORAGE_KEY = 'expense-planner:debts';
 export function loadDebts(): Debt[] | null {
   try {
     const raw = localStorage.getItem(DEBTS_STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as Debt[]) : null;
+    if (!raw) return null;
+    const parsed = DebtSchema.array().safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
@@ -180,7 +180,9 @@ export function loadDebts(): Debt[] | null {
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
 export function saveDebts(items: Debt[]): boolean {
   try {
-    localStorage.setItem(DEBTS_STORAGE_KEY, JSON.stringify(items));
+    const parsed = DebtSchema.array().safeParse(items);
+    if (!parsed.success) return false;
+    localStorage.setItem(DEBTS_STORAGE_KEY, JSON.stringify(parsed.data));
     return true;
   } catch {
     // ponytail: private mode / quota exceeded -> keep this session in memory only (user gets a danger toast)
@@ -193,25 +195,6 @@ export const DEBT_KIND_LABEL: Record<DebtKind, string> = {
   loan: 'สินเชื่อ',
   installment: 'ผ่อนชำระ',
 };
-
-/**
- * ชำระหนี้หนึ่งงวด — ยอดที่จ่ายจริงคือส่วนที่ตัดยอดคงเหลือได้ (งวดสุดท้ายจ่ายแค่ที่เหลือ)
- * แล้วเลื่อนวันครบกำหนดไปเดือนถัดไป (ผ่อนครบแล้วคงวันเดิมไว้)
- * ใช้ร่วมกันระหว่างหน้า "หนี้" กับลิสต์รายการประจำ เพื่อให้สูตรเงินมีที่เดียว
- */
-export function payDebtOnce(debt: Debt, amountSatang: number = debt.minPaymentSatang) {
-  const outstandingSatang = remainingAfterPayment(debt.outstandingSatang, amountSatang);
-  const cleared = outstandingSatang === 0;
-  return {
-    paidSatang: debt.outstandingSatang - outstandingSatang,
-    cleared,
-    next: {
-      ...debt,
-      outstandingSatang,
-      dueDate: cleared ? debt.dueDate : addMonths(debt.dueDate, 1),
-    },
-  };
-}
 
 export interface Bank {
   code: string;

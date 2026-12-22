@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, CardBody, Input, Pagination, Tab, Tabs } from '@heroui/react';
+import { Button, Card, CardBody, Input, Pagination } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
 import { formatFullDate, formatMonthYear, isoFromParts, todayISO } from '@/lib/date';
 import { notifySaved } from '@/lib/toast';
@@ -85,19 +85,28 @@ export default function TransactionsPage() {
     setPage(1);
   }, [monthPrefix, selected, filter, query]);
 
+  const periodItems = useMemo(
+    () =>
+      items.filter(
+        (tx) => tx.date.startsWith(monthPrefix) && (!selected || tx.date === selected),
+      ),
+    [items, monthPrefix, selected],
+  );
+
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return items.filter((tx) => {
-      if (!tx.date.startsWith(monthPrefix)) return false;
-      if (selected && tx.date !== selected) return false;
+    return periodItems.filter((tx) => {
       if (filter === 'expense' && tx.amountSatang >= 0) return false;
       if (filter === 'income' && tx.amountSatang <= 0) return false;
       return !q || `${tx.name} ${tx.category}`.toLowerCase().includes(q);
     });
-  }, [items, monthPrefix, selected, filter, query]);
+  }, [periodItems, filter, query]);
 
-  const income = visible.reduce((s, t) => (t.amountSatang > 0 ? s + t.amountSatang : s), 0);
-  const expense = visible.reduce((s, t) => (t.amountSatang < 0 ? s + Math.abs(t.amountSatang) : s), 0);
+  const income = periodItems.reduce((sum, tx) => (tx.amountSatang > 0 ? sum + tx.amountSatang : sum), 0);
+  const expense = periodItems.reduce(
+    (sum, tx) => (tx.amountSatang < 0 ? sum + Math.abs(tx.amountSatang) : sum),
+    0,
+  );
 
   const groups = useMemo(() => {
     const map = new Map<string, Transaction[]>();
@@ -240,18 +249,43 @@ export default function TransactionsPage() {
         </div>
       )}
 
-      <Card shadow="none" className={CARD}>
-        <CardBody className="flex-row items-center justify-between gap-3 p-4">
-          <span className="flex flex-col">
-            <span className="text-xs text-muted">รายรับ</span>
-            <span className="tabular-nums text-emerald-600 dark:text-emerald-400">{formatTHB(income)}</span>
+      <div
+        role="group"
+        aria-label="กรองประเภทรายการ"
+        className="flex items-stretch rounded-xl border border-border bg-surface p-1"
+      >
+        <button
+          type="button"
+          aria-pressed={filter === 'income'}
+          onClick={() => setFilter((current) => (current === 'income' ? 'all' : 'income'))}
+          className={`flex min-h-16 min-w-0 flex-1 flex-col items-start justify-center rounded-lg px-3 py-2 text-left transition-colors ${
+            filter === 'income'
+              ? 'bg-emerald-50 dark:bg-emerald-950/30'
+              : 'hover:bg-black/5 dark:hover:bg-white/10'
+          }`}
+        >
+          <span className="shrink-0 text-xs text-muted">รายรับ</span>
+          <span className="min-w-0 max-w-full truncate tabular-nums text-emerald-600 dark:text-emerald-400">
+            {formatTHB(income)}
           </span>
-          <span className="flex flex-col items-end">
-            <span className="text-xs text-muted">รายจ่าย</span>
-            <span className="tabular-nums text-rose-600 dark:text-rose-400">{formatTHB(expense)}</span>
+        </button>
+        <span aria-hidden="true" className="my-2 w-px shrink-0 bg-border" />
+        <button
+          type="button"
+          aria-pressed={filter === 'expense'}
+          onClick={() => setFilter((current) => (current === 'expense' ? 'all' : 'expense'))}
+          className={`flex min-h-16 min-w-0 flex-1 flex-col items-end justify-center rounded-lg px-3 py-2 text-right transition-colors ${
+            filter === 'expense'
+              ? 'bg-rose-50 dark:bg-rose-950/30'
+              : 'hover:bg-black/5 dark:hover:bg-white/10'
+          }`}
+        >
+          <span className="shrink-0 text-xs text-muted">รายจ่าย</span>
+          <span className="min-w-0 max-w-full truncate tabular-nums text-rose-600 dark:text-rose-400">
+            {formatTHB(expense)}
           </span>
-        </CardBody>
-      </Card>
+        </button>
+      </div>
 
       <Input
         aria-label="ค้นหารายการ"
@@ -261,17 +295,6 @@ export default function TransactionsPage() {
         isClearable
         onClear={() => setQuery('')}
       />
-
-      <Tabs
-        aria-label="กรองประเภทรายการ"
-        variant="light"
-        selectedKey={filter}
-        onSelectionChange={(key) => setFilter(key as Filter)}
-      >
-        <Tab key="all" title="ทั้งหมด" />
-        <Tab key="expense" title="รายจ่าย" />
-        <Tab key="income" title="รายรับ" />
-      </Tabs>
 
       {groups.length === 0 ? (
         <p className="text-sm text-muted">ไม่พบรายการที่ตรงกับเงื่อนไข</p>

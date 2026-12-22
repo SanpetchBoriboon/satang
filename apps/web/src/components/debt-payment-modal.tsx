@@ -14,14 +14,28 @@ interface Props {
   outstandingSatang: number;
 }
 
-/** ชำระแบบโป๊ะ: กรอกยอดที่จ่ายจริง แล้วโชว์ว่าเป็นค่างวดเท่าไหร่ ชำระเพิ่มเติมเท่าไหร่ */
-export function ExtraPaymentModal({ isOpen, onClose, onConfirm, name, installmentSatang, outstandingSatang }: Props) {
-  const [amount, setAmount] = useState('');
+function bahtText(satang: number): string {
+  const abs = Math.abs(Math.trunc(satang));
+  const baht = Math.trunc(abs / 100);
+  const cents = abs % 100;
+  return cents === 0 ? String(baht) : `${baht}.${String(cents).padStart(2, '0')}`;
+}
+
+/** Payment starts at the minimum installment; users can increase it to make an extra payment. */
+export function DebtPaymentModal({
+  isOpen,
+  onClose,
+  onConfirm,
+  name,
+  installmentSatang,
+  outstandingSatang,
+}: Props) {
+  const due = Math.min(installmentSatang, outstandingSatang);
+  const [amount, setAmount] = useState(() => bahtText(due));
   const [submitted, setSubmitted] = useState(false);
 
   const paid = parseTHB(amount);
   const split = paid === null ? null : splitExtraPayment(outstandingSatang, installmentSatang, paid);
-  const due = Math.min(installmentSatang, outstandingSatang);
 
   const error = !amount.trim()
     ? 'กรอกจำนวนเงินที่ชำระ'
@@ -54,7 +68,7 @@ export function ExtraPaymentModal({ isOpen, onClose, onConfirm, name, installmen
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader className="flex-col gap-1 text-lg">
-            ชำระโป๊ะ
+            ชำระหนี้
             <span className="text-sm font-normal text-muted">{name}</span>
           </ModalHeader>
           <ModalBody className="gap-5">

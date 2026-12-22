@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export const APP_NAME = 'Expense Planner';
 
 export type DbState = 'disconnected' | 'connected' | 'connecting' | 'disconnecting' | 'unknown';
@@ -32,6 +34,21 @@ export function parseTHB(text: string): number | null {
   if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
   const [baht, cents = ''] = cleaned.split('.');
   return Number(baht) * 100 + Number(cents.padEnd(2, '0'));
+}
+
+/** Parses a percentage with up to 2 decimal places into basis points. */
+export function parsePercentBps(text: string): number | null {
+  const cleaned = text.trim();
+  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+  const [whole, fraction = ''] = cleaned.split('.');
+  const bps = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  return Number.isSafeInteger(bps) ? bps : null;
+}
+
+export function formatPercentBps(bps: number): string {
+  const whole = Math.trunc(bps / 100);
+  const fraction = String(Math.abs(bps % 100)).padStart(2, '0');
+  return `${whole}.${fraction}`;
 }
 
 /**
@@ -94,4 +111,253 @@ export function subBudgetCap(
   if (parentBudgetSatang == null) return null;
   const used = siblingBudgetsSatang.reduce<number>((sum, value) => sum + (value ?? 0), 0);
   return Math.max(0, parentBudgetSatang - used);
+}
+
+const SatangSchema = z.number().int().safe().nonnegative();
+const PositiveSatangSchema = SatangSchema.positive();
+const IsoDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((date) => {
+    const parsed = new Date(`${date}T00:00:00Z`);
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+  });
+
+export const DebtKindSchema = z.enum(['credit-card', 'loan', 'installment']);
+export const InterestMethodSchema = z.enum(['flat', 'reducing']);
+
+export const DebtSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().trim().min(1),
+    kind: DebtKindSchema,
+    outstandingSatang: SatangSchema,
+    totalSatang: PositiveSatangSchema,
+    minPaymentSatang: PositiveSatangSchema,
+    dueDate: IsoDateSchema,
+    lastPaidDate: IsoDateSchema.optional(),
+    bankCode: z.string().min(1),
+    annualInterestRateBps: z.number().int().min(0).max(100_000).default(0),
+    interestMethod: InterestMethodSchema.default('reducing'),
+    installmentsTotal: z.number().int().min(1).max(600).optional(),
+    installmentsPaid: z.number().int().nonnegative().optional(),
+  })
+  .refine((debt) => debt.outstandingSatang <= debt.totalSatang, {
+    message: 'ยอดคงเหลือต้องไม่เกินวงเงินหรือยอดตั้งต้น',
+    path: ['outstandingSatang'],
+  })
+  .superRefine((debt, context) => {
+    const hasInstallmentProgress =
+      debt.installmentsTotal !== undefined || debt.installmentsPaid !== undefined;
+    if (hasInstallmentProgress && (debt.installmentsTotal === undefined || debt.installmentsPaid === undefined)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'กรอกจำนวนงวดทั้งหมดและจำนวนงวดที่ชำระแล้ว',
+        path: ['installmentsTotal'],
+      });
+    } else if (
+      debt.installmentsTotal !== undefined &&
+      debt.installmentsPaid !== undefined &&
+      debt.installmentsPaid > debt.installmentsTotal
+    ) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'จำนวนงวดที่ชำระแล้วต้องไม่เกินจำนวนงวดทั้งหมด',
+        path: ['installmentsPaid'],
+      });
+    }
+  });
+
+export type Debt = z.infer<typeof DebtSchema>;
+export type DebtKind = z.infer<typeof DebtKindSchema>;
+export type InterestMethod = z.infer<typeof InterestMethodSchema>;
+
+export const StatementSchema = z
+  .object({
+    id: z.string().min(1),
+    debtId: z.string().min(1),
+    cycleMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    closingDate: IsoDateSchema,
+    dueDate: IsoDateSchema,
+    balanceSatang: PositiveSatangSchema,
+    minimumPaymentSatang: PositiveSatangSchema,
+    paidSatang: SatangSchema.default(0),
+  })
+  .refine((statement) => statement.minimumPaymentSatang <= statement.balanceSatang, {
+    message: 'ยอดขั้นต่ำต้องไม่เกินยอดใบแจ้งยอด',
+    path: ['minimumPaymentSatang'],
+  })
+  .refine((statement) => statement.paidSatang <= statement.balanceSatang, {
+    message: 'ยอดที่ชำระแล้วต้องไม่เกินยอดใบแจ้งยอด',
+    path: ['paidSatang'],
+  })
+  .refine((statement) => statement.cycleMonth === statement.closingDate.slice(0, 7), {
+    message: 'รอบบิลต้องตรงกับเดือนวันที่ปิดยอด',
+    path: ['cycleMonth'],
+  })
+  .refine((statement) => statement.dueDate >= statement.closingDate, {
+    message: 'วันครบกำหนดต้องไม่ก่อนวันปิดยอด',
+    path: ['dueDate'],
+  });
+
+export type Statement = z.infer<typeof StatementSchema>;
+
+export const LoanCalculatorInputSchema = z.object({
+  principalSatang: z.number().int().safe().positive().max(1_000_000_000_000),
+  annualInterestRateBps: z.number().int().min(0).max(100_000),
+  interestMethod: InterestMethodSchema.default('reducing'),
+  termMonths: z.number().int().min(1).max(600),
+});
+
+export type LoanCalculatorInput = z.input<typeof LoanCalculatorInputSchema>;
+type ParsedLoanCalculatorInput = z.output<typeof LoanCalculatorInputSchema>;
+
+export interface LoanRepaymentRow {
+  month: number;
+  startingBalanceSatang: number;
+  interestSatang: number;
+  paymentSatang: number;
+  endingBalanceSatang: number;
+}
+
+export interface LoanPlan {
+  monthlyPaymentSatang: number;
+  totalPaidSatang: number;
+  totalInterestSatang: number;
+  schedule: LoanRepaymentRow[];
+}
+
+function monthlyInterestSatang(balanceSatang: number, annualInterestRateBps: number): number {
+  const numerator = BigInt(balanceSatang) * BigInt(annualInterestRateBps);
+  return Number((numerator + 60_000n) / 120_000n);
+}
+
+function reducingPlanAtPayment(
+  input: ParsedLoanCalculatorInput,
+  monthlyPaymentSatang: number,
+): LoanPlan | null {
+  let balanceSatang = input.principalSatang;
+  let totalPaidSatang = 0;
+  let totalInterestSatang = 0;
+  const schedule: LoanRepaymentRow[] = [];
+
+  for (let month = 1; month <= input.termMonths && balanceSatang > 0; month += 1) {
+    const startingBalanceSatang = balanceSatang;
+    const interestSatang = monthlyInterestSatang(balanceSatang, input.annualInterestRateBps);
+    if (monthlyPaymentSatang <= interestSatang) return null;
+
+    const paymentSatang = Math.min(monthlyPaymentSatang, balanceSatang + interestSatang);
+    balanceSatang = balanceSatang + interestSatang - paymentSatang;
+    totalPaidSatang += paymentSatang;
+    totalInterestSatang += interestSatang;
+    schedule.push({
+      month,
+      startingBalanceSatang,
+      interestSatang,
+      paymentSatang,
+      endingBalanceSatang: balanceSatang,
+    });
+  }
+
+  return balanceSatang === 0
+    ? { monthlyPaymentSatang, totalPaidSatang, totalInterestSatang, schedule }
+    : null;
+}
+
+function calculateFlatRatePlan(input: ParsedLoanCalculatorInput): LoanPlan {
+  const interestNumerator =
+    BigInt(input.principalSatang) *
+    BigInt(input.annualInterestRateBps) *
+    BigInt(input.termMonths);
+  const totalInterestSatang = Number((interestNumerator + 60_000n) / 120_000n);
+  const totalDueSatang = input.principalSatang + totalInterestSatang;
+  const monthlyPaymentSatang = Math.ceil(totalDueSatang / input.termMonths);
+  const monthlyInterestBase = Math.floor(totalInterestSatang / input.termMonths);
+  const interestRemainder = totalInterestSatang % input.termMonths;
+  let balanceSatang = input.principalSatang;
+  let totalPaidSatang = 0;
+  const schedule: LoanRepaymentRow[] = [];
+
+  for (let month = 1; month <= input.termMonths && balanceSatang > 0; month += 1) {
+    const startingBalanceSatang = balanceSatang;
+    const interestSatang = monthlyInterestBase + (month <= interestRemainder ? 1 : 0);
+    const paymentSatang = Math.min(monthlyPaymentSatang, balanceSatang + interestSatang);
+    balanceSatang = Math.max(0, balanceSatang - (paymentSatang - interestSatang));
+    totalPaidSatang += paymentSatang;
+    schedule.push({
+      month,
+      startingBalanceSatang,
+      interestSatang,
+      paymentSatang,
+      endingBalanceSatang: balanceSatang,
+    });
+  }
+
+  return {
+    monthlyPaymentSatang,
+    totalPaidSatang,
+    totalInterestSatang: schedule.reduce((sum, row) => sum + row.interestSatang, 0),
+    schedule,
+  };
+}
+
+/**
+ * Calculates either flat-rate interest on the original principal or reducing-balance interest.
+ * Interest and repayment amounts are rounded in integer satang.
+ */
+export function calculateLoanPlan(input: LoanCalculatorInput): LoanPlan | null {
+  const parsed = LoanCalculatorInputSchema.safeParse(input);
+  if (!parsed.success) return null;
+  if (parsed.data.interestMethod === 'flat') return calculateFlatRatePlan(parsed.data);
+
+  const firstInterestSatang = monthlyInterestSatang(
+    parsed.data.principalSatang,
+    parsed.data.annualInterestRateBps,
+  );
+  let low = 1;
+  let high = parsed.data.principalSatang + firstInterestSatang;
+
+  while (low < high) {
+    const candidate = Math.floor((low + high) / 2);
+    if (reducingPlanAtPayment(parsed.data, candidate)) high = candidate;
+    else low = candidate + 1;
+  }
+
+  return reducingPlanAtPayment(parsed.data, low);
+}
+
+function addCalendarMonths(isoDate: string, months: number): string {
+  const [year, month, day] = isoDate.split('-').map(Number);
+  const target = new Date(Date.UTC(year, month - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  const monthText = String(target.getUTCMonth() + 1).padStart(2, '0');
+  const dayText = String(Math.min(day, lastDay)).padStart(2, '0');
+  return `${target.getUTCFullYear()}-${monthText}-${dayText}`;
+}
+
+export function payDebtOnce(debt: Debt, amountSatang = debt.minPaymentSatang) {
+  if (!Number.isSafeInteger(amountSatang) || amountSatang <= 0) {
+    throw new RangeError('Payment must be a positive integer number of satang');
+  }
+
+  const outstandingSatang = remainingAfterPayment(debt.outstandingSatang, amountSatang);
+  const cleared = outstandingSatang === 0;
+  const installmentsPaid =
+    debt.installmentsTotal !== undefined &&
+    debt.installmentsPaid !== undefined &&
+    amountSatang > 0
+      ? cleared
+        ? debt.installmentsTotal
+        : Math.min(debt.installmentsTotal, debt.installmentsPaid + 1)
+      : debt.installmentsPaid;
+  return {
+    paidSatang: debt.outstandingSatang - outstandingSatang,
+    cleared,
+    next: {
+      ...debt,
+      outstandingSatang,
+      installmentsPaid,
+      dueDate: cleared ? debt.dueDate : addCalendarMonths(debt.dueDate, 1),
+    },
+  };
 }

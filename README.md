@@ -79,7 +79,7 @@ AGENTS.md         Ponytail working agreement
 - Phase 0 — Scaffold ✅
 - Phase A1 — Home + transactions + categories + payment methods + banks (ย้าย Thai bank seed ไป `packages/shared`)
 - Phase A2 — Subscriptions / recurring + Calendar
-- Phase A3 — Loans / credit card installments / statements + calculator (calc + tests ใน shared)
+- Phase A3 — Loans / credit card installments / statements + calculator (flat / reducing-balance calc + tests ใน shared) ✅
 - Phase A4 — Investment plans, contributions, manual valuation
 - Phase A5 — Auth screens: login / register / social-login buttons (UI only, mock session)
 

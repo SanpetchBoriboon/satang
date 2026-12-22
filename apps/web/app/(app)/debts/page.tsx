@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Button, Card, CardBody, Checkbox, Progress } from '@heroui/react';
-import { formatTHB } from '@expense-planner/shared';
+import Link from 'next/link';
+import { Button, Card, CardBody, Progress } from '@heroui/react';
+import { formatPercentBps, formatTHB } from '@expense-planner/shared';
 import { formatDay } from '@/lib/date';
 import { notifySaved } from '@/lib/toast';
 import { DEBTS, DEBT_KIND_LABEL, loadDebts, payDebtOnce, saveDebts, type Debt } from '@/mock/finance';
 import { recordPayment } from '@/mock/payments';
 import { DebtSheet } from '@/components/debt-sheet';
-import { ExtraPaymentModal } from '@/components/extra-payment-modal';
+import { DebtPaymentModal } from '@/components/debt-payment-modal';
 import { SectionTabs } from '@/components/section-tabs';
 
 const CARD = 'border border-border bg-surface';
@@ -19,8 +20,8 @@ export default function DebtsPage() {
   const [editing, setEditing] = useState<Debt | null>(null);
   // เปลี่ยน key ทุกครั้งที่เปิด เพื่อให้ฟอร์ม remount และไม่ค้างค่าเดิม
   const [formId, setFormId] = useState(0);
-  /** หนี้ที่กำลังชำระโป๊ะ (เปิด popup) */
-  const [extraFor, setExtraFor] = useState<Debt | null>(null);
+  /** หนี้ที่กำลังชำระ (ยอดเริ่มต้นในฟอร์มคือค่างวดขั้นต่ำ) */
+  const [payFor, setPayFor] = useState<Debt | null>(null);
 
   useEffect(() => {
     const stored = loadDebts();
@@ -83,10 +84,31 @@ export default function DebtsPage() {
         </CardBody>
       </Card>
 
+      <nav aria-label="เครื่องมือหนี้" className="grid grid-cols-2 gap-3">
+        <Link
+          href="/debts/statements"
+          className="flex min-h-11 items-center justify-center rounded-full border border-border bg-surface px-3 text-center text-sm font-medium"
+        >
+          ใบแจ้งยอด
+        </Link>
+        <Link
+          href="/debts/calculator"
+          className="flex min-h-11 items-center justify-center rounded-full border border-border bg-surface px-3 text-center text-sm font-medium"
+        >
+          คำนวณสินเชื่อ
+        </Link>
+      </nav>
+
       <section className="flex flex-col gap-3">
         {debts.map((debt) => {
           const pct = Math.round((debt.outstandingSatang / debt.totalSatang) * 100);
           const finished = debt.outstandingSatang === 0;
+          const installmentStatus =
+            debt.installmentsTotal !== undefined && debt.installmentsPaid !== undefined
+              ? `ชำระแล้ว ${finished ? debt.installmentsTotal : debt.installmentsPaid}/${debt.installmentsTotal} เดือน · เหลือ ${
+                  finished ? 0 : Math.max(0, debt.installmentsTotal - debt.installmentsPaid)
+                } เดือน · `
+              : 'ไม่ระบุระยะเวลา · ';
           return (
             <Card key={debt.id} shadow="none" className={`${CARD} w-full`}>
               <CardBody className="gap-3 p-4">
@@ -102,6 +124,8 @@ export default function DebtsPage() {
                     <span className="font-medium">{debt.name}</span>
                     <span className="text-xs text-muted">
                       {DEBT_KIND_LABEL[debt.kind]} ·{' '}
+                      {debt.interestMethod === 'flat' ? 'อัตราคงที่' : 'ลดต้นลดดอก'}{' '}
+                      {formatPercentBps(debt.annualInterestRateBps)}% · {installmentStatus}
                       {finished ? (
                         <span className="text-emerald-600 dark:text-emerald-400">ผ่อนครบทุกงวดแล้ว</span>
                       ) : (
@@ -124,20 +148,17 @@ export default function DebtsPage() {
                 {/* ผ่อนครบแล้วไม่มีปุ่มชำระ; แก้ไขทำได้จากหัวการ์ดด้านบน */}
                 {!finished && (
                   <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
-                    <Checkbox
+                    <span className="text-xs text-muted">
+                      ยอดเริ่มต้น {formatTHB(Math.min(debt.minPaymentSatang, debt.outstandingSatang))}
+                    </span>
+                    <Button
                       size="sm"
-                      radius="full"
-                      color="success"
-                      lineThrough
-                      // ติ๊กไม่ค้าง: กดแล้วบันทึกทันที งวดถัดไปกลายเป็น "ยังไม่ชำระ" จึงกลับเป็นไม่ติ๊ก
-                      isSelected={false}
-                      onValueChange={() => pay(debt)}
-                      classNames={{ label: 'text-xs text-ink' }}
+                      color="primary"
+                      className="min-h-11"
+                      aria-label={`ชำระ ${debt.name}`}
+                      onPress={() => setPayFor(debt)}
                     >
-                      ชำระแล้ว
-                    </Checkbox>
-                    <Button size="sm" variant="flat" className="min-h-11" onPress={() => setExtraFor(debt)}>
-                      ชำระโป๊ะ
+                      ชำระ
                     </Button>
                   </div>
                 )}
@@ -168,15 +189,15 @@ export default function DebtsPage() {
         </Button>
       </div>
 
-      {extraFor && (
-        <ExtraPaymentModal
-          key={extraFor.id}
+      {payFor && (
+        <DebtPaymentModal
+          key={payFor.id}
           isOpen
-          onClose={() => setExtraFor(null)}
-          onConfirm={(paidSatang) => pay(extraFor, paidSatang)}
-          name={extraFor.name}
-          installmentSatang={extraFor.minPaymentSatang}
-          outstandingSatang={extraFor.outstandingSatang}
+          onClose={() => setPayFor(null)}
+          onConfirm={(paidSatang) => pay(payFor, paidSatang)}
+          name={payFor.name}
+          installmentSatang={payFor.minPaymentSatang}
+          outstandingSatang={payFor.outstandingSatang}
         />
       )}
 

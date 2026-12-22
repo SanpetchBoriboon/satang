@@ -1,5 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { parentBudgetLimit, remainingAfterPayment, splitExtraPayment, subBudgetCap } from './index';
+import {
+  calculateLoanPlan,
+  DebtSchema,
+  formatPercentBps,
+  parsePercentBps,
+  parentBudgetLimit,
+  payDebtOnce,
+  remainingAfterPayment,
+  splitExtraPayment,
+  StatementSchema,
+  subBudgetCap,
+} from './index';
+
+describe('parsePercentBps', () => {
+  it('converts percentage text to integer basis points', () => {
+    expect(parsePercentBps('17.95')).toBe(1_795);
+    expect(parsePercentBps('0')).toBe(0);
+    expect(parsePercentBps('1.2')).toBe(120);
+    expect(formatPercentBps(1_795)).toBe('17.95');
+  });
+
+  it('rejects invalid or over-precise rates', () => {
+    expect(parsePercentBps('-1')).toBeNull();
+    expect(parsePercentBps('1.234')).toBeNull();
+    expect(parsePercentBps('abc')).toBeNull();
+  });
+});
 
 describe('remainingAfterPayment', () => {
   it('หักยอดคงเหลือตามค่างวด', () => {
@@ -94,5 +120,156 @@ describe('subBudgetCap', () => {
 
   it('ยังไม่มีงบย่อยรายการอื่น -> เพดานเท่างบหลัก', () => {
     expect(subBudgetCap(800_000, [null, undefined])).toBe(800_000);
+  });
+});
+
+describe('DebtSchema', () => {
+  const debt = {
+    id: 'd1',
+    name: 'หนี้ทดสอบ',
+    kind: 'loan',
+    outstandingSatang: 100_000,
+    totalSatang: 200_000,
+    minPaymentSatang: 10_000,
+    dueDate: '2026-12-25',
+    bankCode: 'KBANK',
+  };
+
+  it('defaults the interest rate for debts saved before A3', () => {
+    const parsed = DebtSchema.parse(debt);
+
+    expect(parsed.annualInterestRateBps).toBe(0);
+    expect(parsed.interestMethod).toBe('reducing');
+  });
+
+  it('rejects invalid balances and installment progress', () => {
+    expect(DebtSchema.safeParse({ ...debt, outstandingSatang: 200_001 }).success).toBe(false);
+    expect(
+      DebtSchema.safeParse({
+        ...debt,
+        kind: 'installment',
+        installmentsTotal: 12,
+        installmentsPaid: 13,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('StatementSchema', () => {
+  const statement = {
+    id: 's1',
+    debtId: 'd1',
+    cycleMonth: '2026-12',
+    closingDate: '2026-12-01',
+    dueDate: '2026-12-25',
+    balanceSatang: 100_000,
+    minimumPaymentSatang: 10_000,
+  };
+
+  it('defaults the paid amount and rejects invalid statement amounts', () => {
+    expect(StatementSchema.parse(statement).paidSatang).toBe(0);
+    expect(StatementSchema.safeParse({ ...statement, minimumPaymentSatang: 100_001 }).success).toBe(false);
+    expect(StatementSchema.safeParse({ ...statement, paidSatang: 100_001 }).success).toBe(false);
+    expect(StatementSchema.safeParse({ ...statement, closingDate: '2026-02-31' }).success).toBe(false);
+  });
+});
+
+describe('calculateLoanPlan', () => {
+  it('calculates an exact equal payment at zero interest', () => {
+    const plan = calculateLoanPlan({
+      principalSatang: 120_000,
+      annualInterestRateBps: 0,
+      termMonths: 3,
+    });
+
+    expect(plan?.monthlyPaymentSatang).toBe(40_000);
+    expect(plan?.totalPaidSatang).toBe(120_000);
+    expect(plan?.totalInterestSatang).toBe(0);
+    expect(plan?.schedule.map((row) => row.endingBalanceSatang)).toEqual([80_000, 40_000, 0]);
+  });
+
+  it('adds rounded monthly interest and pays off by the selected term', () => {
+    const plan = calculateLoanPlan({
+      principalSatang: 120_000,
+      annualInterestRateBps: 1_200,
+      termMonths: 3,
+    });
+
+    expect(plan).not.toBeNull();
+    expect(plan?.schedule[0]).toMatchObject({
+      startingBalanceSatang: 120_000,
+      interestSatang: 1_200,
+    });
+    expect(plan?.totalPaidSatang).toBe(122_408);
+    expect(plan?.monthlyPaymentSatang).toBe(40_803);
+    expect(plan?.schedule).toHaveLength(3);
+    expect(plan?.schedule.at(-1)?.endingBalanceSatang).toBe(0);
+    expect(plan?.totalPaidSatang).toBe(
+      plan?.schedule.reduce((sum, row) => sum + row.paymentSatang, 0),
+    );
+    expect(plan?.totalInterestSatang).toBe(
+      plan?.schedule.reduce((sum, row) => sum + row.interestSatang, 0),
+    );
+  });
+
+  it('calculates flat-rate interest from the original principal', () => {
+    const plan = calculateLoanPlan({
+      principalSatang: 120_000,
+      annualInterestRateBps: 1_200,
+      interestMethod: 'flat',
+      termMonths: 3,
+    });
+
+    expect(plan?.monthlyPaymentSatang).toBe(41_200);
+    expect(plan?.totalInterestSatang).toBe(3_600);
+    expect(plan?.totalPaidSatang).toBe(123_600);
+    expect(plan?.schedule.map((row) => row.interestSatang)).toEqual([1_200, 1_200, 1_200]);
+    expect(plan?.schedule.at(-1)?.endingBalanceSatang).toBe(0);
+  });
+
+  it('rejects invalid calculator inputs', () => {
+    expect(
+      calculateLoanPlan({ principalSatang: 100_000, annualInterestRateBps: 1200, termMonths: 0 }),
+    ).toBeNull();
+    expect(
+      calculateLoanPlan({ principalSatang: 100_000, annualInterestRateBps: 1200.5, termMonths: 12 }),
+    ).toBeNull();
+  });
+});
+
+describe('payDebtOnce', () => {
+  const debt = {
+    id: 'd1',
+    name: 'หนี้ทดสอบ',
+    kind: 'installment' as const,
+    outstandingSatang: 10_000,
+    totalSatang: 20_000,
+    minPaymentSatang: 5_000,
+    dueDate: '2027-01-31',
+    bankCode: 'KBANK',
+    annualInterestRateBps: 1_200,
+    installmentsTotal: 12,
+    installmentsPaid: 4,
+  };
+
+  it('reduces balance and moves due date forward with month-end clamping', () => {
+    const result = payDebtOnce(debt);
+    expect(result.paidSatang).toBe(5_000);
+    expect(result.next.outstandingSatang).toBe(5_000);
+    expect(result.next.dueDate).toBe('2027-02-28');
+    expect(result.next.installmentsPaid).toBe(5);
+  });
+
+  it('clears the final balance without moving the due date', () => {
+    const result = payDebtOnce(debt, 10_000);
+    expect(result.cleared).toBe(true);
+    expect(result.next.outstandingSatang).toBe(0);
+    expect(result.next.dueDate).toBe(debt.dueDate);
+    expect(result.next.installmentsPaid).toBe(12);
+  });
+
+  it('tracks installments for a loan as well as an installment purchase', () => {
+    const result = payDebtOnce({ ...debt, kind: 'loan' });
+    expect(result.next.installmentsPaid).toBe(5);
   });
 });

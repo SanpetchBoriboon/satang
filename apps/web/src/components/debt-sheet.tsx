@@ -13,8 +13,16 @@ import {
   SelectItem,
   SelectSection,
 } from '@heroui/react';
-import { parseTHB } from '@expense-planner/shared';
-import { DEBT_KIND_LABEL, PAY_LATER, PAY_TO_BY_CODE, THAI_BANKS, type Debt, type DebtKind } from '@/mock/finance';
+import { formatPercentBps, parsePercentBps, parseTHB } from '@expense-planner/shared';
+import {
+  DEBT_KIND_LABEL,
+  PAY_LATER,
+  PAY_TO_BY_CODE,
+  THAI_BANKS,
+  type Debt,
+  type DebtKind,
+  type InterestMethod,
+} from '@/mock/finance';
 
 const KINDS: DebtKind[] = ['credit-card', 'loan', 'installment'];
 
@@ -40,9 +48,25 @@ interface Props {
 export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
   const [name, setName] = useState(initial?.name ?? '');
   const [kind, setKind] = useState<DebtKind>(initial?.kind ?? 'credit-card');
+  const [interestMethod, setInterestMethod] = useState<InterestMethod>(
+    initial?.interestMethod ?? 'reducing',
+  );
   const [outstanding, setOutstanding] = useState(initial ? bahtText(initial.outstandingSatang) : '');
   const [limit, setLimit] = useState(initial ? bahtText(initial.totalSatang) : '');
   const [installment, setInstallment] = useState(initial ? bahtText(initial.minPaymentSatang) : '');
+  const [annualRate, setAnnualRate] = useState(
+    formatPercentBps(initial?.annualInterestRateBps ?? 0),
+  );
+  const [installmentsTotal, setInstallmentsTotal] = useState(
+    initial?.installmentsTotal === undefined ? '' : String(initial.installmentsTotal),
+  );
+  const [installmentsPaid, setInstallmentsPaid] = useState(
+    initial?.installmentsPaid === undefined
+      ? initial
+        ? ''
+        : '0'
+      : String(initial.installmentsPaid),
+  );
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? todayISO());
   const [bankCode, setBankCode] = useState(initial?.bankCode ?? THAI_BANKS[0].code);
   const [submitted, setSubmitted] = useState(false);
@@ -50,6 +74,14 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
   const outstandingSatang = parseTHB(outstanding);
   const limitSatang = parseTHB(limit);
   const installmentSatang = parseTHB(installment);
+  const annualInterestRateBps = parsePercentBps(annualRate);
+  const installmentsTotalCount = /^\d+$/.test(installmentsTotal) ? Number(installmentsTotal) : null;
+  const installmentsPaidCount = /^\d+$/.test(installmentsPaid) ? Number(installmentsPaid) : null;
+  const tracksInstallments =
+    !initial ||
+    kind === 'installment' ||
+    installmentsTotal.trim() !== '' ||
+    installmentsPaid.trim() !== '';
 
   const amountError = (value: string, satang: number | null) =>
     !value.trim()
@@ -67,6 +99,23 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
       : undefined);
   const limitError = amountError(limit, limitSatang);
   const installmentError = amountError(installment, installmentSatang);
+  const annualRateError =
+    annualInterestRateBps === null
+      ? 'ใส่เปอร์เซ็นต์ไม่เกิน 2 ตำแหน่ง'
+      : annualInterestRateBps > 100_000
+        ? 'อัตราดอกเบี้ยต้องไม่เกิน 1,000%'
+        : undefined;
+  const installmentProgressError =
+    !tracksInstallments
+      ? undefined
+      : installmentsTotalCount === null ||
+          installmentsTotalCount < 1 ||
+          installmentsTotalCount > 600 ||
+          installmentsPaidCount === null ||
+          installmentsPaidCount < 0 ||
+          installmentsPaidCount > installmentsTotalCount
+        ? 'ระบุจำนวนงวดตั้งแต่ 1 ถึง 600 และงวดที่ชำระแล้วไม่เกินทั้งหมด'
+        : undefined;
   const nameError = name.trim() ? undefined : 'กรอกชื่อหนี้';
   const dateError = dueDate ? undefined : 'เลือกวันครบกำหนด';
 
@@ -77,8 +126,21 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (outstandingError || limitError || installmentError || nameError || dateError) return;
-    if (outstandingSatang === null || limitSatang === null || installmentSatang === null) return;
+    if (
+      outstandingError ||
+      limitError ||
+      installmentError ||
+      annualRateError ||
+      installmentProgressError ||
+      nameError ||
+      dateError
+    ) return;
+    if (
+      outstandingSatang === null ||
+      limitSatang === null ||
+      installmentSatang === null ||
+      annualInterestRateBps === null
+    ) return;
 
     onSubmit({
       id: initial?.id ?? crypto.randomUUID(),
@@ -87,6 +149,11 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
       outstandingSatang,
       totalSatang: limitSatang,
       minPaymentSatang: installmentSatang,
+      annualInterestRateBps,
+      interestMethod,
+      ...(installmentsTotalCount !== null && installmentsPaidCount !== null
+        ? { installmentsTotal: installmentsTotalCount, installmentsPaid: installmentsPaidCount }
+        : {}),
       dueDate,
       bankCode,
     });
@@ -112,11 +179,29 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
             <Select
               label="ประเภทหนี้"
               selectedKeys={[kind]}
-              onSelectionChange={(keys) => setKind(Array.from(keys)[0] as DebtKind)}
+              onSelectionChange={(keys) => {
+                const next = Array.from(keys)[0] as DebtKind;
+                setKind(next);
+                if (next === 'installment' && !installmentsTotal) {
+                  setInstallmentsTotal('12');
+                  setInstallmentsPaid('0');
+                }
+              }}
             >
               {KINDS.map((k) => (
                 <SelectItem key={k}>{DEBT_KIND_LABEL[k]}</SelectItem>
               ))}
+            </Select>
+
+            <Select
+              label="วิธีคิดดอกเบี้ย"
+              selectedKeys={[interestMethod]}
+              onSelectionChange={(keys) =>
+                setInterestMethod(String(Array.from(keys)[0]) as InterestMethod)
+              }
+            >
+              <SelectItem key="flat">อัตราคงที่ (Flat rate)</SelectItem>
+              <SelectItem key="reducing">ลดต้นลดดอก</SelectItem>
             </Select>
 
             <Input
@@ -154,6 +239,47 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
               isInvalid={submitted && Boolean(installmentError)}
               errorMessage={submitted ? installmentError : undefined}
             />
+
+            <Input
+              label="ดอกเบี้ยต่อปี"
+              isRequired
+              inputMode="decimal"
+              autoComplete="off"
+              endContent={<span className="text-muted">%</span>}
+              value={annualRate}
+              onValueChange={setAnnualRate}
+              isInvalid={submitted && Boolean(annualRateError)}
+              errorMessage={submitted ? annualRateError : undefined}
+              description={
+                interestMethod === 'flat'
+                  ? 'คิดดอกเบี้ยจากเงินต้นตั้งต้นตลอดระยะเวลาผ่อน'
+                  : 'คิดดอกเบี้ยรายเดือนจากยอดเงินต้นคงเหลือ'
+              }
+            />
+
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                label="ระยะเวลาทั้งหมด"
+                isRequired={tracksInstallments}
+                inputMode="numeric"
+                endContent={<span className="text-muted">เดือน</span>}
+                value={installmentsTotal}
+                onValueChange={setInstallmentsTotal}
+                isInvalid={submitted && Boolean(installmentProgressError)}
+                errorMessage={submitted ? installmentProgressError : undefined}
+                description="ระยะเวลาตามสัญญา"
+              />
+              <Input
+                label="ชำระแล้ว"
+                isRequired={tracksInstallments}
+                inputMode="numeric"
+                endContent={<span className="text-muted">เดือน</span>}
+                value={installmentsPaid}
+                onValueChange={setInstallmentsPaid}
+                isInvalid={submitted && Boolean(installmentProgressError)}
+                errorMessage={submitted ? installmentProgressError : undefined}
+              />
+            </div>
 
             <Input
               label="วันครบกำหนดครั้งถัดไป"
