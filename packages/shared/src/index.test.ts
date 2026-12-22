@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { remainingAfterPayment, splitExtraPayment } from './index';
+import { parentBudgetLimit, remainingAfterPayment, splitExtraPayment, subBudgetCap } from './index';
 
 describe('remainingAfterPayment', () => {
   it('หักยอดคงเหลือตามค่างวด', () => {
@@ -52,5 +52,47 @@ describe('splitExtraPayment', () => {
     expect(splitExtraPayment(5_000_000, 244_000, 243_999)).toBeNull();
     expect(splitExtraPayment(1_000_000, 244_000, 1_000_001)).toBeNull();
     expect(splitExtraPayment(5_000_000, 244_000, 250_000.5)).toBeNull();
+  });
+});
+
+describe('parentBudgetLimit', () => {
+  it('ตั้งงบหลักไว้เอง -> ใช้ค่านั้น ไม่สนใจผลรวมย่อย', () => {
+    expect(parentBudgetLimit(800_000, [50_000, 250_000, 400_000])).toBe(800_000);
+    expect(parentBudgetLimit(800_000, [])).toBe(800_000);
+  });
+
+  it('ยังไม่ตั้งงบหลัก แต่มีงบย่อย -> ใช้ผลรวมงบย่อย', () => {
+    expect(parentBudgetLimit(null, [50_000, 250_000, 400_000])).toBe(700_000);
+  });
+
+  it('ยังไม่ตั้งสักฝ่าย -> null', () => {
+    expect(parentBudgetLimit(null, [])).toBeNull();
+    expect(parentBudgetLimit(undefined, [undefined, null])).toBeNull();
+  });
+
+  it('งบหลัก 0 ถือว่าตั้งไว้ (ไม่ใช่ null)', () => {
+    expect(parentBudgetLimit(0, [50_000])).toBe(0);
+  });
+
+  it('คืนค่าเป็นจำนวนเต็มสตางค์เสมอ', () => {
+    expect(Number.isInteger(parentBudgetLimit(null, [50_000, 250_000]))).toBe(true);
+  });
+});
+
+describe('subBudgetCap', () => {
+  it('เพดาน = งบหลัก - งบย่อยรายการอื่น', () => {
+    expect(subBudgetCap(800_000, [250_000, 400_000])).toBe(150_000);
+  });
+
+  it('ยังไม่ตั้งงบหลัก -> ไม่จำกัด (null)', () => {
+    expect(subBudgetCap(null, [250_000, 400_000])).toBeNull();
+  });
+
+  it('งบย่อยอื่นกินเกินงบหลักแล้ว -> เพดาน 0 (ไม่ติดลบ)', () => {
+    expect(subBudgetCap(800_000, [500_000, 400_000])).toBe(0);
+  });
+
+  it('ยังไม่มีงบย่อยรายการอื่น -> เพดานเท่างบหลัก', () => {
+    expect(subBudgetCap(800_000, [null, undefined])).toBe(800_000);
   });
 });

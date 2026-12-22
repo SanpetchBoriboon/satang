@@ -15,14 +15,19 @@ import {
   SelectItem,
 } from '@heroui/react';
 import { parseTHB } from '@expense-planner/shared';
+import { CATEGORIES, subCategoriesOf } from '@/mock/finance';
 import type { Transaction } from '@/mock/transactions';
 
 type Kind = 'expense' | 'income';
 
-const CATEGORIES: Record<Kind, string[]> = {
-  expense: ['อาหาร', 'เดินทาง', 'ที่อยู่อาศัย', 'สาธารณูปโภค', 'ช้อปปิ้ง', 'สุขภาพ', 'สมาชิกรายเดือน', 'อื่น ๆ'],
-  income: ['เงินเดือน', 'โบนัส', 'ดอกเบี้ย', 'รายได้อื่น'],
+/** หมวดหลักเท่านั้น (ไม่มี parent) — หมวดย่อยเลือกในช่องถัดไป */
+const TOP_LEVEL: Record<Kind, string[]> = {
+  expense: CATEGORIES.filter((cat) => cat.kind === 'expense' && !cat.parent).map((cat) => cat.name),
+  income: CATEGORIES.filter((cat) => cat.kind === 'income').map((cat) => cat.name),
 };
+
+/** ตัวเลือก "ไม่ระบุหมวดย่อย" — ตั้งใจให้ไม่ชนกับชื่อหมวดย่อยจริงใน CATEGORIES */
+const NO_SUB = 'ไม่ระบุ';
 
 /** `<input type="date">` needs YYYY-MM-DD, and the app runs on Bangkok time. */
 const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
@@ -37,9 +42,13 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
   const [kind, setKind] = useState<Kind>('expense');
   const [amount, setAmount] = useState('');
   const [name, setName] = useState('');
-  const [category, setCategory] = useState(CATEGORIES.expense[0]);
+  const [category, setCategory] = useState(TOP_LEVEL.expense[0]);
+  const [subcategory, setSubcategory] = useState(NO_SUB);
   const [date, setDate] = useState(todayISO);
   const [submitted, setSubmitted] = useState(false);
+
+  /** หมวดย่อยของหมวดที่เลือก — หมวดที่ไม่มีหมวดย่อยจะไม่แสดงช่องนี้ */
+  const subs = subCategoriesOf(category);
 
   const amountSatang = parseTHB(amount);
   const amountError = !amount.trim()
@@ -55,7 +64,8 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
     setKind('expense');
     setAmount('');
     setName('');
-    setCategory(CATEGORIES.expense[0]);
+    setCategory(TOP_LEVEL.expense[0]);
+    setSubcategory(NO_SUB);
     setDate(todayISO());
     setSubmitted(false);
     onClose();
@@ -70,6 +80,8 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
       id: crypto.randomUUID(),
       name: name.trim(),
       category,
+      // "ไม่ระบุ" = ไม่มีหมวดย่อย นับเข้างบหมวดหลักอย่างเดียว
+      subcategory: subcategory === NO_SUB ? undefined : subcategory,
       date,
       amountSatang: kind === 'expense' ? -amountSatang : amountSatang,
     });
@@ -89,7 +101,8 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
               onValueChange={(value) => {
                 const next = value as Kind;
                 setKind(next);
-                setCategory(CATEGORIES[next][0]);
+                setCategory(TOP_LEVEL[next][0]);
+                setSubcategory(NO_SUB);
               }}
             >
               <Radio value="expense">รายจ่าย</Radio>
@@ -121,12 +134,29 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
             <Select
               label="หมวดหมู่"
               selectedKeys={[category]}
-              onSelectionChange={(keys) => setCategory(String(Array.from(keys)[0]))}
+              onSelectionChange={(keys) => {
+                setCategory(String(Array.from(keys)[0]));
+                // เปลี่ยนหมวดแล้ว หมวดย่อยที่ค้างอยู่ต้องเป็นของหมวดใหม่ด้วย
+                setSubcategory(NO_SUB);
+              }}
             >
-              {CATEGORIES[kind].map((item) => (
+              {TOP_LEVEL[kind].map((item) => (
                 <SelectItem key={item}>{item}</SelectItem>
               ))}
             </Select>
+
+            {/* หมวดที่ไม่มีหมวดย่อย (เช่น "อื่น ๆ" หรือหมวดรายรับ) ไม่ต้องมีช่องนี้ */}
+            {subs.length > 0 && (
+              <Select
+                label="หมวดย่อย"
+                selectedKeys={[subcategory]}
+                onSelectionChange={(keys) => setSubcategory(String(Array.from(keys)[0]))}
+              >
+                {[NO_SUB, ...subs.map((sub) => sub.name)].map((item) => (
+                  <SelectItem key={item}>{item}</SelectItem>
+                ))}
+              </Select>
+            )}
 
             <Input label="วันที่" isRequired type="date" value={date} onValueChange={setDate} />
           </ModalBody>

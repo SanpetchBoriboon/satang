@@ -6,9 +6,10 @@ import { usePathname } from 'next/navigation';
 const TABS = [
   { href: '/transactions', label: 'รายการ' },
   { href: '/recurring', label: 'ประจำ' },
+  { href: '/debts', label: 'หนี้' },
 ] as const;
 
-/** ตัวสลับ "รายการ | ประจำ" — สองแท็บนี้รวมเป็นเมนูเดียวในแถบล่าง */
+/** ตัวสลับ "รายการ | ประจำ | หนี้" — สามแท็บนี้รวมเป็นเมนูเดียวในแถบล่าง */
 export function SectionTabs() {
   const pathname = usePathname();
 

@@ -16,6 +16,8 @@ export interface RecurringItem {
   cycle: Cycle;
   /** วันครบกำหนดครั้งถัดไป ISO (Asia/Bangkok) */
   nextDueDate: string;
+  /** วันครบกำหนดของรอบที่ชำระไปแล้วล่าสุด ISO — ใช้บอกว่าเดือนนั้นจ่ายแล้ว */
+  lastPaidDate?: string;
   /** บัตร/บัญชีที่ใช้ตัดชำระ (อ้าง PAYMENT_SOURCES.id) */
   paymentMethodId?: string;
   /** true = ตัดชำระอัตโนมัติ */

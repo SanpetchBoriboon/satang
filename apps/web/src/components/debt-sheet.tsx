@@ -11,9 +11,10 @@ import {
   ModalHeader,
   Select,
   SelectItem,
+  SelectSection,
 } from '@heroui/react';
 import { parseTHB } from '@expense-planner/shared';
-import { DEBT_KIND_LABEL, THAI_BANKS, type Debt, type DebtKind } from '@/mock/finance';
+import { DEBT_KIND_LABEL, PAY_LATER, PAY_TO_BY_CODE, THAI_BANKS, type Debt, type DebtKind } from '@/mock/finance';
 
 const KINDS: DebtKind[] = ['credit-card', 'loan', 'installment'];
 
@@ -165,30 +166,43 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
             />
 
             <Select
-              label="ต้องชำระกับธนาคาร"
+              label="ชำระด้วย"
               isRequired
               selectedKeys={[bankCode]}
               onSelectionChange={(keys) => setBankCode(String(Array.from(keys)[0]))}
               renderValue={(items) =>
                 items.map((item) => {
-                  const bank = THAI_BANKS.find((b) => b.code === item.key);
+                  const payTo = PAY_TO_BY_CODE.get(String(item.key));
                   return (
                     <span key={item.key} className="flex items-center gap-2">
-                      <span className="size-2.5 rounded-full" style={{ backgroundColor: bank?.color }} />
-                      {bank?.name}
+                      <span className="size-2.5 rounded-full" style={{ backgroundColor: payTo?.color }} />
+                      {payTo?.name}
                     </span>
                   );
                 })
               }
             >
-              {THAI_BANKS.map((bank) => (
-                <SelectItem key={bank.code} textValue={bank.name}>
-                  <span className="flex items-center gap-2">
-                    <span className="size-2.5 rounded-full" style={{ backgroundColor: bank.color }} />
-                    {bank.name}
-                  </span>
-                </SelectItem>
-              ))}
+              {/* ปลายทางแบ่งเป็น 2 กลุ่ม: ธนาคาร กับผู้ให้บริการจ่ายทีหลัง */}
+              <SelectSection title="ธนาคาร">
+                {THAI_BANKS.map((bank) => (
+                  <SelectItem key={bank.code} textValue={bank.name}>
+                    <span className="flex items-center gap-2">
+                      <span className="size-2.5 rounded-full" style={{ backgroundColor: bank.color }} />
+                      {bank.name}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectSection>
+              <SelectSection title="จ่ายทีหลัง">
+                {PAY_LATER.map((provider) => (
+                  <SelectItem key={provider.code} textValue={provider.name}>
+                    <span className="flex items-center gap-2">
+                      <span className="size-2.5 rounded-full" style={{ backgroundColor: provider.color }} />
+                      {provider.name}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectSection>
             </Select>
           </ModalBody>
           <ModalFooter>

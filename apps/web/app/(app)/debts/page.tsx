@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { Button, Card, CardBody, Checkbox, Progress } from '@heroui/react';
-import { formatTHB, remainingAfterPayment } from '@expense-planner/shared';
-import { addMonths, formatDay } from '@/lib/date';
+import { formatTHB } from '@expense-planner/shared';
+import { formatDay } from '@/lib/date';
 import { notifySaved } from '@/lib/toast';
-import { DEBTS, DEBT_KIND_LABEL, loadDebts, saveDebts, type Debt } from '@/mock/finance';
+import { DEBTS, DEBT_KIND_LABEL, loadDebts, payDebtOnce, saveDebts, type Debt } from '@/mock/finance';
 import { recordPayment } from '@/mock/payments';
 import { DebtSheet } from '@/components/debt-sheet';
 import { ExtraPaymentModal } from '@/components/extra-payment-modal';
+import { SectionTabs } from '@/components/section-tabs';
 
 const CARD = 'border border-border bg-surface';
 
@@ -56,19 +57,12 @@ export default function DebtsPage() {
    * แล้วเลื่อนวันครบกำหนดไปเดือนถัดไปหนึ่งเดือน — จ่ายจนเหลือ 0 = ผ่อนครบ หยุดที่วันเดิม
    */
   function pay(debt: Debt, amountSatang = debt.minPaymentSatang) {
-    const remaining = remainingAfterPayment(debt.outstandingSatang, amountSatang);
-    // จ่ายจริง = ส่วนที่ตัดออกได้ (งวดสุดท้ายเหลือน้อยกว่าหนึ่งงวด จ่ายแค่ที่เหลือ)
-    const paidSatang = debt.outstandingSatang - remaining;
-    const cleared = remaining === 0;
-    const next = debts.map((d) =>
-      d.id === debt.id
-        ? { ...d, outstandingSatang: remaining, dueDate: cleared ? d.dueDate : addMonths(d.dueDate, 1) }
-        : d,
-    );
-    setDebts(next);
+    const { paidSatang, cleared, next } = payDebtOnce(debt, amountSatang);
+    const nextDebts = debts.map((d) => (d.id === debt.id ? { ...next, lastPaidDate: debt.dueDate } : d));
+    setDebts(nextDebts);
     const saved = recordPayment({ sourceId: debt.id, name: debt.name, kind: 'debt', amountSatang: paidSatang });
     notifySaved(
-      saveDebts(next) && saved,
+      saveDebts(nextDebts) && saved,
       `ชำระ ${debt.name} แล้ว`,
       `${formatTHB(paidSatang)}${cleared ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
     );
@@ -76,7 +70,8 @@ export default function DebtsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">หนี้</h1>
+      <h1 className="sr-only">หนี้</h1>
+      <SectionTabs />
 
       <Card shadow="none" className={CARD}>
         <CardBody className="gap-1 p-4">
@@ -93,15 +88,16 @@ export default function DebtsPage() {
           const pct = Math.round((debt.outstandingSatang / debt.totalSatang) * 100);
           const finished = debt.outstandingSatang === 0;
           return (
-            <Card
-              key={debt.id}
-              shadow="none"
-              isPressable
-              onPress={() => openEdit(debt)}
-              className={`${CARD} w-full text-left`}
-            >
+            <Card key={debt.id} shadow="none" className={`${CARD} w-full`}>
               <CardBody className="gap-3 p-4">
-                <div className="flex items-start justify-between gap-3">
+                {/* แตะหัวการ์ดเพื่อแก้ไข: ต้องเป็น <button> จริงเพื่อ a11y แต่ห้ามซ้อนปุ่ม
+                    (การ์ดห้าม isPressable เพราะจะกลายเป็น <button> แล้วซ้อนกับปุ่มด้านใน) */}
+                <button
+                  type="button"
+                  onClick={() => openEdit(debt)}
+                  aria-label={`แก้ไข ${debt.name}`}
+                  className="flex min-h-11 w-full items-start justify-between gap-3 text-left"
+                >
                   <span className="flex flex-col">
                     <span className="font-medium">{debt.name}</span>
                     <span className="text-xs text-muted">
@@ -114,7 +110,7 @@ export default function DebtsPage() {
                     </span>
                   </span>
                   <span className="font-medium tabular-nums">{formatTHB(debt.outstandingSatang)}</span>
-                </div>
+                </button>
 
                 <Progress aria-label={`สัดส่วนหนี้ ${debt.name}`} value={pct} color="danger" size="sm" />
 
@@ -125,13 +121,9 @@ export default function DebtsPage() {
                   </span>
                 </div>
 
-                {/* กัน event ไม่ให้ทะลุไปเปิดฟอร์มแก้ไขของการ์ด; ผ่อนครบแล้วไม่มีปุ่ม */}
+                {/* ผ่อนครบแล้วไม่มีปุ่มชำระ; แก้ไขทำได้จากหัวการ์ดด้านบน */}
                 {!finished && (
-                  <div
-                    className="flex items-center justify-between gap-2 border-t border-border pt-3"
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => event.stopPropagation()}
-                  >
+                  <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
                     <Checkbox
                       size="sm"
                       radius="full"

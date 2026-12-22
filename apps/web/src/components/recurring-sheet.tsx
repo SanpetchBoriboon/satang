@@ -11,10 +11,11 @@ import {
   ModalHeader,
   Select,
   SelectItem,
+  SelectSection,
   Switch,
 } from '@heroui/react';
-import { parseTHB } from '@expense-planner/shared';
-import { PAYMENT_SOURCES, THAI_BANKS } from '@/mock/finance';
+import { bahtText, parseTHB } from '@expense-planner/shared';
+import { PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, PAY_TO_BY_CODE, maskDetail, type PaymentMethod } from '@/mock/finance';
 import { CYCLE_LABEL, type Cycle, type RecurringItem } from '@/mock/recurring';
 
 const CYCLES: Cycle[] = ['monthly', 'yearly'];
@@ -22,32 +23,28 @@ const CYCLES: Cycle[] = ['monthly', 'yearly'];
 /** `<input type="date">` needs YYYY-MM-DD, and the app runs on Bangkok time. */
 const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
 
-/** satang -> ข้อความบาทสำหรับ prefill ในฟอร์ม — แยกจำนวนเต็ม/ทศนิยม ไม่ผ่านทศนิยมลอยตัว */
-function bahtText(satang: number): string {
-  const abs = Math.abs(Math.trunc(satang));
-  const baht = Math.trunc(abs / 100);
-  const cents = abs % 100;
-  return cents === 0 ? String(baht) : `${baht}.${String(cents).padStart(2, '0')}`;
-}
-
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (item: RecurringItem) => void;
   /** ส่งมาเมื่อเป็นการแก้ไขรายการเดิม */
   initial?: RecurringItem | null;
+  /** ส่งมาเมื่อแก้ไขอยู่ — แสดงปุ่มลบพร้อมขั้นยืนยัน */
+  onDelete?: () => void;
+  /** วิธีจ่ายที่ผู้ใช้จัดการไว้ (จากหน้าโปรไฟล์) */
+  sources: PaymentMethod[];
 }
 
-export function RecurringSheet({ isOpen, onClose, onSubmit, initial }: Props) {
+export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, sources }: Props) {
   const [name, setName] = useState(initial?.name ?? '');
   const [amount, setAmount] = useState(initial ? bahtText(initial.amountSatang) : '');
   const [cycle, setCycle] = useState<Cycle>(initial?.cycle ?? 'monthly');
   const [nextDueDate, setNextDueDate] = useState(initial?.nextDueDate ?? todayISO());
-  const [paymentMethodId, setPaymentMethodId] = useState(
-    initial?.paymentMethodId ?? PAYMENT_SOURCES[1].id,
-  );
+  const [paymentMethodId, setPaymentMethodId] = useState(initial?.paymentMethodId ?? sources[1]?.id ?? '');
   const [autoPay, setAutoPay] = useState(initial?.autoPay ?? false);
   const [submitted, setSubmitted] = useState(false);
+  /** true = กำลังโชว์ขั้นยืนยันลบ */
+  const [confirming, setConfirming] = useState(false);
 
   const amountSatang = parseTHB(amount);
   const amountError = !amount.trim()
@@ -61,7 +58,13 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial }: Props) {
   const dateError = nextDueDate ? undefined : 'เลือกวันครบกำหนด';
 
   function close() {
+    setConfirming(false);
     onClose();
+  }
+
+  function handleDelete() {
+    setConfirming(false);
+    onDelete?.();
   }
 
   function handleSubmit(event: FormEvent) {
@@ -75,10 +78,36 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial }: Props) {
       amountSatang,
       cycle,
       nextDueDate,
-      paymentMethodId,
+      // ไม่ตัดอัตโนมัติ = ไม่มีบัญชีให้ตัด
+      paymentMethodId: autoPay ? paymentMethodId : undefined,
       autoPay,
     });
     close();
+  }
+
+  // ขั้นยืนยันลบ: แทนที่ฟอร์มทั้งใบเพื่อไม่ให้ซ้อน Modal
+  if (confirming && initial && onDelete) {
+    return (
+      <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()} size="lg">
+        <ModalContent>
+          <ModalHeader className="flex-col gap-1 text-lg">
+            ลบรายการนี้?
+            <span className="text-sm font-normal text-muted">{initial.name}</span>
+          </ModalHeader>
+          <ModalBody>
+            <p className="text-sm text-muted">ลบแล้วกู้คืนไม่ได้ — ประวัติการชำระที่บันทึกไว้จะยังอยู่</p>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="light" className="min-h-11" onPress={() => setConfirming(false)}>
+              ยกเลิก
+            </Button>
+            <Button color="danger" className="min-h-11" onPress={handleDelete}>
+              ลบรายการ
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+    );
   }
 
   return (
@@ -129,51 +158,76 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial }: Props) {
               errorMessage={submitted ? dateError : undefined}
             />
 
-          <Select
+            <Switch isSelected={autoPay} onValueChange={setAutoPay}>
+              ตัดชำระอัตโนมัติ
+            </Switch>
+
+            {/* เปิดตัดชำระอัตโนมัติก่อน จึงเลือกบัญชี/บัตรที่ให้ตัดได้ */}
+            <Select
               label="ตัดจาก"
-              isRequired
+              isRequired={autoPay}
+              isDisabled={!autoPay}
               selectedKeys={[paymentMethodId]}
               onSelectionChange={(keys) => setPaymentMethodId(String(Array.from(keys)[0]))}
               renderValue={(items) =>
                 items.map((item) => {
-                  const source = PAYMENT_SOURCES.find((s) => s.id === item.key);
+                  const source = sources.find((s) => s.id === item.key);
                   return (
                     <span key={item.key} className="flex items-center gap-2">
                       {source?.bankCode && (
                         <span
                           className="size-2.5 rounded-full"
-                          style={{ backgroundColor: THAI_BANKS.find((b) => b.code === source.bankCode)?.color }}
+                          style={{ backgroundColor: PAY_TO_BY_CODE.get(source.bankCode)?.color }}
                         />
                       )}
-                      {source?.name} {source ? `(${source.detail})` : ''}
+                      {source?.name} {source ? `(${maskDetail(source.detail)})` : ''}
                     </span>
                   );
                 })
               }
             >
-              {PAYMENT_SOURCES.map((source) => (
-                <SelectItem key={source.id} textValue={`${source.name} ${source.detail}`}>
-                  <span className="flex items-center gap-2">
-                    {source.bankCode && (
-                      <span
-                        className="size-2.5 rounded-full"
-                        style={{ backgroundColor: THAI_BANKS.find((b) => b.code === source.bankCode)?.color }}
-                      />
-                    )}
-                    <span className="flex flex-col">
-                      <span>{source.name}</span>
-                      <span className="text-xs text-muted">{source.detail}</span>
-                    </span>
-                  </span>
-                </SelectItem>
-              ))}
+              {PAYMENT_KIND_ORDER.map((kind) => {
+                const group = sources.filter((s) => s.kind === kind);
+                if (group.length === 0) return null;
+                return (
+                  <SelectSection key={kind} title={PAYMENT_KIND_LABEL[kind]}>
+                    {group.map((source) => (
+                      <SelectItem
+                        key={source.id}
+                        textValue={`${source.name} ${maskDetail(source.detail)}`}
+                      >
+                        <span className="flex items-center gap-2">
+                          {source.bankCode && (
+                            <span
+                              className="size-2.5 rounded-full"
+                              style={{
+                                backgroundColor: PAY_TO_BY_CODE.get(source.bankCode)?.color,
+                              }}
+                            />
+                          )}
+                          <span className="flex flex-col">
+                            <span>{source.name}</span>
+                            <span className="text-xs text-muted">{maskDetail(source.detail)}</span>
+                          </span>
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectSection>
+                );
+              })}
             </Select>
-
-            <Switch isSelected={autoPay} onValueChange={setAutoPay}>
-              ตัดชำระอัตโนมัติ
-            </Switch>
           </ModalBody>
           <ModalFooter>
+            {initial && onDelete ? (
+              <Button
+                variant="light"
+                color="danger"
+                className="mr-auto min-h-11"
+                onPress={() => setConfirming(true)}
+              >
+                ลบ
+              </Button>
+            ) : null}
             <Button variant="light" className="min-h-11" onPress={close}>
               ยกเลิก
             </Button>

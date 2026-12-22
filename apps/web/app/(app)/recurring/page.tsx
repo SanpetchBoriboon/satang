@@ -1,10 +1,23 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { Button, Card, CardBody, Checkbox, Chip } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
-import { formatDay, todayISO } from '@/lib/date';
-import { PAYMENT_SOURCES, THAI_BANKS } from '@/mock/finance';
+import { formatDay, formatMonthYear, isoFromParts, todayISO } from '@/lib/date';
+import {
+  DEBTS,
+  DEBT_KIND_LABEL,
+  PAY_TO_BY_CODE,
+  SEED_PAYMENT_SOURCES,
+  loadDebts,
+  loadPaymentSources,
+  maskDetail,
+  payDebtOnce,
+  saveDebts,
+  type Debt,
+  type PaymentMethod,
+} from '@/mock/finance';
 import { recordPayment } from '@/mock/payments';
 import { notifySaved } from '@/lib/toast';
 import { RecurringSheet } from '@/components/recurring-sheet';
@@ -15,37 +28,143 @@ import {
   advanceDueDate,
   loadRecurring,
   saveRecurring,
+  type Cycle,
   type RecurringItem,
 } from '@/mock/recurring';
 
 const CARD = 'border border-border bg-surface';
+/** รอบนี้จ่ายแล้ว — เขียวอ่อนเพื่อบอกสถานะโดยไม่ต้องอ่านตัวอักษร */
+const PAID_CARD = 'border border-emerald-300 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/40';
+// ponytail: ไม่มี token พื้นเทาในธีม -> ใช้ alpha overlay โดย overlay ให้ "เข้มลง" ทั้งสองธีม
+// (light: ดำทับพื้นขาว = เทา, dark: ดำทับพื้นเข้ม = เข้มลง) ถ้าใช้ white ทับใน dark การ์ดจะสว่างขึ้นจนดูเหมือนถูกเลือก
+/** เดือนที่ยังมาไม่ถึง — พื้นหรี่ลงพร้อมปิดการจ่ายล่วงหน้า */
+const MUTED_CARD = 'border border-border bg-black/5 dark:bg-black/30';
 
-const bankByCode = new Map(THAI_BANKS.map((b) => [b.code, b]));
-const methodById = new Map(PAYMENT_SOURCES.map((m) => [m.id, m]));
+/** ชื่อเดือนไทยแบบย่อ 12 เดือน — สร้างครั้งเดียว ที่ UTC เพื่อไม่ให้เลื่อนตาม timezone */
+const MONTH_SHORT = Array.from({ length: 12 }, (_, i) =>
+  new Intl.DateTimeFormat('th-TH', { month: 'short', timeZone: 'UTC' }).format(
+    new Date(Date.UTC(2020, i, 1)),
+  ),
+);
+
+const pad = (n: number) => String(n).padStart(2, '0');
 
 /** ประมาณยอดต่อเดือน (satang) — รายปีหาร 12 แบบปัดเต็มสตางค์ ใช้เพื่อสรุปเท่านั้น */
 const perMonth = (item: RecurringItem) =>
   item.cycle === 'monthly' ? item.amountSatang : Math.round(item.amountSatang / 12);
 
-/** จำนวนวันถึงกำหนด (ติดลบ = เลยกำหนดแล้ว) — เทียบแบบ UTC เพื่อไม่ให้ขยับตาม timezone */
-const daysUntil = (iso: string) =>
-  Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${todayISO()}T00:00:00Z`)) / 86_400_000);
+/** รอบนี้จ่ายไปแล้วในเดือนนั้นหรือยัง (เทียบเดือน/ปี ไม่คิดรายวัน) */
+const paidIn = (lastPaidDate: string | undefined, monthPrefix: string) =>
+  Boolean(lastPaidDate?.startsWith(monthPrefix));
+
+/**
+ * วันครบกำหนดของ "รอบ" ที่ตกในเดือนที่เลือก — ให้ list ตรงกับปฏิทิน
+ * รายเดือน: มีทุกรอบเดือน (วันเดิมของเดือนนั้น, ถ้าเดือนสั้นกว่า clamp ไปวันสุดท้าย)
+ * รายปี: มีเฉพาะเดือนครบรอบ เดือนอื่นคืน null -> รายการนั้นไม่ถูกแสดงในเดือนนี้
+ */
+function occurrenceIn(dueDate: string, cycle: Cycle, year: number, month: number): string | null {
+  const day = Number(dueDate.slice(8, 10));
+  if (cycle === 'yearly' && Number(dueDate.slice(5, 7)) !== month) return null;
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return isoFromParts(year, month, Math.min(day, lastDay));
+}
+
+/** หนี้มีงวดทุกเดือน -> ใช้ occurrenceIn แบบรายเดือนด้วยวันครบกำหนดเดิมของหนี้ */
+const debtOccurrenceIn = (debt: Debt, year: number, month: number) =>
+  occurrenceIn(debt.dueDate, 'monthly', year, month) as string;
+
+/** แถวในลิสต์: รายการประจำ หรือ หนี้ที่ยังไม่ผ่อนครบ */
+type Row =
+  | { type: 'recurring'; item: RecurringItem; due: string }
+  | { type: 'debt'; debt: Debt; due: string };
+
+const rowLastPaid = (row: Row) => (row.type === 'recurring' ? row.item.lastPaidDate : row.debt.lastPaidDate);
+
+const MS_PER_DAY = 86_400_000;
+
+/** จำนวนวันจากวันนี้ถึง `iso` (บวก = ยังไม่ถึงกำหนด, ลบ = เลยกำหนด) — เทียบวันล้วนแบบ UTC */
+function daysUntil(iso: string, todayIso: string): number {
+  const [y1, m1, d1] = iso.split('-').map(Number);
+  const [y2, m2, d2] = todayIso.split('-').map(Number);
+  return Math.round((Date.UTC(y1, m1 - 1, d1) - Date.UTC(y2, m2 - 1, d2)) / MS_PER_DAY);
+}
+
+/** ข้อความนับวันถึงกำหนด */
+const dueLabel = (days: number) =>
+  days > 0 ? `อีก ${days} วัน` : days === 0 ? 'ครบกำหนดวันนี้' : `เลยกำหนด ${-days} วัน`;
 
 export default function RecurringPage() {
+  const today = todayISO();
   const [items, setItems] = useState<RecurringItem[]>(SEED_RECURRING);
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState<RecurringItem | null>(null);
+  const [year, setYear] = useState(() => Number(today.slice(0, 4)));
+  const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
+  /** ตัวเลือกเดือน/ปีพับไว้ก่อน — กดที่แถบจึงขยาย */
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [sources, setSources] = useState<PaymentMethod[]>(SEED_PAYMENT_SOURCES);
+  const [debts, setDebts] = useState<Debt[]>(DEBTS);
+
   useEffect(() => {
     const stored = loadRecurring();
     if (stored) setItems(stored);
+    const storedSources = loadPaymentSources();
+    if (storedSources) setSources(storedSources);
+    const storedDebts = loadDebts();
+    if (storedDebts) setDebts(storedDebts);
   }, []);
 
-  const sorted = useMemo(
-    () => [...items].sort((a, b) => (a.nextDueDate < b.nextDueDate ? -1 : 1)),
-    [items],
-  );
+  /** วิธีจ่ายที่ผู้ใช้จัดการไว้ (หน้าโปรไฟล์) — ตัวเลือก "ตัดจาก" */
+  const methodById = useMemo(() => new Map(sources.map((m) => [m.id, m])), [sources]);
 
-  const monthlyTotal = items.reduce((s, item) => s + perMonth(item), 0);
+  const monthPrefix = `${year}-${pad(month)}`;
+
+  /** เดือนที่ยังมาไม่ถึง (เทียบกับเดือนจริงของวันนี้) — ยังจ่ายล่วงหน้าไม่ได้ */
+  const isFuture = monthPrefix > today.slice(0, 7);
+
+  /**
+   * รอบที่ตกในเดือนที่เลือก พร้อมวันครบกำหนด — รายการที่เดือนนี้ไม่มีรอบไม่ถูกแสดง
+   * หนี้ยังไม่ผ่อนครบถือเป็นงวดรายเดือน จึงขึ้นทุกเดือนเหมือนรายการรายเดือน
+   */
+  const visible = useMemo<Row[]>(() => {
+    const rows: Row[] = [];
+    for (const item of items) {
+      const due = occurrenceIn(item.nextDueDate, item.cycle, year, month);
+      if (due) rows.push({ type: 'recurring', item, due });
+    }
+    for (const debt of debts) {
+      if (debt.outstandingSatang > 0) rows.push({ type: 'debt', debt, due: debtOccurrenceIn(debt, year, month) });
+    }
+    return rows.sort((a, b) => (a.due < b.due ? -1 : 1));
+  }, [items, debts, year, month]);
+
+  const isPaid = (row: Row) => paidIn(rowLastPaid(row), monthPrefix);
+
+  /** ยอดที่ต้องจ่ายของรอบนี้ — หนี้จ่ายเป็นงวด (ยอดขั้นต่ำ) ไม่ใช่ยอดคงเหลือทั้งหมด */
+  const dueSatang = (row: Row) =>
+    row.type === 'recurring' ? row.item.amountSatang : row.debt.minPaymentSatang;
+
+  const paidCount = visible.filter(isPaid).length;
+  const dueTotal = visible.reduce((s, row) => (isPaid(row) ? s : s + dueSatang(row)), 0);
+
+  /** เดือน (YYYY-MM) ที่มีรายการครบกำหนด — ใช้วาดจุดในตารางเดือน */
+  const monthsWithItems = useMemo(() => {
+    const set = new Set<string>();
+    // หนี้มีงวดทุกเดือน -> ถ้ามีหนี้ค้างอยู่ เดือนไหนก็มีรายการ
+    const everyMonth = debts.some((debt) => debt.outstandingSatang > 0);
+    for (let m = 1; m <= 12; m++) {
+      if (everyMonth || items.some((item) => occurrenceIn(item.nextDueDate, item.cycle, year, m) !== null)) {
+        set.add(`${year}-${pad(m)}`);
+      }
+    }
+    return set;
+  }, [items, debts, year]);
+
+  function moveMonth(delta: number) {
+    const next = new Date(Date.UTC(year, month - 1 + delta, 1));
+    setYear(next.getUTCFullYear());
+    setMonth(next.getUTCMonth() + 1);
+  }
 
   function openAdd() {
     setEditing(null);
@@ -59,16 +178,33 @@ export default function RecurringPage() {
 
   function upsert(item: RecurringItem) {
     const isEdit = items.some((i) => i.id === item.id);
+    // ฟอร์มไม่รู้จัก lastPaidDate -> คงค่าเดิมไว้ (ไม่งั้นแก้ชื่อแล้วสถานะ "จ่ายแล้ว" หาย)
     const next = isEdit
-      ? items.map((i) => (i.id === item.id ? item : i))
+      ? items.map((i) => (i.id === item.id ? { ...item, lastPaidDate: i.lastPaidDate } : i))
       : [item, ...items];
     setItems(next);
+    // ให้การ์ดที่เพิ่งบันทึกโผล่ในเดือนของวันครบกำหนดเสมอ
+    setYear(Number(item.nextDueDate.slice(0, 4)));
+    setMonth(Number(item.nextDueDate.slice(5, 7)));
     notifySaved(saveRecurring(next), isEdit ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มรายการประจำแล้ว', item.name);
     setIsOpen(false);
   }
 
-  /** กด "ชำระแล้ว": บันทึกการจ่าย แล้วเลื่อนวันครบกำหนดไปรอบถัดไปทันที */
+  /** ลบรายการออกจาก list (กู้คืนไม่ได้) */
+  function remove(item: RecurringItem) {
+    const next = items.filter((i) => i.id !== item.id);
+    setItems(next);
+    notifySaved(saveRecurring(next), 'ลบรายการแล้ว', item.name);
+    setIsOpen(false);
+  }
+
+  /**
+   * กด "ชำระแล้ว": จ่ายรอบของเดือนที่เลือก จำรอบนั้นไว้เป็น lastPaidDate (การ์ดเปลี่ยนเป็นสีเขียว)
+   * แล้วเลื่อนวันครบกำหนดไปรอบถัดไป — เดือนที่ไม่มีรอบ (การ์ดเทา) จ่ายไม่ได้ จึงเรียกไม่ถึง
+   */
   function pay(item: RecurringItem) {
+    const due = occurrenceIn(item.nextDueDate, item.cycle, year, month);
+    if (!due) return;
     const saved = recordPayment({
       sourceId: item.id,
       name: item.name,
@@ -76,10 +212,31 @@ export default function RecurringPage() {
       amountSatang: item.amountSatang,
     });
     const next = items.map((i) =>
-      i.id === item.id ? { ...i, nextDueDate: advanceDueDate(i.nextDueDate, i.cycle) } : i,
+      i.id === item.id
+        ? { ...i, lastPaidDate: due, nextDueDate: advanceDueDate(due, i.cycle) }
+        : i,
     );
     setItems(next);
     notifySaved(saveRecurring(next) && saved, `ชำระ ${item.name} แล้ว`, formatTHB(item.amountSatang));
+  }
+
+  /** ชำระหนี้หนึ่งงวดจากลิสต์นี้ — สูตรเดียวกับหน้า "หนี้" (ตัดยอดคงเหลือ + เลื่อนงวดถัดไป) */
+  function payDebt(debt: Debt, due: string) {
+    const { paidSatang, cleared, next } = payDebtOnce(debt);
+    const nextDebts = debts.map((d) => (d.id === debt.id ? { ...next, lastPaidDate: due } : d));
+    setDebts(nextDebts);
+    const saved = recordPayment({ sourceId: debt.id, name: debt.name, kind: 'debt', amountSatang: paidSatang });
+    notifySaved(
+      saveDebts(nextDebts) && saved,
+      `ชำระ ${debt.name} แล้ว`,
+      `${formatTHB(paidSatang)}${cleared ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
+    );
+  }
+
+  /** แถวไหนถูกกด "ชำระแล้ว" ก็แยกไปตามชนิด */
+  function payRow(row: Row) {
+    if (row.type === 'debt') payDebt(row.debt, row.due);
+    else pay(row.item);
   }
 
   return (
@@ -88,49 +245,191 @@ export default function RecurringPage() {
       <SectionTabs />
 
       <Card shadow="none" className={CARD}>
-        <CardBody className="gap-3 p-4">
-          <span className="flex flex-col gap-1">
-            <span className="text-xs text-muted">ยอดต่อเดือนรวม (ประมาณ)</span>
-            <span className="text-2xl font-semibold tabular-nums">{formatTHB(monthlyTotal)}</span>
+        <CardBody className="p-0">
+          <div className="flex items-center gap-1 px-2 py-1">
+            <Button
+              isIconOnly
+              variant="light"
+              aria-label="เดือนก่อนหน้า"
+              className="size-11 shrink-0"
+              onPress={() => moveMonth(-1)}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
+                <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </Button>
+
+            <button
+              type="button"
+              aria-expanded={isPickerOpen}
+              aria-controls="recurring-months"
+              onClick={() => setIsPickerOpen((open) => !open)}
+              className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md text-sm font-medium hover:bg-black/5 dark:hover:bg-white/10"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                aria-hidden="true"
+                className="size-5 shrink-0 text-muted"
+              >
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M8 3v4M16 3v4M3 10h18" strokeLinecap="round" />
+              </svg>
+              <span>{formatMonthYear(new Date(Date.UTC(year, month - 1, 1)))}</span>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                aria-hidden="true"
+                className={`size-4 shrink-0 text-muted transition-transform ${isPickerOpen ? 'rotate-180' : ''}`}
+              >
+                <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+
+            <Button
+              isIconOnly
+              variant="light"
+              aria-label="เดือนถัดไป"
+              className="size-11 shrink-0"
+              onPress={() => moveMonth(1)}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
+                <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </Button>
+          </div>
+
+          {isPickerOpen && (
+            <div id="recurring-months" className="flex flex-col gap-4 border-t border-border p-4">
+              <div className="flex items-center justify-between">
+                <Button
+                  isIconOnly
+                  variant="light"
+                  aria-label="ปีก่อนหน้า"
+                  className="size-11"
+                  onPress={() => setYear((y) => y - 1)}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
+                    <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </Button>
+                <span className="font-medium tabular-nums">{year + 543}</span>
+                <Button
+                  isIconOnly
+                  variant="light"
+                  aria-label="ปีถัดไป"
+                  className="size-11"
+                  onPress={() => setYear((y) => y + 1)}
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
+                    <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1">
+                {MONTH_SHORT.map((label, i) => {
+                  const m = i + 1;
+                  const isSelected = m === month;
+                  const hasItems = monthsWithItems.has(`${year}-${pad(m)}`);
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-label={`${label} ${year + 543}`}
+                      aria-pressed={isSelected}
+                      onClick={() => {
+                        setMonth(m);
+                        setIsPickerOpen(false);
+                      }}
+                      className={`flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-md text-sm transition-colors ${
+                        isSelected ? 'bg-ink font-medium text-canvas' : 'hover:bg-black/5 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      <span className={`size-1.5 rounded-full bg-current ${hasItems ? 'opacity-60' : 'opacity-0'}`} />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </CardBody>
+      </Card>
+
+      <Card shadow="none" className={CARD}>
+        <CardBody className="gap-1 p-4">
+          <span className="text-xs text-muted">ยอดที่ต้องจ่ายในเดือนนี้</span>
+          <span className="text-2xl font-semibold tabular-nums">{formatTHB(dueTotal)}</span>
+          <span className="text-xs text-muted">
+            {visible.length - paidCount} รายการ
+            {paidCount > 0 ? ` · จ่ายแล้ว ${paidCount}` : ''}
           </span>
         </CardBody>
       </Card>
 
       <section className="flex flex-col gap-3">
-        {sorted.length === 0 ? (
-          <p className="text-sm text-muted">ไม่พบรายการ</p>
+        {visible.length === 0 ? (
+          <p className="text-sm text-muted">ไม่มีรายการที่ต้องจ่ายในเดือนนี้</p>
         ) : (
-          sorted.map((item) => {
-            const method = item.paymentMethodId ? methodById.get(item.paymentMethodId) : undefined;
-            const days = daysUntil(item.nextDueDate);
-            const overdue = days < 0;
-            const soon = !overdue && days <= 7;
+          visible.map((row) => {
+            /** รอบนี้จ่ายไปแล้วหรือยัง — จ่ายแล้ว = การ์ดเขียว กดซ้ำไม่ได้ */
+            const paid = isPaid(row);
+            /** เทา = จ่ายไม่ได้: เดือนที่ยังมาไม่ถึง (จ่ายล่วงหน้าไม่ได้) */
+            const locked = isFuture;
+            // ค่าที่ต่างกันระหว่างรายการประจำกับหนี้ — รวมไว้ตรงนี้เพื่อใช้ markup การ์ดเดียวกัน
+            const isDebt = row.type === 'debt';
+            const edit = isDebt ? undefined : row.item;
+            const kindLabel = isDebt ? DEBT_KIND_LABEL[row.debt.kind] : CYCLE_LABEL[row.item.cycle];
+            const amountSatang = isDebt ? row.debt.minPaymentSatang : row.item.amountSatang;
+            const amountNote = isDebt
+              ? `คงเหลือ ${formatTHB(row.debt.outstandingSatang)}`
+              : row.item.cycle === 'yearly'
+                ? `~${formatTHB(perMonth(row.item))}/เดือน`
+                : '';
+            const method =
+              !isDebt && row.item.paymentMethodId ? methodById.get(row.item.paymentMethodId) : undefined;
+            const lastPaid = rowLastPaid(row);
+            const due = paid && lastPaid ? lastPaid : row.due;
             return (
               <Card
-                key={item.id}
+                key={isDebt ? row.debt.id : row.item.id}
                 shadow="none"
-                isPressable
-                onPress={() => openEdit(item)}
-                className={`${CARD} w-full text-left`}
+                // หนี้แก้ไขที่หน้า "หนี้" — การ์ดนี้กดเปิดฟอร์มไม่ได้
+                isPressable={!isDebt}
+                onPress={edit ? () => openEdit(edit) : undefined}
+                className={`w-full text-left ${paid ? PAID_CARD : locked ? MUTED_CARD : CARD}`}
               >
                 <CardBody className="gap-3 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <span className="flex flex-col gap-1">
-                      <span className="font-medium">{item.name}</span>
+                      <span className="font-medium">{isDebt ? row.debt.name : row.item.name}</span>
                       <span className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                        <span>{CYCLE_LABEL[item.cycle]}</span>
-                        {item.autoPay && (
+                        <span>{kindLabel}</span>
+                        {isDebt && (
+                          <Chip size="sm" variant="flat" className="h-5 text-[10px]">
+                            หนี้
+                          </Chip>
+                        )}
+                        {!isDebt && row.item.autoPay && (
                           <Chip size="sm" variant="flat" className="h-5 text-[10px]">
                             ตัดอัตโนมัติ
+                          </Chip>
+                        )}
+                        {paid && (
+                          <Chip size="sm" color="success" variant="flat" className="h-5 text-[10px]">
+                            จ่ายแล้ว
                           </Chip>
                         )}
                       </span>
                     </span>
                     <span className="flex flex-col items-end gap-1">
-                      <span className="font-medium tabular-nums">{formatTHB(item.amountSatang)}</span>
-                      <span className="text-xs text-muted">
-                        {item.cycle === 'yearly' ? `~${formatTHB(perMonth(item))}/เดือน` : ''}
-                      </span>
+                      <span className="font-medium tabular-nums">{formatTHB(amountSatang)}</span>
+                      <span className="text-xs text-muted">{amountNote}</span>
                     </span>
                   </div>
 
@@ -142,38 +441,23 @@ export default function RecurringPage() {
                           {method.bankCode && (
                             <span
                               className="size-2.5 rounded-full"
-                              style={{ backgroundColor: bankByCode.get(method.bankCode)?.color }}
+                              style={{ backgroundColor: PAY_TO_BY_CODE.get(method.bankCode)?.color }}
                             />
                           )}
                           <span className="text-ink">{method.name}</span>
-                          <span className="text-muted">({method.detail})</span>
+                          <span className="text-muted">({maskDetail(method.detail)})</span>
                         </span>
                       </div>
                     )}
 
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={overdue ? 'text-rose-600 dark:text-rose-400' : 'text-muted'}
-                      >
-                        ครบกำหนด {formatDay(item.nextDueDate)}
-                      </span>
-                      <span className="flex items-center gap-2">
-                        {overdue && (
-                          <Chip size="sm" color="danger" variant="flat" className="h-5 text-[10px]">
-                            เลยกำหนด
-                          </Chip>
-                        )}
-                        {soon && (
-                          <Chip size="sm" color="warning" variant="flat" className="h-5 text-[10px]">
-                            อีก {days} วัน
-                          </Chip>
-                        )}
-                      </span>
-                    </div>
+                    <span className="text-muted">
+                      ครบกำหนด {formatDay(due)}
+                      {!paid && ` · ${dueLabel(daysUntil(due, today))}`}
+                    </span>
 
                     {/* กดแล้วเลื่อนไปรอบถัดไปทันที — กัน event ไม่ให้ทะลุไปเปิดฟอร์มแก้ไขของการ์ด */}
                     <div
-                      className="pt-0.5"
+                      className="flex items-center justify-between gap-2 pt-0.5"
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={(event) => event.stopPropagation()}
                     >
@@ -182,13 +466,19 @@ export default function RecurringPage() {
                         radius="full"
                         color="success"
                         lineThrough
-                        // ติ๊กไม่ค้าง: กดแล้วบันทึกทันที รอบถัดไปกลายเป็น "ยังไม่ชำระ" จึงกลับเป็นไม่ติ๊ก
-                        isSelected={false}
-                        onValueChange={() => pay(item)}
+                        // จ่ายแล้ว หรือเดือนอนาคต (เทา) -> ปิดการใช้งาน, ยังไม่จ่าย: กดแล้วบันทึกทันที
+                        isSelected={paid}
+                        isDisabled={paid || locked}
+                        onValueChange={() => payRow(row)}
                         classNames={{ label: 'text-xs text-ink' }}
                       >
-                        ชำระแล้ว
+                        {paid ? 'จ่ายแล้ว' : 'ชำระแล้ว'}
                       </Checkbox>
+                      {isDebt && (
+                        <Link href="/debts" className="flex min-h-11 items-center text-xs text-muted">
+                          จัดการในหนี้
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </CardBody>
@@ -225,6 +515,8 @@ export default function RecurringPage() {
         onClose={() => setIsOpen(false)}
         onSubmit={upsert}
         initial={editing}
+        onDelete={editing ? () => remove(editing) : undefined}
+        sources={sources}
       />
     </div>
   );
