@@ -18,6 +18,7 @@ import type {
   PayTo,
 } from '@expense-planner/shared';
 import { loadMockCollection, saveMockCollection } from './storage';
+import { isMockup } from './mode';
 
 export { payDebtOnce, THAI_BANKS };
 export type { Bank, Category, Debt, DebtKind, InterestMethod, PaymentMethod, PayTo };
@@ -211,7 +212,7 @@ export const DEBTS: Debt[] = INSTALLMENT_SEEDS.map(({
 const DEBTS_STORAGE_KEY = 'expense-planner:debts';
 
 export const loadDebts = () =>
-  loadMockCollection(DEBTS_STORAGE_KEY, 'หนี้', DebtSchema, DEBTS);
+  loadMockCollection(DEBTS_STORAGE_KEY, 'หนี้', DebtSchema, isMockup ? DEBTS : []);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
 export const saveDebts = (items: Debt[]) =>
@@ -260,7 +261,7 @@ export const SEED_PAYMENT_SOURCES: PaymentMethod[] = [...PAYMENT_METHODS, ...BAN
 const SOURCES_STORAGE_KEY = 'expense-planner:payment-sources';
 
 export const loadPaymentSources = () =>
-  loadMockCollection(SOURCES_STORAGE_KEY, 'วิธีจ่าย', PaymentMethodSchema, SEED_PAYMENT_SOURCES);
+  loadMockCollection(SOURCES_STORAGE_KEY, 'วิธีจ่าย', PaymentMethodSchema, isMockup ? SEED_PAYMENT_SOURCES : []);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
 export const savePaymentSources = (items: PaymentMethod[]) =>

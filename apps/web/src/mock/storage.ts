@@ -1,3 +1,5 @@
+import { storageKey } from './mode';
+
 interface ArraySchema<T> {
   safeParse(value: unknown): { success: true; data: T[] } | { success: false };
 }
@@ -12,7 +14,7 @@ export async function loadMockCollection<T>(
   schema: CollectionSchema<T>,
   seed: T[],
 ): Promise<T[]> {
-  const raw = localStorage.getItem(key);
+  const raw = localStorage.getItem(storageKey(key));
   if (raw === null) {
     const parsedSeed = schema.array().safeParse(seed);
     if (!parsedSeed.success) throw new Error(`ข้อมูลตั้งต้น${label}ไม่ผ่านการตรวจสอบ`);
@@ -40,7 +42,7 @@ export async function saveMockCollection<T>(
   if (!parsed.success) return false;
 
   try {
-    localStorage.setItem(key, JSON.stringify(parsed.data));
+    localStorage.setItem(storageKey(key), JSON.stringify(parsed.data));
     return true;
   } catch {
     return false;

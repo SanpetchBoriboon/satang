@@ -11,9 +11,10 @@ import { loadDebts, type Debt } from '@/mock/finance';
 import { loadPayments, PAYMENT_KIND_LABEL, type PaymentRecord } from '@/mock/payments';
 import { loadRecurring, type RecurringItem } from '@/mock/recurring';
 import { loadTransactions, saveTransactions, type Transaction } from '@/mock/transactions';
+import { isMockup } from '@/mock/mode';
 
 /** ยอดยกมาก่อนรายการทั้งหมด — mock จนกว่าจะมี API */
-const OPENING_BALANCE_SATANG = 4_821_350;
+const OPENING_BALANCE_SATANG = isMockup ? 4_821_350 : 0;
 
 const CARD = 'border border-border bg-surface';
 
@@ -51,7 +52,7 @@ function groupByMonth(payments: PaymentRecord[]) {
   return [...groups.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
 }
 
-export default function OverviewPage() {
+export default function DashboardPage() {
   const [items, setItems] = useState<Transaction[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [debts, setDebts] = useState<Debt[]>([]);
@@ -136,7 +137,7 @@ export default function OverviewPage() {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-1">
-        <p className="text-sm text-muted">ยอดคงเหลือรวม</p>
+        <p className="text-sm text-muted">{isMockup ? 'ยอดคงเหลือรวม' : 'คงเหลือจากรายการ'}</p>
         <p className="text-3xl font-semibold tabular-nums">
           {isLoading ? 'กำลังโหลด...' : formatTHB(OPENING_BALANCE_SATANG + income - expense)}
         </p>

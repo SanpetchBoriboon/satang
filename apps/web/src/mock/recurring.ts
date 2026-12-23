@@ -5,6 +5,7 @@ import { addMonths } from '@/lib/date';
 import { RecurringItemSchema } from '@expense-planner/shared';
 import type { RecurringItem } from '@expense-planner/shared';
 import { loadMockCollection, saveMockCollection } from './storage';
+import { isMockup } from './mode';
 
 export type Cycle = RecurringItem['cycle'];
 export type { RecurringItem } from '@expense-planner/shared';
@@ -132,7 +133,7 @@ export const SEED_RECURRING: RecurringItem[] = [
 const STORAGE_KEY = 'expense-planner:recurring-v2';
 
 export const loadRecurring = () =>
-  loadMockCollection(STORAGE_KEY, 'รายการประจำ', RecurringItemSchema, SEED_RECURRING);
+  loadMockCollection(STORAGE_KEY, 'รายการประจำ', RecurringItemSchema, isMockup ? SEED_RECURRING : []);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
 export const saveRecurring = (items: RecurringItem[]) =>

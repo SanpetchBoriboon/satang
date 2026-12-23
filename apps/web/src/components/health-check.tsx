@@ -4,7 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button, Card, CardBody, Chip, Spinner } from '@heroui/react';
 import type { HealthStatus } from '@expense-planner/shared';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+const API_URL = process.env.NEXT_PUBLIC_API_URL ??
+  (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_APP_ZONE !== 'prod'
+    ? 'http://localhost:3001'
+    : undefined);
 
 export function HealthCheck() {
   const [data, setData] = useState<HealthStatus | null>(null);
@@ -15,6 +18,7 @@ export function HealthCheck() {
     setLoading(true);
     setError(null);
     try {
+      if (!API_URL) throw new Error('ยังไม่ได้ตั้งค่า NEXT_PUBLIC_API_URL');
       const res = await fetch(`${API_URL}/health`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setData((await res.json()) as HealthStatus);

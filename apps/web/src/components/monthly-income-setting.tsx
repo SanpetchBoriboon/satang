@@ -16,7 +16,7 @@ export function MonthlyIncomeSetting() {
 
   useEffect(() => {
     loadMonthlyIncomeSatang()
-      .then((income) => setAmount(bahtText(income)))
+      .then((income) => setAmount(income === null ? '' : bahtText(income)))
       .catch((error: unknown) => notifyLoadFailed('รายรับในโปรไฟล์', error))
       .finally(() => setIsLoading(false));
   }, []);

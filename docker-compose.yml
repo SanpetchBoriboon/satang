@@ -47,11 +47,13 @@ services:
       dockerfile: Dockerfile.dev
     restart: unless-stopped
     working_dir: /workspace
-    command: sh -c "export DEV_BOOT=$$(date +%s)-$$$$; pnpm --filter @expense-planner/shared build && pnpm --filter @expense-planner/web dev"
+    command: sh -c "pnpm --filter @expense-planner/shared build && pnpm --filter @expense-planner/web dev"
     environment:
       NODE_ENV: development
       NEXT_TELEMETRY_DISABLED: "1"
       WEB_PORT: "${WEB_PORT:-3000}"
+      NEXT_PUBLIC_APP_ZONE: "${NEXT_PUBLIC_APP_ZONE:-prod}"
+      NEXT_PUBLIC_MOCKUP: "0"
       NEXT_PUBLIC_API_URL: "http://localhost:${API_PORT:-3001}"
       # hot reload บน bind mount (macOS)
       WATCHPACK_POLLING: "true"

@@ -1,10 +1,12 @@
+import { isMockup, storageKey } from './mode';
+
 const STORAGE_KEY = 'expense-planner:profile-settings';
 
 export const DEFAULT_MONTHLY_INCOME_SATANG = 4_730_000;
 
-export async function loadMonthlyIncomeSatang(): Promise<number> {
-  const raw = localStorage.getItem(STORAGE_KEY);
-  if (raw === null) return DEFAULT_MONTHLY_INCOME_SATANG;
+export async function loadMonthlyIncomeSatang(): Promise<number | null> {
+  const raw = localStorage.getItem(storageKey(STORAGE_KEY));
+  if (raw === null) return isMockup ? DEFAULT_MONTHLY_INCOME_SATANG : null;
 
   let value: unknown;
   try {
@@ -22,7 +24,7 @@ export async function loadMonthlyIncomeSatang(): Promise<number> {
 export async function saveMonthlyIncomeSatang(value: number): Promise<boolean> {
   if (!Number.isSafeInteger(value) || value < 0) return false;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+    localStorage.setItem(storageKey(STORAGE_KEY), JSON.stringify(value));
     return true;
   } catch {
     return false;

@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 
 // "ประจำ" และ "หนี้" รวมอยู่ใต้เมนู "รายการ" (สลับด้วย SectionTabs) จึงนับเป็นเมนูเดียวกัน
 const ITEMS = [
-  { href: '/', label: 'ภาพรวม', icon: 'M4 10.5L12 4l8 6.5V20H4z', matches: ['/'] },
+  { href: '/dashboard', label: 'ภาพรวม', icon: 'M4 10.5L12 4l8 6.5V20H4z', matches: ['/dashboard'] },
   {
     href: '/transactions',
     label: 'รายการ',
@@ -32,9 +32,7 @@ export function BottomNav() {
     >
       <ul className="mx-auto flex w-full max-w-md">
         {ITEMS.map((item) => {
-          const active = item.matches.some((href) =>
-            href === '/' ? pathname === '/' : pathname.startsWith(href),
-          );
+          const active = item.matches.some((href) => pathname === href || pathname.startsWith(`${href}/`));
           return (
             <li key={item.href} className="flex-1">
               <Link

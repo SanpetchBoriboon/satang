@@ -3,6 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["NEXT_PUBLIC_APP_ZONE", "NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_MOCKUP"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
     "dev": {
@@ -10,10 +11,11 @@
       "persistent": true,
       "dependsOn": ["^build"],
       "passThroughEnv": [
-        "DEV_BOOT",
         "WEB_PORT",
         "API_PORT",
         "NEXT_PUBLIC_API_URL",
+        "NEXT_PUBLIC_APP_ZONE",
+        "NEXT_PUBLIC_MOCKUP",
         "MONGODB_URI",
         "CORS_ORIGIN"
       ]

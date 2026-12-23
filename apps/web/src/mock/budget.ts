@@ -3,6 +3,7 @@
 import { BudgetSchema } from '@expense-planner/shared';
 import type { Budget } from '@expense-planner/shared';
 import { loadMockCollection, saveMockCollection } from './storage';
+import { isMockup } from './mode';
 
 export type { Budget } from '@expense-planner/shared';
 
@@ -30,7 +31,7 @@ export const BUDGETS: Budget[] = [
 const STORAGE_KEY = 'expense-planner:budgets-v2';
 
 export const loadBudgets = () =>
-  loadMockCollection(STORAGE_KEY, 'งบประมาณ', BudgetSchema, BUDGETS);
+  loadMockCollection(STORAGE_KEY, 'งบประมาณ', BudgetSchema, isMockup ? BUDGETS : []);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
 export const saveBudgets = (items: Budget[]) =>

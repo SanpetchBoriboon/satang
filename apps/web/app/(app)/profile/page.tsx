@@ -1,10 +1,12 @@
 import Link from 'next/link';
-import { Button, Card, CardBody } from '@heroui/react';
+import { Card, CardBody } from '@heroui/react';
 import { BackLink } from '@/components/back-link';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { HealthCheck } from '@/components/health-check';
 import { MonthlyIncomeSetting } from '@/components/monthly-income-setting';
+import { DemoSessionControl } from '@/components/demo-session-control';
 import { PROFILE } from '@/mock/finance';
+import { isMockup } from '@/mock/mode';
 
 const CARD = 'border border-border bg-surface';
 
@@ -29,11 +31,21 @@ export default function ProfilePage() {
       <Card shadow="none" className={CARD}>
         <CardBody className="flex-row items-center gap-4 p-4">
           <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-black/5 text-lg font-medium dark:bg-white/10">
-            {initials(PROFILE.name)}
+            {isMockup ? initials(PROFILE.name) : '—'}
           </span>
           <span className="flex flex-col">
-            <span className="font-medium">{PROFILE.name}</span>
-            <span className="text-sm text-muted">{PROFILE.email}</span>
+            {isMockup ? (
+              <>
+                <span className="font-medium">{PROFILE.name}</span>
+                <span className="text-sm text-muted">{PROFILE.email}</span>
+                <span className="text-xs text-muted">ข้อมูลโปรไฟล์ตัวอย่าง</span>
+              </>
+            ) : (
+              <>
+                <span className="font-medium">ยังไม่มีผู้ใช้</span>
+                <span className="text-sm text-muted">ระบบบัญชีจริงยังไม่พร้อมใช้งาน</span>
+              </>
+            )}
           </span>
         </CardBody>
       </Card>
@@ -73,12 +85,7 @@ export default function ProfilePage() {
             <ThemeToggle />
           </CardBody>
         </Card>
-        <Button className="min-h-11" variant="flat" isDisabled>
-          ออกจากระบบ
-        </Button>
-        <p className="text-xs text-muted">
-          ยังไม่เชื่อมต่อระบบ (Phase 1) — ปุ่มจะใช้งานได้เมื่อเชื่อม backend แล้ว
-        </p>
+        <DemoSessionControl />
       </section>
 
       <section className="flex flex-col gap-2">
@@ -86,7 +93,7 @@ export default function ProfilePage() {
         <HealthCheck />
       </section>
 
-      <BackLink href="/login" label="ไปหน้าเข้าสู่ระบบ (ตัวอย่าง)" />
+      {isMockup && <BackLink href="/login" label="ไปหน้าเข้าสู่ระบบ (ตัวอย่าง)" />}
     </div>
   );
 }

@@ -1,5 +1,17 @@
 import type { NextConfig } from 'next';
 
+const zone = process.env.NEXT_PUBLIC_APP_ZONE;
+if (zone && zone !== 'local' && zone !== 'prod') {
+  throw new Error('NEXT_PUBLIC_APP_ZONE must be local or prod');
+}
+const mockup = process.env.NEXT_PUBLIC_MOCKUP;
+if (mockup && mockup !== '0' && mockup !== '1') {
+  throw new Error('NEXT_PUBLIC_MOCKUP must be 0 or 1');
+}
+if (mockup === '1' && (zone !== 'local' || process.env.NODE_ENV !== 'development')) {
+  throw new Error('Mockup mode requires NEXT_PUBLIC_APP_ZONE=local and development mode');
+}
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   // ponytail: barrel `@heroui/react` pulls the whole library into every route's

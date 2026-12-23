@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start -p ${WEB_PORT:-3000} -H 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm --filter @expense-planner/shared exec vitest run --root ../../apps/web",
     "clean": "rm -rf .next"
   },
   "dependencies": {

@@ -16,6 +16,7 @@ import { formatFullDate, todayISO } from '@/lib/date';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { createSampleInvestments, hasSampleInvestments, loadInvestmentPlans, removeSampleInvestments, saveInvestmentPlans } from '@/mock/investments';
 import { loadTransactions, saveTransactions } from '@/mock/transactions';
+import { isMockup } from '@/mock/mode';
 
 type Editor =
   | { kind: 'plan'; plan?: InvestmentPlan }
@@ -301,8 +302,10 @@ export default function InvestmentsPage() {
       )}
       {loading ? <p role="status" className="text-sm text-muted">กำลังโหลดแผนลงทุน...</p> : plans.length === 0 && (
         <div className="flex flex-col items-start gap-2">
-          <p className="text-sm text-muted">ยังไม่มีแผนลงทุน เริ่มต้นด้วยการสร้างแผนหรือเพิ่มข้อมูลตัวอย่าง</p>
-          <Button variant="flat" className="min-h-11" isDisabled={busy || Boolean(sampleError) || hasSampleInvestments(plans, transactions)} onPress={addSamples}>เพิ่มข้อมูลตัวอย่าง</Button>
+          <p className="text-sm text-muted">
+            {isMockup ? 'ยังไม่มีแผนลงทุน เริ่มต้นด้วยการสร้างแผนหรือเพิ่มข้อมูลตัวอย่าง' : 'ยังไม่มีแผนลงทุน เริ่มต้นด้วยการสร้างแผน'}
+          </p>
+          {isMockup && <Button variant="flat" className="min-h-11" isDisabled={busy || Boolean(sampleError) || hasSampleInvestments(plans, transactions)} onPress={addSamples}>เพิ่มข้อมูลตัวอย่าง</Button>}
         </div>
       )}
       {plans.map((plan) => {

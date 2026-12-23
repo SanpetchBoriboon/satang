@@ -2,6 +2,7 @@
 import { TransactionSchema } from '@expense-planner/shared';
 import type { Transaction } from '@expense-planner/shared';
 import { loadMockCollection, saveMockCollection } from './storage';
+import { isMockup } from './mode';
 
 export type { Transaction } from '@expense-planner/shared';
 
@@ -26,7 +27,7 @@ export const SEED_TRANSACTIONS: Transaction[] = [
 ];
 
 export const loadTransactions = () =>
-  loadMockCollection(STORAGE_KEY, 'รายการ', TransactionSchema, SEED_TRANSACTIONS);
+  loadMockCollection(STORAGE_KEY, 'รายการ', TransactionSchema, isMockup ? SEED_TRANSACTIONS : []);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
 export const saveTransactions = (items: Transaction[]) =>

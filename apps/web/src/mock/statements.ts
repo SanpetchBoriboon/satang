@@ -3,6 +3,7 @@
 import { StatementSchema } from '@expense-planner/shared';
 import type { Statement } from '@expense-planner/shared';
 import { loadMockCollection, saveMockCollection } from './storage';
+import { isMockup } from './mode';
 
 export type { Statement } from '@expense-planner/shared';
 
@@ -42,7 +43,7 @@ export const STATEMENTS: Statement[] = [
 const STORAGE_KEY = 'expense-planner:statements-v1';
 
 export const loadStatements = () =>
-  loadMockCollection(STORAGE_KEY, 'ใบแจ้งยอด', StatementSchema, STATEMENTS);
+  loadMockCollection(STORAGE_KEY, 'ใบแจ้งยอด', StatementSchema, isMockup ? STATEMENTS : []);
 
 /** false = local storage write failed or data did not match the shared statement schema. */
 export const saveStatements = (items: Statement[]) =>

@@ -121,7 +121,7 @@ export default function PlanningPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [budgets, setBudgets] = useState<Budget[]>([]);
-  const [monthlyIncomeSatang, setMonthlyIncomeSatang] = useState(0);
+  const [monthlyIncomeSatang, setMonthlyIncomeSatang] = useState<number | null>(null);
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
   /** ชื่อหมวดย่อย (หรือหมวดที่ไม่มีหมวดย่อย) ที่กำลังตั้งงบ — null = ปิดฟอร์ม */
@@ -172,6 +172,7 @@ export default function PlanningPage() {
   const limitByCategory = useMemo(() => new Map(budgets.map((b) => [b.category, b.limitSatang])), [budgets]);
 
   const carryoverSatang = useMemo(() => {
+    if (monthlyIncomeSatang === null) return 0;
     const expensesByMonth = new Map<string, number>();
     let firstMonthIndex = Number.POSITIVE_INFINITY;
     for (const tx of transactions) {
@@ -195,7 +196,7 @@ export default function PlanningPage() {
     );
     return calculateBudgetCarryoverSatang(monthlyIncomeSatang, previousMonthlyExpenses);
   }, [transactions, year, month, monthlyIncomeSatang]);
-  const limitTotal = monthlyIncomeSatang + carryoverSatang;
+  const limitTotal = (monthlyIncomeSatang ?? 0) + carryoverSatang;
   const remainingTotal = limitTotal - spentTotal;
   const over = remainingTotal < 0;
   // ponytail: cap ที่ 100 เพื่อไม่ให้แถบเกินความกว้าง -> ทำ marker "เกินงบ" แยกถ้าต้องการละเอียดกว่านี้
@@ -315,23 +316,31 @@ export default function PlanningPage() {
             <span className="text-sm tabular-nums">
               {isLoading ? 'กำลังโหลด...' : (
                 <>
-                  <span className={over ? 'text-rose-600 dark:text-rose-400' : ''}>{formatTHB(spentTotal)}</span>
-                  <span className="text-muted"> / {formatTHB(limitTotal)}</span>
+                  <span className={monthlyIncomeSatang !== null && over ? 'text-rose-600 dark:text-rose-400' : ''}>{formatTHB(spentTotal)}</span>
+                  {monthlyIncomeSatang !== null && <span className="text-muted"> / {formatTHB(limitTotal)}</span>}
                 </>
               )}
             </span>
           </div>
-          <span className="text-xs text-muted">
-            รายรับต่อเดือน {formatTHB(monthlyIncomeSatang)} · ยกมาสะสม {formatTHB(carryoverSatang)} (ใช้ร่วมทุกหมวด)
-          </span>
-          <Progress aria-label="สัดส่วนการใช้งบรวม" value={totalPct} color={over ? 'danger' : 'primary'} size="sm" />
-          <span className="text-xs text-muted">
-            {limitTotal === 0
-              ? 'ยังไม่ได้ตั้งงบ — แตะหมวดด้านล่างเพื่อตั้งงบ'
-              : over
-                ? `เกินงบ ${formatTHB(Math.abs(remainingTotal))}`
-                : `คงเหลืองบ ${formatTHB(remainingTotal)}`}
-          </span>
+          {!isLoading && monthlyIncomeSatang === null ? (
+            <Link href="/profile" className="text-xs text-muted underline underline-offset-2">
+              ยังไม่ได้ตั้งรายรับต่อเดือน — ตั้งได้ในโปรไฟล์
+            </Link>
+          ) : !isLoading && (
+            <>
+              <span className="text-xs text-muted">
+                รายรับต่อเดือน {formatTHB(monthlyIncomeSatang ?? 0)} · ยกมาสะสม {formatTHB(carryoverSatang)} (ใช้ร่วมทุกหมวด)
+              </span>
+              <Progress aria-label="สัดส่วนการใช้งบรวม" value={totalPct} color={over ? 'danger' : 'primary'} size="sm" />
+              <span className="text-xs text-muted">
+                {limitTotal === 0
+                  ? 'ยังไม่ได้ตั้งงบ — แตะหมวดด้านล่างเพื่อตั้งงบ'
+                  : over
+                    ? `เกินงบ ${formatTHB(Math.abs(remainingTotal))}`
+                    : `คงเหลืองบ ${formatTHB(remainingTotal)}`}
+              </span>
+            </>
+          )}
         </CardBody>
       </Card>
 
@@ -461,7 +470,7 @@ export default function PlanningPage() {
       </section>
 
       <BudgetSheet
-        key={editing ?? 'closed'}
+        key={editing === null ? 'budget:closed' : `budget:open:${editing}`}
         isOpen={editing !== null}
         onClose={() => setEditing(null)}
         category={editing ?? ''}
@@ -473,7 +482,7 @@ export default function PlanningPage() {
         onDelete={editing ? () => remove(editing) : undefined}
       />
       <ExpenseCategorySheet
-        key={isAddingCategory ? 'open' : 'closed'}
+        key={isAddingCategory ? 'category:open' : 'category:closed'}
         isOpen={isAddingCategory}
         onClose={() => setIsAddingCategory(false)}
         onSubmit={addCategory}
