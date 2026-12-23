@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   BudgetSchema,
   calculateBudgetCarryoverSatang,
+  calculateDebtPayment,
+  calculateDebtPaymentFromBalance,
   calculateInvestmentSummary,
   calculateLoanPlan,
   CategorySchema,
@@ -249,9 +251,27 @@ describe('shared mock entity schemas', () => {
     };
 
     expect(RecurringItemSchema.safeParse(recurring).success).toBe(true);
+    expect(RecurringItemSchema.safeParse({ ...recurring, category: 'สาธารณูปโภค' }).success).toBe(true);
     expect(RecurringItemSchema.safeParse({ ...recurring, nextDueDate: '2026-02-31' }).success).toBe(false);
     expect(PaymentRecordSchema.safeParse(payment).success).toBe(true);
     expect(PaymentRecordSchema.safeParse({ ...payment, amountSatang: 0 }).success).toBe(false);
+    expect(PaymentRecordSchema.safeParse({
+      ...payment,
+      kind: 'debt',
+      balanceBeforeSatang: 10_000,
+      interestSatang: 100,
+      principalSatang: 900,
+      balanceAfterSatang: 9_100,
+      manuallyAdjusted: true,
+    }).success).toBe(true);
+    expect(PaymentRecordSchema.safeParse({
+      ...payment,
+      kind: 'debt',
+      balanceBeforeSatang: 10_000,
+      interestSatang: 100,
+      principalSatang: 800,
+      balanceAfterSatang: 9_200,
+    }).success).toBe(false);
   });
 });
 
@@ -274,6 +294,21 @@ describe('DebtSchema', () => {
     expect(parsed.interestMethod).toBe('reducing');
   });
 
+  it('accepts an optional expense category for debt payments', () => {
+    expect(DebtSchema.safeParse({ ...debt, category: 'ผ่อนชำระ' }).success).toBe(true);
+  });
+
+  it('accepts valid interest calibration data from a manually corrected payment', () => {
+    expect(DebtSchema.safeParse({
+      ...debt,
+      interestCalibration: { balanceSatang: 100_000, interestSatang: 2_000 },
+    }).success).toBe(true);
+    expect(DebtSchema.safeParse({
+      ...debt,
+      interestCalibration: { balanceSatang: 0, interestSatang: 2_000 },
+    }).success).toBe(false);
+  });
+
   it('rejects invalid balances and installment progress', () => {
     expect(DebtSchema.safeParse({ ...debt, outstandingSatang: 200_001 }).success).toBe(false);
     expect(
@@ -284,6 +319,11 @@ describe('DebtSchema', () => {
         installmentsPaid: 13,
       }).success,
     ).toBe(false);
+  });
+
+  it('accepts a known term when the paid installment count is unknown', () => {
+    expect(DebtSchema.safeParse({ ...debt, installmentsTotal: 60 }).success).toBe(true);
+    expect(DebtSchema.safeParse({ ...debt, installmentsPaid: 3 }).success).toBe(false);
   });
 });
 
@@ -388,15 +428,42 @@ describe('payDebtOnce', () => {
   it('reduces balance and moves due date forward with month-end clamping', () => {
     const result = payDebtOnce(debt);
     expect(result.paidSatang).toBe(5_000);
-    expect(result.next.outstandingSatang).toBe(5_000);
+    expect(result.interestSatang).toBe(100);
+    expect(result.principalSatang).toBe(4_900);
+    expect(result.next.outstandingSatang).toBe(5_100);
     expect(result.next.dueDate).toBe('2027-02-28');
     expect(result.next.installmentsPaid).toBe(5);
   });
 
+  describe('calculateDebtPaymentFromBalance', () => {
+    it('derives principal and interest from the actual ending balance in satang', () => {
+      expect(calculateDebtPaymentFromBalance(13_793_350, 440_000, 13_690_000)).toEqual({
+        interestSatang: 336_650,
+        principalSatang: 103_350,
+        remainingBalanceSatang: 13_690_000,
+      });
+      expect(calculateDebtPaymentFromBalance(100, 100, 0)).toEqual({
+        interestSatang: 0,
+        principalSatang: 100,
+        remainingBalanceSatang: 0,
+      });
+    });
+
+    it('rejects inconsistent balances, payments and unsafe values', () => {
+      expect(calculateDebtPaymentFromBalance(100, 50, 101)).toBeNull();
+      expect(calculateDebtPaymentFromBalance(100, 50, 49)).toBeNull();
+      expect(calculateDebtPaymentFromBalance(100, 0, 100)).toBeNull();
+      expect(calculateDebtPaymentFromBalance(100, 50, 50.5)).toBeNull();
+      expect(calculateDebtPaymentFromBalance(Number.MAX_SAFE_INTEGER + 1, 50, 50)).toBeNull();
+    });
+  });
+
   it('clears the final balance without moving the due date', () => {
-    const result = payDebtOnce(debt, 10_000);
+    const result = payDebtOnce(debt, 10_100);
     expect(result.cleared).toBe(true);
     expect(result.next.outstandingSatang).toBe(0);
+    expect(result.interestSatang).toBe(100);
+    expect(result.principalSatang).toBe(10_000);
     expect(result.next.dueDate).toBe(debt.dueDate);
     expect(result.next.installmentsPaid).toBe(12);
   });
@@ -404,5 +471,59 @@ describe('payDebtOnce', () => {
   it('tracks installments for a loan as well as an installment purchase', () => {
     const result = payDebtOnce({ ...debt, kind: 'loan' });
     expect(result.next.installmentsPaid).toBe(5);
+  });
+
+  it('leaves installment progress unknown when no paid count was provided', () => {
+    const result = payDebtOnce({ ...debt, installmentsPaid: undefined });
+    expect(result.next.installmentsTotal).toBe(debt.installmentsTotal);
+    expect(result.next.installmentsPaid).toBeUndefined();
+  });
+
+  it('uses the original loan amount for flat-rate monthly interest', () => {
+    const result = calculateDebtPayment({ ...debt, interestMethod: 'flat' }, 5_200);
+    expect(result).toEqual({
+      paidSatang: 5_200,
+      interestSatang: 200,
+      principalSatang: 5_000,
+      remainingBalanceSatang: 5_000,
+    });
+  });
+
+  it('accepts a corrected breakdown, applies its ending balance, and calibrates the next estimate', () => {
+    const result = payDebtOnce(debt, 5_000, {
+      interestSatang: 300,
+      principalSatang: 4_700,
+      remainingBalanceSatang: 5_300,
+    });
+
+    expect(result).toMatchObject({
+      interestSatang: 300,
+      principalSatang: 4_700,
+      remainingBalanceSatang: 5_300,
+      next: {
+        outstandingSatang: 5_300,
+        annualInterestRateBps: debt.annualInterestRateBps,
+        interestCalibration: { balanceSatang: 10_000, interestSatang: 300 },
+      },
+    });
+    expect(calculateDebtPayment(result.next, 1_000)?.interestSatang).toBe(159);
+  });
+
+  it('rejects corrected breakdowns that do not reconcile to the payment and ending balance', () => {
+    expect(() => payDebtOnce(debt, 5_000, {
+      interestSatang: 300,
+      principalSatang: 4_600,
+      remainingBalanceSatang: 5_400,
+    })).toThrow(RangeError);
+    expect(() => payDebtOnce(debt, 5_000, {
+      interestSatang: 300,
+      principalSatang: 4_700,
+      remainingBalanceSatang: 5_400,
+    })).toThrow(RangeError);
+  });
+
+  it('rejects payments below accrued interest or above the payoff amount', () => {
+    expect(calculateDebtPayment(debt, 99)).toBeNull();
+    expect(calculateDebtPayment(debt, 10_101)).toBeNull();
   });
 });

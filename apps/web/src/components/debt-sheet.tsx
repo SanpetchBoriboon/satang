@@ -16,6 +16,7 @@ import {
 import { formatPercentBps, parsePercentBps, parseTHB } from '@expense-planner/shared';
 import {
   DEBT_KIND_LABEL,
+  INSTALLMENT_PROVIDERS,
   PAY_LATER,
   PAY_TO_BY_CODE,
   THAI_BANKS,
@@ -110,11 +111,13 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
       ? undefined
       : installmentsTotalCount === null ||
           installmentsTotalCount < 1 ||
-          installmentsTotalCount > 600 ||
-          installmentsPaidCount === null ||
-          installmentsPaidCount < 0 ||
-          installmentsPaidCount > installmentsTotalCount
-        ? 'ระบุจำนวนงวดตั้งแต่ 1 ถึง 600 และงวดที่ชำระแล้วไม่เกินทั้งหมด'
+          installmentsTotalCount > 600
+        ? 'ระบุจำนวนงวดทั้งหมดตั้งแต่ 1 ถึง 600'
+        : installmentsPaid.trim() !== '' &&
+            (installmentsPaidCount === null ||
+              installmentsPaidCount < 0 ||
+              installmentsPaidCount > installmentsTotalCount)
+          ? 'งวดที่ชำระแล้วต้องเป็นจำนวนเต็มและไม่เกินจำนวนงวดทั้งหมด'
         : undefined;
   const nameError = name.trim() ? undefined : 'กรอกชื่อหนี้';
   const dateError = dueDate ? undefined : 'เลือกวันครบกำหนด';
@@ -151,9 +154,14 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
       minPaymentSatang: installmentSatang,
       annualInterestRateBps,
       interestMethod,
-      ...(installmentsTotalCount !== null && installmentsPaidCount !== null
-        ? { installmentsTotal: installmentsTotalCount, installmentsPaid: installmentsPaidCount }
+      ...(initial?.interestCalibration &&
+      initial.annualInterestRateBps === annualInterestRateBps &&
+      initial.interestMethod === interestMethod &&
+      initial.totalSatang === limitSatang
+        ? { interestCalibration: initial.interestCalibration }
         : {}),
+      ...(installmentsTotalCount !== null ? { installmentsTotal: installmentsTotalCount } : {}),
+      ...(installmentsPaidCount !== null ? { installmentsPaid: installmentsPaidCount } : {}),
       dueDate,
       bankCode,
     });
@@ -271,13 +279,13 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
               />
               <Input
                 label="ชำระแล้ว"
-                isRequired={tracksInstallments}
                 inputMode="numeric"
                 endContent={<span className="text-muted">เดือน</span>}
                 value={installmentsPaid}
                 onValueChange={setInstallmentsPaid}
                 isInvalid={submitted && Boolean(installmentProgressError)}
                 errorMessage={submitted ? installmentProgressError : undefined}
+                description="เว้นว่างได้หากไม่ทราบจำนวนงวดที่ชำระแล้ว"
               />
             </div>
 
@@ -321,6 +329,16 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
               </SelectSection>
               <SelectSection title="จ่ายทีหลัง">
                 {PAY_LATER.map((provider) => (
+                  <SelectItem key={provider.code} textValue={provider.name}>
+                    <span className="flex items-center gap-2">
+                      <span className="size-2.5 rounded-full" style={{ backgroundColor: provider.color }} />
+                      {provider.name}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectSection>
+              <SelectSection title="ผู้ให้บริการผ่อนชำระ">
+                {INSTALLMENT_PROVIDERS.map((provider) => (
                   <SelectItem key={provider.code} textValue={provider.name}>
                     <span className="flex items-center gap-2">
                       <span className="size-2.5 rounded-full" style={{ backgroundColor: provider.color }} />

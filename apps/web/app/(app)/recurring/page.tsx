@@ -276,9 +276,9 @@ export default function RecurringPage() {
 
   async function upsert(item: RecurringItem) {
     const isEdit = items.some((i) => i.id === item.id);
-    // ฟอร์มไม่รู้จัก lastPaidDate -> คงค่าเดิมไว้ (ไม่งั้นแก้ชื่อแล้วสถานะ "จ่ายแล้ว" หาย)
+    // ฟอร์มไม่แก้สถานะที่จ่ายแล้วหรือหมวดรายจ่าย -> คงค่าเดิมไว้
     const next = isEdit
-      ? items.map((i) => (i.id === item.id ? { ...item, lastPaidDate: i.lastPaidDate } : i))
+      ? items.map((i) => (i.id === item.id ? { ...item, lastPaidDate: i.lastPaidDate, category: i.category } : i))
       : [item, ...items];
     setItems(next);
     // ให้การ์ดที่เพิ่งบันทึกโผล่ในเดือนของวันครบกำหนดเสมอ
@@ -309,6 +309,7 @@ export default function RecurringPage() {
       name: item.name,
       kind: 'subscription',
       amountSatang: item.amountSatang,
+      category: item.category,
     });
     const next = items.map((i) =>
       i.id === item.id
@@ -322,17 +323,35 @@ export default function RecurringPage() {
 
   /** ชำระหนี้หนึ่งงวดจากลิสต์นี้ — สูตรเดียวกับหน้า "หนี้" (ตัดยอดคงเหลือ + เลื่อนงวดถัดไป) */
   async function payDebt(debt: Debt, due: string) {
-    const { paidSatang, cleared, next } = payDebtOnce(debt);
+    const {
+      paidSatang,
+      interestSatang,
+      principalSatang,
+      remainingBalanceSatang,
+      cleared,
+      next,
+    } = payDebtOnce(debt);
     const nextDebts = debts.map((d) => (d.id === debt.id ? { ...next, lastPaidDate: due } : d));
     setDebts(nextDebts);
     const [savedDebts, saved] = await Promise.all([
       saveDebts(nextDebts),
-      recordPayment({ sourceId: debt.id, name: debt.name, kind: 'debt', amountSatang: paidSatang }),
+      recordPayment({
+        sourceId: debt.id,
+        name: debt.name,
+        kind: 'debt',
+        amountSatang: paidSatang,
+        category: debt.category,
+        balanceBeforeSatang: debt.outstandingSatang,
+        interestSatang,
+        principalSatang,
+        balanceAfterSatang: remainingBalanceSatang,
+        manuallyAdjusted: false,
+      }),
     ]);
     notifySaved(
       savedDebts && saved,
       `ชำระ ${debt.name} แล้ว`,
-      `${formatTHB(paidSatang)}${cleared ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
+      `${formatTHB(paidSatang)} · ดอกเบี้ย ${formatTHB(interestSatang)} · ตัดต้น ${formatTHB(principalSatang)}${cleared ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
     );
   }
 

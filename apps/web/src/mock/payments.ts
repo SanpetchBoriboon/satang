@@ -26,15 +26,17 @@ export const savePayments = (items: PaymentRecord[]) =>
 
 /**
  * บันทึกประวัติชำระ + ลงเป็นรายจ่าย (ยอดบนหน้าภาพรวมจึงลดลงจริง)
- * สมาชิกรายเดือนใช้หมวดของตัวเอง ค่างวดหนี้เข้าหมวด "อื่น ๆ". false = บันทึกไม่ครบ
+ * ใช้หมวดรายจ่ายของรายการถ้ามี; รายการที่ไม่มีหมวดใช้ค่าเริ่มต้นตามชนิด. false = บันทึกไม่ครบ
  */
-export async function recordPayment(payment: Omit<PaymentRecord, 'id' | 'paidAt'>): Promise<boolean> {
+export async function recordPayment(
+  payment: Omit<PaymentRecord, 'id' | 'paidAt'> & { category?: string },
+): Promise<boolean> {
   const paidAt = todayISO();
   const [payments, transactions] = await Promise.all([loadPayments(), loadTransactions()]);
   const tx: Transaction = {
     id: crypto.randomUUID(),
     name: payment.name,
-    category: payment.kind === 'subscription' ? 'สมาชิกรายเดือน' : 'อื่น ๆ',
+    category: payment.category ?? (payment.kind === 'subscription' ? 'สมาชิกรายเดือน' : 'อื่น ๆ'),
     date: paidAt,
     amountSatang: -payment.amountSatang,
   };

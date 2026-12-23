@@ -49,7 +49,7 @@ export default function DebtsPage() {
   async function upsert(debt: Debt) {
     const isEdit = debts.some((d) => d.id === debt.id);
     const next = isEdit
-      ? debts.map((d) => (d.id === debt.id ? debt : d))
+      ? debts.map((d) => (d.id === debt.id ? { ...debt, category: d.category } : d))
       : [debt, ...debts];
     setDebts(next);
     notifySaved(await saveDebts(next), isEdit ? 'บันทึกการแก้ไขหนี้แล้ว' : 'เพิ่มหนี้แล้ว', debt.name);
@@ -60,18 +60,48 @@ export default function DebtsPage() {
    * ชำระหนึ่งงวด (ค่าเริ่มต้น = ยอดขั้นต่ำ) หรือโป๊ะ (ส่งยอดที่จ่ายจริงมา): ตัดยอดคงเหลือตามที่จ่าย
    * แล้วเลื่อนวันครบกำหนดไปเดือนถัดไปหนึ่งเดือน — จ่ายจนเหลือ 0 = ผ่อนครบ หยุดที่วันเดิม
    */
-  async function pay(debt: Debt, amountSatang = debt.minPaymentSatang) {
-    const { paidSatang, cleared, next } = payDebtOnce(debt, amountSatang);
+  async function pay(
+    debt: Debt,
+    payment: {
+      paidSatang: number;
+      interestSatang: number;
+      principalSatang: number;
+      remainingBalanceSatang: number;
+      manuallyAdjusted: boolean;
+    },
+  ) {
+    const { paidSatang, interestSatang, principalSatang, remainingBalanceSatang, cleared, next } = payDebtOnce(
+      debt,
+      payment.paidSatang,
+      payment.manuallyAdjusted
+        ? {
+            interestSatang: payment.interestSatang,
+            principalSatang: payment.principalSatang,
+            remainingBalanceSatang: payment.remainingBalanceSatang,
+          }
+        : undefined,
+    );
     const nextDebts = debts.map((d) => (d.id === debt.id ? { ...next, lastPaidDate: debt.dueDate } : d));
     setDebts(nextDebts);
     const [savedPayment, savedDebts] = await Promise.all([
-      recordPayment({ sourceId: debt.id, name: debt.name, kind: 'debt', amountSatang: paidSatang }),
+      recordPayment({
+        sourceId: debt.id,
+        name: debt.name,
+        kind: 'debt',
+        amountSatang: paidSatang,
+        category: debt.category,
+        balanceBeforeSatang: debt.outstandingSatang,
+        interestSatang,
+        principalSatang,
+        balanceAfterSatang: remainingBalanceSatang,
+        manuallyAdjusted: payment.manuallyAdjusted,
+      }),
       saveDebts(nextDebts),
     ]);
     notifySaved(
       savedDebts && savedPayment,
       `ชำระ ${debt.name} แล้ว`,
-      `${formatTHB(paidSatang)}${cleared ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
+      `${formatTHB(paidSatang)} · ดอกเบี้ย ${formatTHB(interestSatang)} · ตัดต้น ${formatTHB(principalSatang)}${cleared ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
     );
   }
 
@@ -114,10 +144,12 @@ export default function DebtsPage() {
           const pct = Math.round((debt.outstandingSatang / debt.totalSatang) * 100);
           const finished = debt.outstandingSatang === 0;
           const installmentStatus =
-            debt.installmentsTotal !== undefined && debt.installmentsPaid !== undefined
-              ? `ชำระแล้ว ${finished ? debt.installmentsTotal : debt.installmentsPaid}/${debt.installmentsTotal} เดือน · เหลือ ${
-                  finished ? 0 : Math.max(0, debt.installmentsTotal - debt.installmentsPaid)
-                } เดือน · `
+            debt.installmentsTotal !== undefined
+              ? debt.installmentsPaid !== undefined
+                ? `ชำระแล้ว ${finished ? debt.installmentsTotal : debt.installmentsPaid}/${debt.installmentsTotal} เดือน · เหลือ ${
+                    finished ? 0 : Math.max(0, debt.installmentsTotal - debt.installmentsPaid)
+                  } เดือน · `
+                : `ระยะเวลา ${debt.installmentsTotal} เดือน · ไม่ระบุจำนวนงวดที่ชำระแล้ว · `
               : 'ไม่ระบุระยะเวลา · ';
           return (
             <Card key={debt.id} shadow="none" className={`${CARD} w-full`}>
@@ -159,7 +191,7 @@ export default function DebtsPage() {
                 {!finished && (
                   <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
                     <span className="text-xs text-muted">
-                      ยอดเริ่มต้น {formatTHB(Math.min(debt.minPaymentSatang, debt.outstandingSatang))}
+                      ยอดชำระเริ่มต้น {formatTHB(Math.min(debt.minPaymentSatang, debt.outstandingSatang))}
                     </span>
                     <Button
                       size="sm"
@@ -205,14 +237,12 @@ export default function DebtsPage() {
           key={payFor.id}
           isOpen
           onClose={() => setPayFor(null)}
-          onConfirm={(paidSatang) => {
-            void pay(payFor, paidSatang).catch((error: unknown) =>
+          debt={payFor}
+          onConfirm={(payment) => {
+            void pay(payFor, payment).catch((error: unknown) =>
               notifyLoadFailed('การชำระหนี้', error),
             );
           }}
-          name={payFor.name}
-          installmentSatang={payFor.minPaymentSatang}
-          outstandingSatang={payFor.outstandingSatang}
         />
       )}
 

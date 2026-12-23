@@ -65,6 +65,10 @@ export const CATEGORIES: Category[] = CategorySchema.array().parse([
   { id: 'sc-education-book', name: 'หนังสือ', kind: 'expense', parent: 'การศึกษา' },
 
   { id: 'c-investment', name: 'ลงทุน', kind: 'expense' },
+  { id: 'c-tax-social', name: 'ภาษีและประกันสังคม', kind: 'expense' },
+  { id: 'c-living', name: 'ชีวิตประจำวัน', kind: 'expense' },
+  { id: 'c-installment', name: 'ผ่อนชำระ', kind: 'expense' },
+  { id: 'c-charity', name: 'บริจาค', kind: 'expense' },
 
   // หมวดที่ไม่มีหมวดย่อย -> ตั้งงบที่ตัวหมวดเองได้เลย
   { id: 'c-other', name: 'อื่น ๆ', kind: 'expense' },
@@ -75,8 +79,16 @@ export const CATEGORIES: Category[] = CategorySchema.array().parse([
   { id: 'c-other-income', name: 'รายได้อื่น', kind: 'income' },
 ]);
 
+const CATEGORIES_STORAGE_KEY = 'expense-planner:categories';
+
+export const loadCategories = () =>
+  loadMockCollection(CATEGORIES_STORAGE_KEY, 'หมวดหมู่', CategorySchema, CATEGORIES);
+
+/** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
+export const saveCategories = (items: Category[]) =>
+  saveMockCollection(CATEGORIES_STORAGE_KEY, CategorySchema, items);
+
 /** หมวดย่อยของหมวดหลักหนึ่ง (เรียงตามลำดับใน CATEGORIES) — ว่าง = หมวดนี้เป็นใบ ตั้งงบเองได้ */
-export const loadCategories = async () => CATEGORIES;
 
 export const subCategoriesOf = (parent: string, categories: Category[] = CATEGORIES): Category[] =>
   categories.filter((cat) => cat.parent === parent);
@@ -109,64 +121,92 @@ export const PAYMENT_KIND_LABEL: Record<PaymentMethod['kind'], string> = {
   paylater: 'Pay Later',
 };
 
-export const DEBTS: Debt[] = [
+const INSTALLMENT_SEEDS = [
   {
     id: 'd-kbank',
-    name: 'บัตรเครดิต KBank',
-    kind: 'credit-card',
-    outstandingSatang: 3_240_000,
-    totalSatang: 5_000_000,
-    minPaymentSatang: 845_000,
-    dueDate: '2026-12-25',
+    name: 'ผ่อน KBank',
+    loanAmountSatang: 15_600_000,
+    remainingBalanceSatang: 13_793_350,
+    monthlyPaymentSatang: 440_000,
+    annualInterestRateBps: 2_300,
+    months: 60,
     bankCode: 'KBANK',
-    annualInterestRateBps: 1_795,
-    interestMethod: 'reducing',
-    installmentsTotal: 6,
-    installmentsPaid: 2,
   },
   {
-    id: 'd-scb',
-    name: 'บัตรเครดิต SCB',
-    kind: 'credit-card',
-    outstandingSatang: 1_120_000,
-    totalSatang: 3_000_000,
-    minPaymentSatang: 320_500,
-    dueDate: '2026-12-22',
-    bankCode: 'SCB',
-    annualInterestRateBps: 1_800,
-    interestMethod: 'reducing',
-    installmentsTotal: 6,
-    installmentsPaid: 2,
+    id: 'd-ttb',
+    name: 'ผ่อน TTB',
+    loanAmountSatang: 23_000_000,
+    remainingBalanceSatang: 16_098_624,
+    monthlyPaymentSatang: 500_000,
+    annualInterestRateBps: 2_500,
+    months: 60,
+    bankCode: 'TTB',
   },
   {
-    id: 'd-loan',
-    name: 'สินเชื่อส่วนบุคคล',
-    kind: 'loan',
-    outstandingSatang: 18_450_000,
-    totalSatang: 30_000_000,
-    minPaymentSatang: 612_500,
-    dueDate: '2026-12-28',
-    bankCode: 'KTB',
-    annualInterestRateBps: 1_699,
-    interestMethod: 'reducing',
-    installmentsTotal: 48,
-    installmentsPaid: 18,
+    id: 'd-umeplus',
+    name: 'ผ่อน Umeplus',
+    loanAmountSatang: 21_280_000,
+    remainingBalanceSatang: 19_258_091,
+    monthlyPaymentSatang: 600_000,
+    annualInterestRateBps: 2_500,
+    months: 60,
+    bankCode: 'UMEPLUS',
   },
   {
-    id: 'd-phone',
-    name: 'ผ่อน iPhone 15',
-    kind: 'installment',
-    outstandingSatang: 1_500_000,
-    totalSatang: 3_000_000,
-    minPaymentSatang: 250_000,
-    dueDate: '2026-12-30',
-    bankCode: 'KBANK',
+    id: 'd-iphone-air',
+    name: 'ผ่อน iPhoneAir',
+    loanAmountSatang: 3_240_000,
+    remainingBalanceSatang: 3_240_000,
+    monthlyPaymentSatang: 90_000,
     annualInterestRateBps: 0,
-    interestMethod: 'flat',
-    installmentsTotal: 12,
-    installmentsPaid: 6,
+    months: 36,
+    bankCode: 'UNKNOWN',
   },
-];
+  {
+    id: 'd-uob-express',
+    name: 'ผ่อน UOB Express',
+    loanAmountSatang: 14_100_000,
+    remainingBalanceSatang: 14_100_000,
+    monthlyPaymentSatang: 398_000,
+    annualInterestRateBps: 2_200,
+    months: 60,
+    bankCode: 'UOB',
+  },
+  {
+    id: 'd-linkbk',
+    name: 'ผ่อน LinkBK',
+    loanAmountSatang: 9_713_924,
+    remainingBalanceSatang: 9_713_924,
+    monthlyPaymentSatang: 250_000,
+    annualInterestRateBps: 2_500,
+    months: 39,
+    bankCode: 'LINKBK',
+  },
+] as const;
+
+export const DEBTS: Debt[] = INSTALLMENT_SEEDS.map(({
+  id,
+  name,
+  loanAmountSatang,
+  remainingBalanceSatang,
+  monthlyPaymentSatang,
+  annualInterestRateBps,
+  months,
+  bankCode,
+}) => ({
+  id,
+  name,
+  kind: 'installment',
+  outstandingSatang: remainingBalanceSatang,
+  totalSatang: loanAmountSatang,
+  minPaymentSatang: monthlyPaymentSatang,
+  dueDate: '2026-12-23',
+  category: 'ผ่อนชำระ',
+  bankCode,
+  annualInterestRateBps,
+  interestMethod: 'reducing',
+  installmentsTotal: months,
+}));
 
 const DEBTS_STORAGE_KEY = 'expense-planner:debts';
 
@@ -193,9 +233,16 @@ export const PAY_LATER: PayTo[] = PayToSchema.array().parse([
   { code: 'ATOME', name: 'Atome', color: '#f04e5c' },
 ]);
 
+export const INSTALLMENT_PROVIDERS: PayTo[] = PayToSchema.array().parse([
+  { code: 'THEONE', name: 'The One', color: '#333333' },
+  { code: 'UMEPLUS', name: 'Umeplus', color: '#6b7280' },
+  { code: 'UNKNOWN', name: 'ไม่ระบุผู้ให้บริการ', color: '#9ca3af' },
+  { code: 'LINKBK', name: 'LinkBK', color: '#00a2e8' },
+]);
+
 /** หาปลายทางจากรหัส (ธนาคาร + จ่ายทีหลัง) — ใช้แสดงจุดสีแบรนด์ */
 export const PAY_TO_BY_CODE = new Map<string, PayTo>(
-  [...THAI_BANKS, ...PAY_LATER].map((p) => [p.code, { code: p.code, name: p.name, color: p.color }] as const),
+  [...THAI_BANKS, ...PAY_LATER, ...INSTALLMENT_PROVIDERS].map((p) => [p.code, { code: p.code, name: p.name, color: p.color }] as const),
 );
 
 // ponytail: บัญชีตัดเงินรายเดือน mock -> ผูกกับบัญชีจริงของผู้ใช้ตอนทำ Phase 2

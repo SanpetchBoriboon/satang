@@ -12,8 +12,10 @@ import {
 import { formatMonthYear, todayISO } from '@/lib/date';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { BudgetSheet } from '@/components/budget-sheet';
-import { loadCategories, subCategoriesOf, type Category } from '@/mock/finance';
+import { ExpenseCategorySheet } from '@/components/expense-category-sheet';
+import { loadCategories, saveCategories, subCategoriesOf, type Category } from '@/mock/finance';
 import { loadBudgets, saveBudgets, type Budget } from '@/mock/budget';
+import { loadMonthlyIncomeSatang } from '@/mock/profile-settings';
 import { loadTransactions, type Transaction } from '@/mock/transactions';
 
 const CARD = 'border border-border bg-surface';
@@ -119,19 +121,22 @@ export default function PlanningPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [monthlyIncomeSatang, setMonthlyIncomeSatang] = useState(0);
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
   /** ชื่อหมวดย่อย (หรือหมวดที่ไม่มีหมวดย่อย) ที่กำลังตั้งงบ — null = ปิดฟอร์ม */
   const [editing, setEditing] = useState<string | null>(null);
+  const [isAddingCategory, setIsAddingCategory] = useState(false);
   /** ชื่อหมวดหลักที่กางหมวดย่อยออกอยู่ */
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    Promise.all([loadCategories(), loadTransactions(), loadBudgets()])
-      .then(([loadedCategories, loadedTransactions, loadedBudgets]) => {
+    Promise.all([loadCategories(), loadTransactions(), loadBudgets(), loadMonthlyIncomeSatang()])
+      .then(([loadedCategories, loadedTransactions, loadedBudgets, loadedMonthlyIncome]) => {
         setCategories(loadedCategories);
         setTransactions(loadedTransactions);
         setBudgets(loadedBudgets);
+        setMonthlyIncomeSatang(loadedMonthlyIncome);
       })
       .catch((error: unknown) => {
         setLoadError(true);
@@ -166,15 +171,6 @@ export default function PlanningPage() {
 
   const limitByCategory = useMemo(() => new Map(budgets.map((b) => [b.category, b.limitSatang])), [budgets]);
 
-  // งบรวม = รวม "งบหลัก" ของแต่ละหมวด (งบหลักนับครั้งเดียว ไม่บวกงบย่อยซ้ำ)
-  const monthlyLimitTotal = useMemo(
-    () =>
-      expenseCategories.reduce(
-        (sum, cat) => sum + (parentLimitOf(cat.name, limitByCategory, categories) ?? 0),
-        0,
-      ),
-    [categories, expenseCategories, limitByCategory],
-  );
   const carryoverSatang = useMemo(() => {
     const expensesByMonth = new Map<string, number>();
     let firstMonthIndex = Number.POSITIVE_INFINITY;
@@ -197,9 +193,9 @@ export default function PlanningPage() {
     const previousMonthlyExpenses = Array.from({ length: monthsBeforeSelected }, (_, offset) =>
       expensesByMonth.get(monthPrefixAt(firstMonthIndex + offset)) ?? 0,
     );
-    return calculateBudgetCarryoverSatang(monthlyLimitTotal, previousMonthlyExpenses);
-  }, [transactions, year, month, monthlyLimitTotal]);
-  const limitTotal = monthlyLimitTotal + carryoverSatang;
+    return calculateBudgetCarryoverSatang(monthlyIncomeSatang, previousMonthlyExpenses);
+  }, [transactions, year, month, monthlyIncomeSatang]);
+  const limitTotal = monthlyIncomeSatang + carryoverSatang;
   const remainingTotal = limitTotal - spentTotal;
   const over = remainingTotal < 0;
   // ponytail: cap ที่ 100 เพื่อไม่ให้แถบเกินความกว้าง -> ทำ marker "เกินงบ" แยกถ้าต้องการละเอียดกว่านี้
@@ -235,6 +231,16 @@ export default function PlanningPage() {
     setBudgets(next);
     notifySaved(await saveBudgets(next), 'ลบงบแล้ว', category);
     setEditing(null);
+  }
+
+  async function addCategory(name: string) {
+    const next = [...categories, { id: `c-${crypto.randomUUID()}`, name, kind: 'expense' as const }];
+    const saved = await saveCategories(next);
+    notifySaved(saved, 'เพิ่มหมวดแล้ว', name);
+    if (saved) {
+      setCategories(next);
+      setIsAddingCategory(false);
+    }
   }
 
   const editingBudget = editing ? (budgets.find((b) => b.category === editing) ?? null) : null;
@@ -316,7 +322,7 @@ export default function PlanningPage() {
             </span>
           </div>
           <span className="text-xs text-muted">
-            งบประจำ {formatTHB(monthlyLimitTotal)} · ยกมาสะสม {formatTHB(carryoverSatang)} (ใช้ร่วมทุกหมวด)
+            รายรับต่อเดือน {formatTHB(monthlyIncomeSatang)} · ยกมาสะสม {formatTHB(carryoverSatang)} (ใช้ร่วมทุกหมวด)
           </span>
           <Progress aria-label="สัดส่วนการใช้งบรวม" value={totalPct} color={over ? 'danger' : 'primary'} size="sm" />
           <span className="text-xs text-muted">
@@ -330,7 +336,18 @@ export default function PlanningPage() {
       </Card>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium text-muted">งบตามหมวด</h2>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-medium text-muted">งบตามหมวด</h2>
+          <Button
+            size="sm"
+            variant="flat"
+            className="min-h-11 shrink-0"
+            isDisabled={isLoading}
+            onPress={() => setIsAddingCategory(true)}
+          >
+            เพิ่มหมวด
+          </Button>
+        </div>
         <Card shadow="none" className={CARD}>
           <CardBody className="divide-y divide-border p-0">
             {expenseCategories.map((cat) => {
@@ -454,6 +471,13 @@ export default function PlanningPage() {
         initial={editingBudget}
         onSubmit={upsert}
         onDelete={editing ? () => remove(editing) : undefined}
+      />
+      <ExpenseCategorySheet
+        key={isAddingCategory ? 'open' : 'closed'}
+        isOpen={isAddingCategory}
+        onClose={() => setIsAddingCategory(false)}
+        onSubmit={addCategory}
+        existingNames={categories.map((category) => category.name)}
       />
     </div>
   );

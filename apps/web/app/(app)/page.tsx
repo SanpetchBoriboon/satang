@@ -230,6 +230,19 @@ export default function OverviewPage() {
                         <span className="text-xs text-muted">
                           {PAYMENT_KIND_LABEL[payment.kind]} · {formatDay(payment.paidAt)}
                         </span>
+                        {payment.interestSatang !== undefined &&
+                          payment.principalSatang !== undefined &&
+                          payment.balanceAfterSatang !== undefined && (
+                            <span className="text-xs text-muted">
+                              ดอกเบี้ย {formatTHB(payment.interestSatang)} · ตัดต้น{' '}
+                              {formatTHB(payment.principalSatang)} · ยอด{' '}
+                              {payment.balanceBeforeSatang !== undefined
+                                ? `${formatTHB(payment.balanceBeforeSatang)} → `
+                                : ''}
+                              {formatTHB(payment.balanceAfterSatang)}
+                              {payment.manuallyAdjusted ? ' · ปรับเอง' : ''}
+                            </span>
+                          )}
                       </span>
                       <span className="tabular-nums text-rose-600 dark:text-rose-400">
                         {formatTHB(-payment.amountSatang)}

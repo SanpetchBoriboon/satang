@@ -285,6 +285,7 @@ export const RecurringItemSchema = z.object({
   name: z.string().trim().min(1),
   amountSatang: PositiveSatangSchema,
   cycle: z.enum(['monthly', 'yearly']),
+  category: z.string().trim().min(1).optional(),
   nextDueDate: IsoDateSchema,
   lastPaidDate: IsoDateSchema.optional(),
   paymentMethodId: z.string().min(1).optional(),
@@ -299,6 +300,37 @@ export const PaymentRecordSchema = z.object({
   kind: z.enum(['debt', 'subscription']),
   amountSatang: PositiveSatangSchema,
   paidAt: IsoDateSchema,
+  balanceBeforeSatang: SatangSchema.optional(),
+  interestSatang: SatangSchema.optional(),
+  principalSatang: SatangSchema.optional(),
+  balanceAfterSatang: SatangSchema.optional(),
+  manuallyAdjusted: z.boolean().optional(),
+}).superRefine((payment, context) => {
+  const accountingFields = [
+    payment.balanceBeforeSatang,
+    payment.interestSatang,
+    payment.principalSatang,
+    payment.balanceAfterSatang,
+  ];
+  const hasAccounting = accountingFields.some((value) => value !== undefined);
+  if (!hasAccounting) {
+    if (payment.manuallyAdjusted !== undefined) {
+      context.addIssue({ code: z.ZodIssueCode.custom, message: 'ต้องมีรายละเอียดแยกยอดชำระหนี้', path: ['manuallyAdjusted'] });
+    }
+    return;
+  }
+  if (payment.kind !== 'debt' || accountingFields.some((value) => value === undefined)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'ข้อมูลแยกยอดชำระหนี้ไม่ครบ', path: ['interestSatang'] });
+    return;
+  }
+  if (
+    BigInt(payment.interestSatang!) + BigInt(payment.principalSatang!) !== BigInt(payment.amountSatang)
+  ) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'ยอดชำระต้องเท่ากับดอกเบี้ยรวมเงินต้น', path: ['amountSatang'] });
+  }
+  if (payment.balanceBeforeSatang! - payment.principalSatang! !== payment.balanceAfterSatang) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'ยอดหลังชำระต้องเท่ากับยอดก่อนหักเงินต้น', path: ['balanceAfterSatang'] });
+  }
 });
 export type PaymentRecord = z.infer<typeof PaymentRecordSchema>;
 
@@ -315,9 +347,14 @@ export const DebtSchema = z
     minPaymentSatang: PositiveSatangSchema,
     dueDate: IsoDateSchema,
     lastPaidDate: IsoDateSchema.optional(),
+    category: z.string().trim().min(1).optional(),
     bankCode: z.string().min(1),
     annualInterestRateBps: z.number().int().min(0).max(100_000).default(0),
     interestMethod: InterestMethodSchema.default('reducing'),
+    interestCalibration: z.object({
+      balanceSatang: PositiveSatangSchema,
+      interestSatang: SatangSchema,
+    }).optional(),
     installmentsTotal: z.number().int().min(1).max(600).optional(),
     installmentsPaid: z.number().int().nonnegative().optional(),
   })
@@ -326,12 +363,10 @@ export const DebtSchema = z
     path: ['outstandingSatang'],
   })
   .superRefine((debt, context) => {
-    const hasInstallmentProgress =
-      debt.installmentsTotal !== undefined || debt.installmentsPaid !== undefined;
-    if (hasInstallmentProgress && (debt.installmentsTotal === undefined || debt.installmentsPaid === undefined)) {
+    if (debt.installmentsPaid !== undefined && debt.installmentsTotal === undefined) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'กรอกจำนวนงวดทั้งหมดและจำนวนงวดที่ชำระแล้ว',
+        message: 'ระบุจำนวนงวดทั้งหมดก่อนระบุจำนวนงวดที่ชำระแล้ว',
         path: ['installmentsTotal'],
       });
     } else if (
@@ -514,13 +549,100 @@ function addCalendarMonths(isoDate: string, months: number): string {
   return `${target.getUTCFullYear()}-${monthText}-${dayText}`;
 }
 
-export function payDebtOnce(debt: Debt, amountSatang = debt.minPaymentSatang) {
-  if (!Number.isSafeInteger(amountSatang) || amountSatang <= 0) {
-    throw new RangeError('Payment must be a positive integer number of satang');
+export function calculateDebtInterestSatang(debt: Debt): number {
+  const balanceSatang = debt.interestMethod === 'flat' ? debt.totalSatang : debt.outstandingSatang;
+  if (debt.interestCalibration) {
+    const estimated = (
+      BigInt(balanceSatang) * BigInt(debt.interestCalibration.interestSatang) +
+      BigInt(debt.interestCalibration.balanceSatang) / 2n
+    ) / BigInt(debt.interestCalibration.balanceSatang);
+    if (estimated > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new RangeError('Estimated debt interest exceeds the safe integer range');
+    }
+    return Number(estimated);
   }
+  return monthlyInterestSatang(balanceSatang, debt.annualInterestRateBps);
+}
 
-  const outstandingSatang = remainingAfterPayment(debt.outstandingSatang, amountSatang);
-  const cleared = outstandingSatang === 0;
+export function calculateDebtPayment(
+  debt: Debt,
+  amountSatang: number,
+): {
+  paidSatang: number;
+  interestSatang: number;
+  principalSatang: number;
+  remainingBalanceSatang: number;
+} | null {
+  if (!Number.isSafeInteger(amountSatang) || amountSatang <= 0 || debt.outstandingSatang <= 0) return null;
+
+  const interestSatang = calculateDebtInterestSatang(debt);
+  const maximumPayment = BigInt(debt.outstandingSatang) + BigInt(interestSatang);
+  if (
+    amountSatang < interestSatang ||
+    BigInt(amountSatang) > maximumPayment
+  ) return null;
+
+  const principalSatang = Math.min(debt.outstandingSatang, amountSatang - interestSatang);
+  return {
+    paidSatang: amountSatang,
+    interestSatang,
+    principalSatang,
+    remainingBalanceSatang: debt.outstandingSatang - principalSatang,
+  };
+}
+
+export function calculateDebtPaymentFromBalance(
+  balanceBeforeSatang: number,
+  paidSatang: number,
+  remainingBalanceSatang: number,
+): { interestSatang: number; principalSatang: number; remainingBalanceSatang: number } | null {
+  if (
+    !Number.isSafeInteger(balanceBeforeSatang) || balanceBeforeSatang <= 0 ||
+    !Number.isSafeInteger(paidSatang) || paidSatang <= 0 ||
+    !Number.isSafeInteger(remainingBalanceSatang) || remainingBalanceSatang < 0 ||
+    remainingBalanceSatang > balanceBeforeSatang
+  ) return null;
+
+  const principalSatang = balanceBeforeSatang - remainingBalanceSatang;
+  if (principalSatang > paidSatang) return null;
+  return {
+    interestSatang: paidSatang - principalSatang,
+    principalSatang,
+    remainingBalanceSatang,
+  };
+}
+
+export function payDebtOnce(
+  debt: Debt,
+  amountSatang = debt.minPaymentSatang,
+  adjustment?: { interestSatang: number; principalSatang: number; remainingBalanceSatang: number },
+) {
+  const payment = adjustment
+    ? Number.isSafeInteger(amountSatang) &&
+      amountSatang > 0 &&
+      debt.outstandingSatang > 0 &&
+      Number.isSafeInteger(adjustment.interestSatang) &&
+      adjustment.interestSatang >= 0 &&
+      Number.isSafeInteger(adjustment.principalSatang) &&
+      adjustment.principalSatang >= 0 &&
+      Number.isSafeInteger(adjustment.remainingBalanceSatang) &&
+      adjustment.remainingBalanceSatang >= 0 &&
+      BigInt(adjustment.interestSatang) + BigInt(adjustment.principalSatang) === BigInt(amountSatang) &&
+      adjustment.principalSatang <= debt.outstandingSatang &&
+      adjustment.remainingBalanceSatang === debt.outstandingSatang - adjustment.principalSatang
+      ? {
+          paidSatang: amountSatang,
+          interestSatang: adjustment.interestSatang,
+          principalSatang: adjustment.principalSatang,
+          remainingBalanceSatang: adjustment.remainingBalanceSatang,
+        }
+      : null
+    : calculateDebtPayment(debt, amountSatang);
+  if (!payment) {
+    throw new RangeError('Debt payment breakdown is invalid or does not balance');
+  }
+  const cleared = payment.remainingBalanceSatang === 0;
+  const interestBasisSatang = debt.interestMethod === 'flat' ? debt.totalSatang : debt.outstandingSatang;
   const installmentsPaid =
     debt.installmentsTotal !== undefined &&
     debt.installmentsPaid !== undefined &&
@@ -530,11 +652,19 @@ export function payDebtOnce(debt: Debt, amountSatang = debt.minPaymentSatang) {
         : Math.min(debt.installmentsTotal, debt.installmentsPaid + 1)
       : debt.installmentsPaid;
   return {
-    paidSatang: debt.outstandingSatang - outstandingSatang,
+    ...payment,
     cleared,
     next: {
       ...debt,
-      outstandingSatang,
+      outstandingSatang: payment.remainingBalanceSatang,
+      ...(adjustment && interestBasisSatang > 0
+        ? {
+            interestCalibration: {
+              balanceSatang: interestBasisSatang,
+              interestSatang: payment.interestSatang,
+            },
+          }
+        : {}),
       installmentsPaid,
       dueDate: cleared ? debt.dueDate : addCalendarMonths(debt.dueDate, 1),
     },

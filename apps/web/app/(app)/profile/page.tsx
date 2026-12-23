@@ -3,6 +3,7 @@ import { Button, Card, CardBody } from '@heroui/react';
 import { BackLink } from '@/components/back-link';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { HealthCheck } from '@/components/health-check';
+import { MonthlyIncomeSetting } from '@/components/monthly-income-setting';
 import { PROFILE } from '@/mock/finance';
 
 const CARD = 'border border-border bg-surface';
@@ -36,6 +37,11 @@ export default function ProfilePage() {
           </span>
         </CardBody>
       </Card>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm font-medium text-muted">การเงิน</h2>
+        <MonthlyIncomeSetting />
+      </section>
 
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-medium text-muted">จัดการข้อมูล</h2>
