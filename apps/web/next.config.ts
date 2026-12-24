@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { NextConfig } from 'next';
 
 const zone = process.env.NEXT_PUBLIC_APP_ZONE;
@@ -6,9 +7,12 @@ if (zone && zone !== 'local' && zone !== 'prod') {
 }
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  output: 'standalone',
+  outputFileTracingRoot: path.join(__dirname, '../..'),
   async rewrites() {
     const api = process.env.API_INTERNAL_URL || `http://localhost:${process.env.API_PORT || '3001'}`;
     return [
+      { source: '/api/health', destination: `${api}/health` },
       { source: '/api/auth/:path*', destination: `${api}/auth/:path*` },
       { source: '/api/finance/:path*', destination: `${api}/finance/:path*` },
     ];

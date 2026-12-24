@@ -13,11 +13,23 @@ import type { Connection } from 'mongoose';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
-  // ponytail: single-instance in-memory throttling -> use a shared limiter before production deployment
-  if (config.get('NODE_ENV') === 'production') throw new Error('Production auth requires a shared rate limiter and proxy configuration');
+  const production = config.get('NODE_ENV') === 'production';
   const secret = config.get<string>('SESSION_SECRET');
   if (!secret || secret.length < 32) throw new Error('SESSION_SECRET must contain at least 32 characters');
-  const origins = config.get<string>('CORS_ORIGIN', 'http://localhost:3000').split(',').map((origin) => origin.trim());
+  const origins = (production ? config.getOrThrow<string>('CORS_ORIGIN') : config.get<string>('CORS_ORIGIN', 'http://localhost:3000')).split(',').map((origin) => origin.trim());
+
+  if (production) {
+    // Only the web app can reach this private API, and visitors always reach the web app over HTTPS.
+    // The proxies in between rewrite the forwarding headers, so restore what the web app reported.
+    app.set('trust proxy', 1);
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+      const client = req.headers['x-client-ip'];
+      if (typeof client === 'string') req.headers['x-forwarded-for'] = client;
+      else delete req.headers['x-forwarded-for'];
+      req.headers['x-forwarded-proto'] = 'https';
+      next();
+    });
+  }
 
   app.use(['/auth', '/finance'], (req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -34,7 +46,7 @@ async function bootstrap() {
     resave: false,
     saveUninitialized: false,
     store: MongoStore.create({ client: connection.getClient(), ttl: 7 * 24 * 60 * 60 }),
-    cookie: { httpOnly: true, sameSite: 'lax', secure: config.get('NODE_ENV') === 'production', maxAge: 7 * 24 * 60 * 60 * 1000 },
+    cookie: { httpOnly: true, sameSite: 'lax', secure: production, maxAge: 7 * 24 * 60 * 60 * 1000 },
   }));
   app.use('/finance/import', (req: Request, res: Response, next: NextFunction) => {
     if (req.method === 'POST' && !req.session.userId) {

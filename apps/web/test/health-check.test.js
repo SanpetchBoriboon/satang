@@ -10,20 +10,21 @@ describe('system status', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ status: 'ok', db: 'disconnected' })))
       .mockResolvedValueOnce(new Response(JSON.stringify({ status: 'error', db: 'connected' }))));
 
-    await expect(checkSystemStatus('http://localhost:3001')).resolves.toBe('online');
-    await expect(checkSystemStatus('http://localhost:3001')).resolves.toBe('offline');
-    await expect(checkSystemStatus('http://localhost:3001')).resolves.toBe('offline');
+    await expect(checkSystemStatus()).resolves.toBe('online');
+    await expect(checkSystemStatus()).resolves.toBe('offline');
+    await expect(checkSystemStatus()).resolves.toBe('offline');
   });
 
   it('is offline when the health endpoint cannot be checked', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockRejectedValueOnce(new Error('Network error'))
       .mockResolvedValueOnce(new Response('', { status: 503 }))
-      .mockResolvedValueOnce(new Response('invalid json')));
+      .mockResolvedValueOnce(new Response('invalid json'))
+      .mockResolvedValueOnce(new Response('null')));
 
-    await expect(checkSystemStatus(undefined)).resolves.toBe('offline');
-    await expect(checkSystemStatus('http://localhost:3001')).resolves.toBe('offline');
-    await expect(checkSystemStatus('http://localhost:3001')).resolves.toBe('offline');
-    await expect(checkSystemStatus('http://localhost:3001')).resolves.toBe('offline');
+    await expect(checkSystemStatus()).resolves.toBe('offline');
+    await expect(checkSystemStatus()).resolves.toBe('offline');
+    await expect(checkSystemStatus()).resolves.toBe('offline');
+    await expect(checkSystemStatus()).resolves.toBe('offline');
   });
 });

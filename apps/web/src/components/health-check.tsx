@@ -3,15 +3,9 @@
 import { useEffect, useState } from 'react';
 import { Chip } from '@heroui/react';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ??
-  (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_APP_ZONE !== 'prod'
-    ? 'http://localhost:3001'
-    : undefined);
-
-export async function checkSystemStatus(apiUrl: string | undefined): Promise<'online' | 'offline'> {
+export async function checkSystemStatus(): Promise<'online' | 'offline'> {
   try {
-    if (!apiUrl) throw new Error('ยังไม่ได้ตั้งค่า NEXT_PUBLIC_API_URL');
-    const res = await fetch(`${apiUrl}/health`, {
+    const res = await fetch('/api/health', {
       cache: 'no-store',
       signal: AbortSignal.timeout(10_000),
     });
@@ -33,7 +27,7 @@ export function HealthCheck() {
     let timer: ReturnType<typeof setTimeout>;
 
     async function load() {
-      const nextStatus = await checkSystemStatus(API_URL);
+      const nextStatus = await checkSystemStatus();
       if (active) {
         setStatus(nextStatus);
         timer = setTimeout(load, 30_000);

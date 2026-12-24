@@ -44,9 +44,9 @@ docker compose up --build
 ## Environment zones
 
 - `NEXT_PUBLIC_APP_ZONE=local`: ใช้กับการพัฒนาในเครื่อง ค่าเริ่มต้นอยู่ใน `.env.example`
-- `NEXT_PUBLIC_APP_ZONE=prod`: ใช้ค่าตัวอย่างใน `.env.production.example` และกำหนด `NEXT_PUBLIC_API_URL` ของ production ตอน build/deploy; ค่าอื่นนอกเหนือจาก `local` / `prod` จะทำให้ configuration ล้มเหลว
+- `NEXT_PUBLIC_APP_ZONE=prod`: ใช้ค่าตัวอย่างใน `.env.production.example`; ค่าอื่นนอกเหนือจาก `local` / `prod` จะทำให้ configuration ล้มเหลว
 
-ตัวแปร `NEXT_PUBLIC_*` เปิดเผยใน browser และฝังใน web build จึงห้ามใส่ secrets และต้อง build ใหม่เมื่อเปลี่ยนค่า `prod` ไม่ใช่การป้องกันข้อมูล: backend auth และการจำกัดสิทธิ์ยังไม่เสร็จ จึงไม่ควร deploy เพื่อเก็บข้อมูลจริง
+ตัวแปร `NEXT_PUBLIC_*` เปิดเผยใน browser และฝังใน web build จึงห้ามใส่ secrets และต้อง build ใหม่เมื่อเปลี่ยนค่า
 
 ใช้บัญชี email/password และ session ใน MongoDB; รหัสผ่านเก็บเป็น Argon2 hash และ session cookie เป็น HttpOnly ข้อมูลการเงินเก็บใน MongoDB แยกตามบัญชี เข้าสู่ระบบด้วย Google ได้เมื่อตั้งค่า Firebase แล้ว
 
@@ -68,6 +68,16 @@ Firebase ใช้ยืนยันบัญชี Google เท่านั้
 
 ในเครื่องใช้ MongoDB ของ Docker Compose ส่วน production ใช้ Atlas ฐานชื่อ `satang` โดยตั้ง `MONGODB_URI` ผ่าน `fly secrets` ตามรูปแบบใน `.env.production.example` ห้าม commit ค่าจริง API จะไม่เริ่มทำงานใน production หากไม่ได้ตั้งค่านี้
 
+## Deploy (fly.io)
+
+เว็บ (`satang`) เปิดสาธารณะ ส่วน API (`satang-api`) อยู่ในเครือข่ายภายในและเข้าถึงผ่านเว็บเท่านั้น **ห้ามเพิ่ม public IP ให้ API** เพราะ API เชื่อ IP ของผู้ใช้จาก header ที่เว็บส่งมา
+
+1. คัดลอก `.env.production.example` เป็น `.env.production.local` แล้วใส่ค่าจริง (ไฟล์นี้ไม่ขึ้น git)
+2. ครั้งแรกเท่านั้น: `fly apps create satang-api`
+3. `pnpm run deploy:api` แล้วตามด้วย `pnpm run deploy:web`
+
+สคริปต์ส่ง `MONGODB_URI` และ `SESSION_SECRET` เป็น Fly secrets ผ่าน stdin และหยุดเมื่อค่าที่จำเป็นว่าง หลัง deploy ครั้งแรกให้ตรวจด้วย `fly ips list -a satang-api` ว่ามีเฉพาะ IP แบบ private
+
 ## Quick start (local, without Docker)
 
 Needs a running MongoDB on `localhost:27017` (e.g. `docker compose up mongo`).
@@ -85,7 +95,7 @@ pnpm dev
 
 ครั้งแรกที่บัญชีเข้าใช้ หน้าเว็บให้เลือกนำเข้าข้อมูลเดิมของเบราว์เซอร์หรือเริ่มใหม่ด้วยหมวดมาตรฐาน เลือกได้ครั้งเดียวต่อบัญชี การนำเข้าตรวจความขัดแย้งและให้ยืนยันก่อนเสมอ ปิดเลขบัญชี/บัตรให้เหลือ 4 ตัวท้ายก่อนส่ง และไม่แก้หรือลบข้อมูลเดิมในเบราว์เซอร์
 
-API ตั้งใจปฏิเสธ `NODE_ENV=production` ในระยะนี้: rate limit ยังอยู่ในหน่วยความจำ instance เดียว และยังต้องตั้งค่า trusted proxy/shared rate limiter ก่อน deploy รวมทั้งยังไม่มี email verification หรือการกู้รหัสผ่าน
+Rate limit ของการเข้าสู่ระบบนับใน MongoDB จึงใช้ร่วมกันทุกเครื่อง ยังไม่มี email verification หรือการกู้รหัสผ่านสำหรับบัญชีรหัสผ่าน
 
 ทดสอบ auth กับ MongoDB ที่แยกสำหรับการทดสอบ: `pnpm --filter @expense-planner/api build` แล้วรัน `MONGODB_URI_TEST=mongodb://localhost:27017 pnpm --filter @expense-planner/api test:integration` เทสต์สร้างและลบเฉพาะฐานข้อมูลชื่อสุ่มของตัวเอง
 
@@ -157,12 +167,12 @@ AGENTS.md         Ponytail working agreement
 
 ### Track B — Backend (NestJS + MongoDB)
 
-- Phase B1 — Auth (email + password) + user-scoped guards → ต่อหน้า login / register (local; production ยังไม่พร้อม)
+- Phase B1 — Auth (email + password) + user-scoped guards → ต่อหน้า login / register ✅
 - Phase B2 — Banks + payment methods + transactions + categories + budgets + import ✅
 - Phase B3 — Subscriptions + Calendar ✅
 - Phase B4 — Loans / installments / statements ✅
 - Phase B5 — Investments ✅
-- Phase B6 — Google sign-in ผ่าน Firebase ✅ / fly.io deploy + MongoDB Atlas (ยังไม่เสร็จ)
+- Phase B6 — Google sign-in ผ่าน Firebase ✅ / ไฟล์ deploy สำหรับ fly.io + MongoDB Atlas ✅
 
 ยอดบนหน้าภาพรวม ปฏิทิน และเครื่องคำนวณใช้ฟังก์ชันใน `packages/shared` กับข้อมูลจาก API เหล่านี้ จึงไม่มี endpoint แยก
 

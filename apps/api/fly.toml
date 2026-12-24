@@ -1,0 +1,29 @@
+# API ส่วนตัว: เข้าถึงได้จากเว็บผ่าน http://satang-api.flycast เท่านั้น ห้ามเพิ่ม public IP
+app = 'satang-api'
+primary_region = 'sin'
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  API_PORT = '3001'
+
+[http_service]
+  internal_port = 3001
+  # Flycast เป็นเครือข่ายภายในแบบ HTTP
+  force_https = false
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = 'GET'
+    path = '/health'
+    interval = '30s'
+    timeout = '5s'
+    grace_period = '20s'
+
+[[vm]]
+  memory = '512mb'
+  cpu_kind = 'shared'
+  cpus = 1
