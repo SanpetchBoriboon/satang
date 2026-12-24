@@ -575,6 +575,7 @@ test('finance API enforces account isolation, validation, origin and version che
   const recurringPayPath = `${recurringPath}/payments`;
   assert.equal((await request(recurringPayPath, { method: 'POST', cookie: first.cookie, version: '"1"', body: { dueDate: '2026-02-30' } })).status, 400);
   if (supportsTransactions) {
+    assert.equal((await request(recurringPayPath, { method: 'POST', cookie: first.cookie, version: '"1"', body: { dueDate: '2025-12-31' } })).status, 400);
     assert.equal((await request(recurringPayPath, { method: 'POST', cookie: first.cookie, version: '"1"', body: { dueDate: '2026-02-27' } })).status, 400);
     const recurringPayments = await Promise.all([0, 1].map(() => request(recurringPayPath, { method: 'POST', cookie: first.cookie, version: '"1"', body: { dueDate: '2026-02-28' } })));
     assert.deepEqual(recurringPayments.map((response) => response.status).sort(), [201, 409]);

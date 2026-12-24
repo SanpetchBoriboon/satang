@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Button, Card, CardBody, Checkbox, Chip } from '@heroui/react';
 import { calculateDebtInterestSatang, calculateInvestmentSummary, formatTHB } from '@expense-planner/shared';
 import type { Debt, InvestmentPlan, PaymentMethod, RecurringItem, Transaction } from '@expense-planner/shared';
-import { formatDay, formatFullDate, formatMonthYear, isoFromParts, monthMatrix, todayISO } from '@/lib/date';
+import { formatDay, formatFullDate, formatMonthYear, isoFromParts, monthMatrix, recurringOccurrenceIn, todayISO } from '@/lib/date';
 import { CYCLE_LABEL, DEBT_KIND_LABEL, PAY_TO_BY_CODE, maskDetail } from '@/lib/finance';
 import {
   deleteRecurring, fetchDebts, fetchInvestmentPlans, fetchPaymentMethods, fetchRecurring, fetchTransactions,
@@ -42,21 +42,6 @@ const perMonth = (item: RecurringItem) =>
 /** รอบนี้จ่ายไปแล้วในเดือนนั้นหรือยัง (เทียบเดือน/ปี ไม่คิดรายวัน) */
 const paidIn = (lastPaidDate: string | undefined, monthPrefix: string) =>
   Boolean(lastPaidDate?.startsWith(monthPrefix));
-
-/**
- * วันครบกำหนดของ "รอบ" ที่ตกในเดือนที่เลือก — ให้ list ตรงกับปฏิทิน
- * รายเดือน: มีทุกรอบเดือน (วันเดิมของเดือนนั้น, ถ้าเดือนสั้นกว่า clamp ไปวันสุดท้าย)
- * รายปี: มีเฉพาะเดือนครบรอบ เดือนอื่นคืน null -> รายการนั้นไม่ถูกแสดงในเดือนนี้
- */
-function occurrenceIn(dueDate: string, cycle: RecurringItem['cycle'], year: number, month: number): string | null {
-  const day = Number(dueDate.slice(8, 10));
-  if (cycle === 'yearly' && Number(dueDate.slice(5, 7)) !== month) return null;
-  return monthlyOccurrence(day, year, month);
-}
-
-/** หนี้มีงวดทุกเดือน -> ใช้ occurrenceIn แบบรายเดือนด้วยวันครบกำหนดเดิมของหนี้ */
-const debtOccurrenceIn = (debt: Debt, year: number, month: number) =>
-  occurrenceIn(debt.dueDate, 'monthly', year, month) as string;
 
 /** แถวในลิสต์: รายการประจำ หรือ หนี้ที่ยังไม่ผ่อนครบ */
 type Row =
@@ -126,12 +111,14 @@ export default function RecurringPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState<Stored<RecurringItem> | null>(null);
+  const [formId, setFormId] = useState(0);
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   /** ตัวเลือกเดือน/ปีพับไว้ก่อน — กดที่แถบจึงขยาย */
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [sources, setSources] = useState<PaymentMethod[]>([]);
+  const [sourcesStatus, setSourcesStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [debts, setDebts] = useState<Stored<Debt>[]>([]);
   /** รหัสรายการที่กำลังบันทึกการชำระ */
   const [paying, setPaying] = useState<string | null>(null);
@@ -163,8 +150,14 @@ export default function RecurringPage() {
     Promise.all([
       loadRecurring(),
       fetchPaymentMethods()
-        .then(setSources)
-        .catch((error: unknown) => notifyLoadFailed('วิธีจ่าย', error)),
+        .then((methods) => {
+          setSources(methods);
+          setSourcesStatus('ready');
+        })
+        .catch((error: unknown) => {
+          setSourcesStatus('error');
+          notifyLoadFailed('วิธีจ่าย', error);
+        }),
       loadDebts(),
       Promise.all([fetchInvestmentPlans(), fetchTransactions()])
         .then(([plans, loadedTransactions]) => {
@@ -198,13 +191,15 @@ export default function RecurringPage() {
     for (const item of items) {
       const due = item.lastPaidDate?.startsWith(monthPrefix)
         ? item.lastPaidDate
-        : occurrenceIn(item.nextDueDate, item.cycle, year, month);
+        : recurringOccurrenceIn(item.nextDueDate, item.cycle, year, month);
       if (due) rows.push({ type: 'recurring', item, due });
     }
     for (const debt of debts) {
       if (debt.outstandingSatang > 0) {
-        const due = debt.lastPaidDate?.startsWith(monthPrefix) ? debt.lastPaidDate : debtOccurrenceIn(debt, year, month);
-        rows.push({ type: 'debt', debt, due });
+        const due = debt.lastPaidDate?.startsWith(monthPrefix)
+          ? debt.lastPaidDate
+          : recurringOccurrenceIn(debt.dueDate, 'monthly', year, month);
+        if (due) rows.push({ type: 'debt', debt, due });
       }
     }
     return rows.sort((a, b) => a.due.localeCompare(b.due));
@@ -232,11 +227,14 @@ export default function RecurringPage() {
   /** เดือน (YYYY-MM) ที่มีรายการครบกำหนด — ใช้วาดจุดในตารางเดือน */
   const monthsWithItems = useMemo(() => {
     const set = new Set<string>();
-    // หนี้มีงวดทุกเดือน -> ถ้ามีหนี้ค้างอยู่ เดือนไหนก็มีรายการ
-    const everyMonth = debts.some((debt) => debt.outstandingSatang > 0) || investments.some((plan) => plan.monthlyDay !== undefined);
+    const everyMonth = investments.some((plan) => plan.monthlyDay !== undefined);
     for (let m = 1; m <= 12; m++) {
-      if (everyMonth || items.some((item) => occurrenceIn(item.nextDueDate, item.cycle, year, m) !== null)) {
-        set.add(`${year}-${pad(m)}`);
+      const monthKey = `${year}-${pad(m)}`;
+      if (everyMonth ||
+        items.some((item) => item.lastPaidDate?.startsWith(monthKey) || recurringOccurrenceIn(item.nextDueDate, item.cycle, year, m)) ||
+        debts.some((debt) => debt.outstandingSatang > 0 &&
+          (debt.lastPaidDate?.startsWith(monthKey) || recurringOccurrenceIn(debt.dueDate, 'monthly', year, m)))) {
+        set.add(monthKey);
       }
     }
     return set;
@@ -256,11 +254,13 @@ export default function RecurringPage() {
 
   function openAdd() {
     setEditing(null);
+    setFormId((n) => n + 1);
     setIsOpen(true);
   }
 
   function openEdit(item: Stored<RecurringItem>) {
     setEditing(item);
+    setFormId((n) => n + 1);
     setIsOpen(true);
   }
 
@@ -507,10 +507,10 @@ export default function RecurringPage() {
             }
             /** รอบนี้จ่ายไปแล้วหรือยัง — จ่ายแล้ว = การ์ดเขียว กดซ้ำไม่ได้ */
             const paid = isPaid(row);
-            /** หนี้จ่ายได้เฉพาะงวดที่ค้างอยู่ และรายการประจำย้อนไปจ่ายรอบก่อนรอบล่าสุดไม่ได้ */
+            /** จ่ายได้เฉพาะงวดที่ค้างอยู่ */
             const skipped = !paid && !isFuture && (row.type === 'debt'
               ? row.due !== row.debt.dueDate
-              : Boolean(row.item.lastPaidDate && row.due <= row.item.lastPaidDate));
+              : row.due !== row.item.nextDueDate);
             /** เทา = จ่ายไม่ได้: เดือนที่ยังมาไม่ถึง หรือไม่ใช่รอบที่ต้องจ่าย */
             const locked = isFuture || skipped;
             // ค่าที่ต่างกันระหว่างรายการประจำกับหนี้ — รวมไว้ตรงนี้เพื่อใช้ markup การ์ดเดียวกัน
@@ -585,7 +585,7 @@ export default function RecurringPage() {
                     <span className="text-muted">
                       ครบกำหนด {formatDay(due)}
                       {!paid && !skipped && ` · ${dueLabel(daysUntil(due, today))}`}
-                      {skipped && ` · ${row.type === 'debt' ? `งวดที่ต้องชำระคือ ${formatFullDate(row.debt.dueDate)}` : 'ผ่านรอบนี้ไปแล้ว'}`}
+                      {skipped && ` · งวดที่ต้องชำระคือ ${formatFullDate(row.type === 'debt' ? row.debt.dueDate : row.item.nextDueDate)}`}
                     </span>
 
                     {/* กดแล้วเลื่อนไปรอบถัดไปทันที — กัน event ไม่ให้ทะลุไปเปิดฟอร์มแก้ไขของการ์ด */}
@@ -653,13 +653,14 @@ export default function RecurringPage() {
       </div>
 
       <RecurringSheet
-        key={editing?.id ?? 'new'}
+        key={formId}
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
         onSubmit={upsert}
         initial={editing}
         onDelete={editing ? () => remove(editing) : undefined}
         sources={sources}
+        sourcesStatus={sourcesStatus}
       />
     </div>
   );

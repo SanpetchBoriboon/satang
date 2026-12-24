@@ -32,6 +32,18 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export const isoFromParts = (year: number, month1: number, day: number) =>
   `${year}-${pad(month1)}-${pad(day)}`;
 
+/** วันครบกำหนดเดือนนี้หรือก่อนหน้า รวมงวดค้างชำระ */
+export const isDueByMonth = (dueDate: string, today: string) => dueDate.slice(0, 7) <= today.slice(0, 7);
+
+/** รอบที่คาดว่าจะครบกำหนดในเดือนที่เลือก ไม่ย้อนก่อนงวดถัดไป */
+export function recurringOccurrenceIn(dueDate: string, cycle: 'monthly' | 'yearly', year: number, month: number): string | null {
+  const targetMonth = `${year}-${pad(month)}`;
+  if (targetMonth < dueDate.slice(0, 7)) return null;
+  if (cycle === 'yearly' && Number(dueDate.slice(5, 7)) !== month) return null;
+  const day = Math.min(Number(dueDate.slice(8, 10)), new Date(Date.UTC(year, month, 0)).getUTCDate());
+  return isoFromParts(year, month, day);
+}
+
 /** Month grid in UTC; empty cells align the first and last weeks. */
 export function monthMatrix(year: number, month1: number): (number | null)[][] {
   const startPad = new Date(Date.UTC(year, month1 - 1, 1)).getUTCDay();

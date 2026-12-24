@@ -107,10 +107,10 @@ export class RecurringItemService implements OnModuleInit {
         const item = RecurringItemSchema.parse(record.toObject());
         const months = (Number(dueDate.slice(0, 4)) - Number(item.nextDueDate.slice(0, 4))) * 12 +
           Number(dueDate.slice(5, 7)) - Number(item.nextDueDate.slice(5, 7));
-        if ((item.cycle === 'yearly' && months % 12 !== 0) || addCalendarMonths(item.nextDueDate, months) !== dueDate) {
+        if (item.lastPaidDate && dueDate <= item.lastPaidDate) throw new ConflictException('This period was already paid or superseded');
+        if (months < 0 || (item.cycle === 'yearly' && months % 12 !== 0) || addCalendarMonths(item.nextDueDate, months) !== dueDate) {
           throw new BadRequestException('Date does not match the recurring cycle');
         }
-        if (item.lastPaidDate && dueDate <= item.lastPaidDate) throw new ConflictException('This period was already paid or superseded');
         const category = item.category ?? 'สมาชิกรายเดือน';
         await this.categories.findCategory(userId, category, 'expense', undefined, session);
         const paidAt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());

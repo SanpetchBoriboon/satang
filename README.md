@@ -232,7 +232,7 @@ API เหล่านี้ต้องมี session จากบัญชี�
 | `DELETE /finance/debts/:id` | ลบหนี้ด้วย `If-Match: "version"` โดยเก็บประวัติชำระและรายจ่ายเดิม; ปฏิเสธหากยังมีใบแจ้งยอด และต้องใช้ replica set หรือ sharded cluster |
 | `GET /finance/recurring-items`, `GET /finance/recurring-items/:id` | อ่านรายการประจำของบัญชีพร้อม version |
 | `POST /finance/recurring-items`, `PUT /finance/recurring-items/:id`, `DELETE /finance/recurring-items/:id` | เพิ่ม แก้ หรือลบรายการประจำ; การแก้/ลบต้องส่ง `If-Match: "version"` |
-| `POST /finance/recurring-items/:id/payments` | ชำระรายการประจำด้วย `dueDate` และ `If-Match: "version"`; ต้องใช้ replica set หรือ sharded cluster |
+| `POST /finance/recurring-items/:id/payments` | ชำระรายการประจำด้วย `dueDate` และ `If-Match: "version"`; วันครบกำหนดต้องตรงรอบและไม่ก่อนวันครบกำหนดถัดไป; ต้องใช้ replica set หรือ sharded cluster |
 | `GET /finance/statements`, `POST /finance/statements`, `PUT /finance/statements/:id`, `DELETE /finance/statements/:id` | อ่าน เพิ่ม แก้ หรือลบใบแจ้งยอด; การแก้/ลบต้องส่ง `If-Match: "version"` |
 | `GET /finance/payments` | ประวัติชำระของบัญชี |
 | `GET /finance/import/status` | คืน `{ imported, needsSetup }`; `needsSetup` เป็นจริงเมื่อบัญชียังไม่มีข้อมูลการเงินและยังไม่เคยนำเข้า |

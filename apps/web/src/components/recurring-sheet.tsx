@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import {
   Button,
   Input,
@@ -38,9 +39,10 @@ interface Props {
   onDelete?: () => void;
   /** วิธีจ่ายที่ผู้ใช้จัดการไว้ (จากหน้าโปรไฟล์) */
   sources: PaymentMethod[];
+  sourcesStatus: 'loading' | 'ready' | 'error';
 }
 
-export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, sources }: Props) {
+export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, sources, sourcesStatus }: Props) {
   const [name, setName] = useState(initial?.name ?? '');
   const [amount, setAmount] = useState(initial ? bahtText(initial.amountSatang) : '');
   const [categories, setCategories] = useState<Category[]>([]);
@@ -95,6 +97,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
         : undefined;
   const nameError = name.trim() ? undefined : 'กรอกชื่อรายการ';
   const dateError = nextDueDate ? undefined : 'เลือกวันครบกำหนด';
+  const paymentMethodError = autoPay && !sources.some((source) => source.id === paymentMethodId);
 
   function close() {
     setConfirming(false);
@@ -109,7 +112,8 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (amountError || nameError || dateError || !amountSatang || !category || categoriesLoading || categoriesError || saving) return;
+    if (amountError || nameError || dateError || !amountSatang || !category || categoriesLoading || categoriesError || saving ||
+      (autoPay && (sourcesStatus !== 'ready' || paymentMethodError))) return;
 
     setSaving(true);
     const saved = await onSubmit({
@@ -222,14 +226,21 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
             <Switch isSelected={autoPay} onValueChange={setAutoPay}>
               ตัดชำระอัตโนมัติ
             </Switch>
+            {autoPay && (
+              <p className="text-sm text-muted">
+                ใช้บันทึกว่าวิธีจ่ายตั้งตัดอัตโนมัติไว้ แอปไม่ตัดเงินจริงและต้องกดชำระแล้วเอง
+              </p>
+            )}
 
             {/* เปิดตัดชำระอัตโนมัติก่อน จึงเลือกบัญชี/บัตรที่ให้ตัดได้ */}
             <Select
               label="ตัดจาก"
               isRequired={autoPay}
-              isDisabled={!autoPay}
-              selectedKeys={[paymentMethodId]}
-              onSelectionChange={(keys) => setPaymentMethodId(String(Array.from(keys)[0]))}
+              isDisabled={!autoPay || sourcesStatus !== 'ready' || sources.length === 0}
+              isInvalid={submitted && sourcesStatus === 'ready' && paymentMethodError}
+              errorMessage={submitted && paymentMethodError ? 'เลือกวิธีจ่าย' : undefined}
+              selectedKeys={paymentMethodId ? [paymentMethodId] : []}
+              onSelectionChange={(keys) => setPaymentMethodId(String(Array.from(keys)[0] ?? ''))}
               renderValue={(items) =>
                 items.map((item) => {
                   const source = sources.find((s) => s.id === item.key);
@@ -277,6 +288,15 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                 );
               })}
             </Select>
+            {autoPay && sourcesStatus === 'loading' && <p role="status" className="text-sm text-muted">กำลังโหลดวิธีจ่าย...</p>}
+            {autoPay && sourcesStatus === 'error' && <p role="alert" className="text-sm text-danger">โหลดวิธีจ่ายไม่สำเร็จ กรุณาโหลดหน้าใหม่</p>}
+            {autoPay && sourcesStatus === 'ready' && sources.length === 0 && (
+              <p className="text-sm text-muted">
+                ยังไม่มีวิธีจ่าย กรุณาเพิ่มที่{' '}
+                <Link href="/profile/payment-methods" className="text-ink underline underline-offset-2">โปรไฟล์ → วิธีจ่าย</Link>
+                {' '}แล้วกลับมาสร้างรายการอีกครั้ง
+              </p>
+            )}
           </ModalBody>
           <ModalFooter>
             {initial && onDelete ? (

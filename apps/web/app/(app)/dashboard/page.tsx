@@ -7,7 +7,7 @@ import { formatTHB, summarizeMonthlyBudgets, summarizeMonthlyExpenses } from '@e
 import type { Budget, Category, Debt, PaymentRecord, RecurringItem, Transaction } from '@expense-planner/shared';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { AddTransactionSheet } from '@/components/add-transaction-sheet';
-import { todayISO } from '@/lib/date';
+import { formatFullDate, isDueByMonth, todayISO } from '@/lib/date';
 import { PAYMENT_RECORD_LABEL } from '@/lib/finance';
 import { createTransaction, fetchBudgets, fetchCategories, fetchDebts, fetchPayments, fetchRecurring, fetchTransactions } from '@/lib/finance-api';
 import { th } from '@/i18n/th';
@@ -122,15 +122,10 @@ export default function DashboardPage() {
     return `${CHART_COLORS[index % CHART_COLORS.length]} ${start}% ${chartOffset}%`;
   });
   const paymentsByMonth = groupByMonth(payments);
-  const paidThisMonth = new Set(
-    payments
-      .filter((payment) => payment.paidAt.slice(0, 7) === today.slice(0, 7) && payment.paidAt <= today)
-      .map((payment) => `${payment.kind}:${payment.sourceId}`),
-  );
   const upcoming = [
     ...debts
       .filter((debt) =>
-        debt.outstandingSatang > 0 && debt.dueDate >= today && !paidThisMonth.has(`debt:${debt.id}`),
+        debt.outstandingSatang > 0 && isDueByMonth(debt.dueDate, today),
       )
       .map((debt) => ({
         id: `debt:${debt.id}`,
@@ -140,7 +135,7 @@ export default function DashboardPage() {
         href: '/transactions/debts',
       })),
     ...recurring
-      .filter((item) => item.nextDueDate >= today && !paidThisMonth.has(`subscription:${item.id}`))
+      .filter((item) => isDueByMonth(item.nextDueDate, today))
       .map((item) => ({
         id: `recurring:${item.id}`,
         name: item.name,
@@ -253,7 +248,7 @@ export default function DashboardPage() {
           <CardBody className="divide-y divide-border p-0">
             {isLoading ? (
               <p role="status" className="px-4 py-3 text-sm text-muted">{th.dashboard.upcomingLoading}</p>
-            ) : upcomingError || paymentsError ? (
+            ) : upcomingError ? (
               <p role="alert" className="px-4 py-3 text-sm text-danger">{th.dashboard.upcomingFailed}</p>
             ) : upcoming.length === 0 ? (
               <p className="px-4 py-3 text-sm text-muted">{th.dashboard.noUpcoming}</p>
@@ -266,7 +261,7 @@ export default function DashboardPage() {
               >
                 <span className="flex flex-col">
                   <span className="font-medium">{item.name}</span>
-                  <span className="text-xs text-muted">{th.dashboard.dueDate(formatDay(item.due))}</span>
+                  <span className="text-xs text-muted">{th.dashboard.dueDate(formatFullDate(item.due))}</span>
                 </span>
                 <span className="flex items-center gap-2">
                   <span className="tabular-nums">{formatTHB(item.amountSatang)}</span>
