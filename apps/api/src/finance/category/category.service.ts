@@ -5,7 +5,7 @@ import type { Budget, Category, Debt, RecurringItem, Transaction } from '@expens
 import { randomUUID } from 'node:crypto';
 import { Model, type ClientSession } from 'mongoose';
 import { FinanceWriteService } from '../common/finance-write.service';
-import { expectedVersion, handleWriteError, parseInput, type Owned } from '../common/finance-utils';
+import { expectedVersion, handleWriteError, parseInput, versionedView, type Owned } from '../common/finance-utils';
 
 @Injectable()
 export class CategoryService implements OnModuleInit {
@@ -38,9 +38,13 @@ export class CategoryService implements OnModuleInit {
     return Boolean(await this.debtModel.exists({ userId, category: name }).session(session));
   }
 
-  async categories(userId: string) {
+  async categories(userId: string, withVersion: unknown) {
+    const versioned = versionedView(withVersion);
     const records = await this.categoryModel.find({ userId }).sort({ createdAt: 1, _id: 1 });
-    return records.map((record) => CategorySchema.parse(record.toObject()));
+    return records.map((record) => {
+      const data = CategorySchema.parse(record.toObject());
+      return versioned ? { data, version: record.__v } : data;
+    });
   }
 
   async createCategory(userId: string, body: unknown) {

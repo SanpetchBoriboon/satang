@@ -18,6 +18,11 @@ export class FinanceImportController {
     return this.imports.preview(req.session.userId!, body);
   }
 
+  @Post('start-fresh')
+  startFresh(@Req() req: Request, @Body() body: unknown) {
+    return this.imports.startFresh(req.session.userId!, body);
+  }
+
   @Post()
   import(@Req() req: Request, @Body() body: unknown) {
     return this.imports.import(req.session.userId!, body);

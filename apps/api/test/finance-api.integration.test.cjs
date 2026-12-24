@@ -4,6 +4,7 @@ const { spawn } = require('node:child_process');
 const { randomUUID, randomBytes } = require('node:crypto');
 const net = require('node:net');
 const mongoose = require('mongoose');
+const { DEFAULT_CATEGORIES } = require('@expense-planner/shared');
 const { DebtMongoSchema, InvestmentPlanMongoSchema, PaymentRecordMongoSchema, RecurringItemMongoSchema, TransactionMongoSchema } = require('../dist/finance/finance.schemas');
 
 test('finance API enforces account isolation, validation, origin and version checks', async (t) => {
@@ -71,6 +72,11 @@ test('finance API enforces account isolation, validation, origin and version che
   const createdCategory = await category.json();
   assert.equal(createdCategory.name, 'Food');
   assert.equal(createdCategory.userId, undefined);
+  assert.deepEqual(await (await request('finance/categories?withVersion=true', { cookie: first.cookie })).json(), [{ data: createdCategory, version: 0 }]);
+  assert.deepEqual(await (await request('finance/categories?withVersion=true', { cookie: second.cookie })).json(), []);
+  for (const query of ['withVersion=false', 'withVersion=', 'withVersion=true&withVersion=true']) {
+    assert.equal((await request(`finance/categories?${query}`, { cookie: first.cookie })).status, 400);
+  }
   assert.equal((await write('categories', first.cookie, { name: ' food ', kind: 'expense' })).status, 409);
   assert.equal((await write('categories', second.cookie, { name: 'Food', kind: 'expense' })).status, 201);
   const coffeeResponse = await write('categories', first.cookie, { name: 'Coffee', kind: 'expense', parent: 'Food' });
@@ -117,6 +123,8 @@ test('finance API enforces account isolation, validation, origin and version che
     const renamed = await request(unusedPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: { name: 'Renamed', kind: 'expense' } });
     assert.equal(renamed.status, 200);
     assert.equal((await renamed.json()).version, 1);
+    const categoryList = await (await request('finance/categories?withVersion=true', { cookie: first.cookie })).json();
+    assert.equal(categoryList.find((item) => item.data.id === unused.id).version, 1);
     assert.equal((await request(unusedPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
     assert.equal((await request(unusedPath, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, 200);
 
@@ -199,6 +207,26 @@ test('finance API enforces account isolation, validation, origin and version che
   assert.equal((await write('budgets', first.cookie, { category: 'อาหาร', limitSatang: 100 })).status, 201);
   assert.equal((await request(`finance/budgets/${encodeURIComponent('อาหาร')}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 200);
 
+  for (const body of [{ name: 'Coffee', kind: 'expense', parent: 'Food' }, { name: 'Lunch', kind: 'expense', parent: 'Food' }]) {
+    assert.equal((await write('categories', second.cookie, body)).status, 201);
+  }
+  const setBudget = (category, limitSatang) => write('budgets', second.cookie, { category, limitSatang });
+  const changeBudget = (category, version, limitSatang) => request(`finance/budgets/${category}`, {
+    method: 'PUT', cookie: second.cookie, version: `"${version}"`, body: { category, limitSatang },
+  });
+  assert.equal((await setBudget('Coffee', 600)).status, 201);
+  assert.equal((await setBudget('Food', 599)).status, 400);
+  assert.equal((await setBudget('Food', 1000)).status, 201);
+  assert.equal((await setBudget('Lunch', 401)).status, 400);
+  assert.equal((await setBudget('Lunch', 400)).status, 201);
+  assert.equal((await changeBudget('Coffee', 0, 601)).status, 400);
+  assert.equal((await changeBudget('Food', 0, 999)).status, 400);
+  assert.equal((await changeBudget('Food', 0, 1100)).status, 200);
+  if (supportsTransactions) {
+    const raised = await Promise.all([changeBudget('Coffee', 0, 700), changeBudget('Lunch', 0, 500)]);
+    assert.deepEqual(raised.map((response) => response.status).sort(), [200, 400]);
+  }
+
   assert.deepEqual(await (await request('finance/profile-settings', { cookie: first.cookie })).json(), { data: null, version: null });
   assert.equal((await write('profile-settings', first.cookie, { monthlyIncomeSatang: -1 })).status, 400);
   assert.equal((await write('profile-settings', first.cookie, { monthlyIncomeSatang: 100.5 })).status, 400);
@@ -235,6 +263,9 @@ test('finance API enforces account isolation, validation, origin and version che
   }
   assert.equal((await (await request('finance/transactions', { cookie: first.cookie })).json()).length, 1);
   assert.deepEqual(await (await request('finance/transactions', { cookie: second.cookie })).json(), []);
+  const viewedTransactions = await (await request('finance/transactions?withVersion=true', { cookie: first.cookie })).json();
+  assert.deepEqual(viewedTransactions, [{ data: savedTransaction, version: 0, editable: true }]);
+  assert.deepEqual(await (await request('finance/transactions?withVersion=true', { cookie: second.cookie })).json(), []);
   const transactionPath = `finance/transactions/${savedTransaction.id}`;
   assert.deepEqual(await (await request(transactionPath, { cookie: first.cookie })).json(), { data: savedTransaction, version: 0 });
   assert.equal((await request(transactionPath, { cookie: second.cookie })).status, 404);
@@ -251,6 +282,9 @@ test('finance API enforces account isolation, validation, origin and version che
   const updatedTransaction = await (await request(transactionPath, { cookie: first.cookie })).json();
   assert.equal(updatedTransaction.version, 1);
   assert.equal(updatedTransaction.data.subcategory, undefined);
+  assert.deepEqual(await (await request('finance/transactions?withVersion=true', { cookie: first.cookie })).json(),
+    [{ data: updatedTransaction.data, version: 1, editable: true }]);
+  assert.equal((await request(transactionPath, { method: 'DELETE', cookie: first.cookie, version: `"${viewedTransactions[0].version}"` })).status, 409);
   assert.equal((await request(transactionPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
   assert.equal((await request(transactionPath, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, 200);
   assert.equal((await request(transactionPath, { cookie: first.cookie })).status, 404);
@@ -263,6 +297,13 @@ test('finance API enforces account isolation, validation, origin and version che
   const pageOne = await (await request('finance/transactions?limit=2', { cookie: first.cookie })).json();
   assert.equal(pageOne.data.length, 2);
   assert.ok(pageOne.nextCursor);
+  const versionedPage = await (await request('finance/transactions?limit=2&withVersion=true', { cookie: first.cookie })).json();
+  assert.deepEqual(versionedPage, {
+    data: pageOne.data.map((data) => ({ data, version: 0, editable: true })),
+    nextCursor: pageOne.nextCursor,
+  });
+  const versionedPageTwo = await (await request(`finance/transactions?limit=2&withVersion=true&cursor=${encodeURIComponent(versionedPage.nextCursor)}`, { cookie: first.cookie })).json();
+  assert.deepEqual([...versionedPage.data, ...versionedPageTwo.data].map((item) => item.data), allTransactions);
   assert.equal((await request(`finance/transactions/${pageOne.data[1].id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 200);
   const pageTwo = await (await request(`finance/transactions?limit=2&cursor=${encodeURIComponent(pageOne.nextCursor)}`, { cookie: first.cookie })).json();
   assert.equal(pageTwo.nextCursor, null);
@@ -275,7 +316,7 @@ test('finance API enforces account isolation, validation, origin and version che
   assert.ok(foreignPage.data.every((item) => !allTransactions.some((own) => own.id === item.id)));
   const emptyPage = await (await request('finance/transactions?limit=2&cursor=2000-01-01.000000000000000000000000', { cookie: first.cookie })).json();
   assert.deepEqual(emptyPage, { data: [], nextCursor: null });
-  for (const query of ['limit=0', 'limit=101', 'limit=1.5', 'limit=01', 'limit=1&limit=2', 'cursor=x', 'limit=1&cursor=x', 'limit=1&cursor=2026-02-30.000000000000000000000000']) {
+  for (const query of ['limit=0', 'limit=101', 'limit=1.5', 'limit=01', 'limit=1&limit=2', 'cursor=x', 'limit=1&cursor=x', 'limit=1&cursor=2026-02-30.000000000000000000000000', 'withVersion=false', 'withVersion=true&withVersion=true']) {
     assert.equal((await request(`finance/transactions?${query}`, { cookie: first.cookie })).status, 400, query);
   }
   for (const item of allTransactions) {
@@ -584,13 +625,17 @@ test('finance API enforces account isolation, validation, origin and version che
   assert.equal((await request(investmentPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: transaction })).status, 409);
   assert.equal((await request(investmentPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
   assert.equal(await Transaction.countDocuments({ userId: first.user.id, id: investmentId }), 1);
+  const restrictedIds = [investmentId];
   for (const sourceKind of [undefined, 'payment']) {
     const id = randomUUID();
+    restrictedIds.push(id);
     await Transaction.create({ ...transaction, userId: first.user.id, id, sourceKind });
     const linkedPath = `finance/transactions/${id}`;
     assert.equal((await request(linkedPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: transaction })).status, 409);
     assert.equal((await request(linkedPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
   }
+  const restricted = await (await request('finance/transactions?withVersion=true', { cookie: first.cookie })).json();
+  for (const id of restrictedIds) assert.equal(restricted.find((item) => item.data.id === id).editable, false);
   await Recurring.create({ userId: first.user.id, id: randomUUID(), name: 'Subscription', amountSatang: 100, cycle: 'monthly', nextDueDate: '2026-12-24', autoPay: false, paymentMethodId: data.id });
   assert.equal((await request(path, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, supportsTransactions ? 409 : 503);
   await Recurring.deleteOne({ userId: first.user.id, paymentMethodId: data.id });
@@ -642,7 +687,12 @@ test('finance API enforces account isolation, validation, origin and version che
   };
   const previewImport = (user, data) => write('import/preview', user.cookie, { expectedUserId: user.user.id, data });
   const importFinance = (user, data, confirm = true) => write('import', user.cookie, { expectedUserId: user.user.id, confirm, data });
+  const startFresh = (user) => write('import/start-fresh', user.cookie, { expectedUserId: user.user.id, confirm: true });
   assert.equal((await request('finance/import/status')).status, 401);
+  assert.equal((await request('finance/import/start-fresh', { method: 'POST', body: { expectedUserId: importing.user.id, confirm: true } })).status, 401);
+  assert.equal((await write('import/start-fresh', importing.cookie, { expectedUserId: importing.user.id })).status, 400);
+  assert.equal((await write('import/start-fresh', importing.cookie, { expectedUserId: first.user.id, confirm: true })).status, 409);
+  assert.equal((await write('import/start-fresh', importing.cookie, { expectedUserId: importing.user.id, confirm: true, extra: true })).status, 400);
   assert.equal((await request('finance/import/preview', { method: 'POST', body: { expectedUserId: importing.user.id, data: snapshot } })).status, 401);
   assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: false });
   assert.equal((await previewImport(first, snapshot)).status, 409);
@@ -692,6 +742,24 @@ test('finance API enforces account isolation, validation, origin and version che
       assert.deepEqual(await (await request('finance/categories', { cookie: failing.cookie })).json(), []);
       assert.deepEqual(await (await request('finance/transactions', { cookie: failing.cookie })).json(), []);
       assert.deepEqual(await (await request('finance/import/status', { cookie: failing.cookie })).json(), { imported: false });
+      await importDb.db.command({ collMod: 'categories', validator: { $jsonSchema: { properties: { kind: { enum: ['expense'] } } } } });
+      try {
+        assert.equal((await startFresh(failing)).status, 500);
+      } finally {
+        await importDb.db.command({ collMod: 'categories', validator: {} });
+      }
+      assert.deepEqual(await (await request('finance/categories', { cookie: failing.cookie })).json(), []);
+      assert.equal((await startFresh(failing)).status, 201);
+      assert.deepEqual(await (await request('finance/categories', { cookie: failing.cookie })).json(), DEFAULT_CATEGORIES);
+      assert.equal((await startFresh(failing)).status, 409);
+      assert.equal((await importFinance(failing, snapshot)).status, 409);
+      assert.equal((await startFresh(first)).status, 409);
+      const race = await register('start-fresh-race@example.com');
+      const competing = await Promise.all([startFresh(race), importFinance(race, snapshot)]);
+      assert.deepEqual(competing.map((response) => response.status).sort(), [201, 409]);
+      const raceCategories = await (await request('finance/categories', { cookie: race.cookie })).json();
+      const raceStatus = await (await request('finance/import/status', { cookie: race.cookie })).json();
+      assert.deepEqual(raceCategories, raceStatus.imported ? snapshot.categories : DEFAULT_CATEGORIES);
       const attempts = await Promise.all([0, 1].map(() => importFinance(importing, snapshot)));
       assert.deepEqual(attempts.map((response) => response.status).sort(), [201, 409]);
       assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: true });
@@ -706,6 +774,7 @@ test('finance API enforces account isolation, validation, origin and version che
       await importDb.close();
     }
   } else {
+    assert.equal((await startFresh(importing)).status, 503);
     assert.equal((await importFinance(importing, snapshot)).status, 503);
     assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: false });
     assert.deepEqual(await (await request('finance/categories', { cookie: importing.cookie })).json(), []);

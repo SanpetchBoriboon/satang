@@ -9,8 +9,8 @@ export class TransactionController {
   constructor(private readonly transactions: TransactionService) {}
 
   @Get()
-  list(@Req() req: Request, @Query('limit') limit: unknown, @Query('cursor') cursor: unknown) {
-    return this.transactions.transactions(req.session.userId!, limit, cursor);
+  list(@Req() req: Request, @Query('limit') limit: unknown, @Query('cursor') cursor: unknown, @Query('withVersion') withVersion: unknown) {
+    return this.transactions.transactions(req.session.userId!, limit, cursor, withVersion);
   }
 
   @Post()

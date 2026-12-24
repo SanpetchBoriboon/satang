@@ -172,6 +172,48 @@ export const CategorySchema = z.object({
 });
 export type Category = z.infer<typeof CategorySchema>;
 
+export const DEFAULT_CATEGORIES: Category[] = CategorySchema.array().parse([
+  { id: 'c-food', name: 'อาหาร', kind: 'expense' },
+  { id: 'sc-food-coffee', name: 'กาแฟ', kind: 'expense', parent: 'อาหาร' },
+  { id: 'sc-food-lunch', name: 'อาหารกลางวัน', kind: 'expense', parent: 'อาหาร' },
+  { id: 'sc-food-grocery', name: 'ซื้อกับข้าว', kind: 'expense', parent: 'อาหาร' },
+  { id: 'c-transport', name: 'เดินทาง', kind: 'expense' },
+  { id: 'sc-transport-rail', name: 'BTS/MRT', kind: 'expense', parent: 'เดินทาง' },
+  { id: 'sc-transport-bus', name: 'รถเมล์/วิน', kind: 'expense', parent: 'เดินทาง' },
+  { id: 'sc-transport-fuel', name: 'น้ำมัน', kind: 'expense', parent: 'เดินทาง' },
+  { id: 'c-home', name: 'ที่อยู่อาศัย', kind: 'expense' },
+  { id: 'sc-home-rent', name: 'ค่าเช่า/ผ่อนบ้าน', kind: 'expense', parent: 'ที่อยู่อาศัย' },
+  { id: 'sc-home-common', name: 'ค่าส่วนกลาง', kind: 'expense', parent: 'ที่อยู่อาศัย' },
+  { id: 'c-utilities', name: 'สาธารณูปโภค', kind: 'expense' },
+  { id: 'sc-utilities-power', name: 'ค่าไฟฟ้า', kind: 'expense', parent: 'สาธารณูปโภค' },
+  { id: 'sc-utilities-water', name: 'ค่าน้ำ', kind: 'expense', parent: 'สาธารณูปโภค' },
+  { id: 'sc-utilities-net', name: 'ค่าเน็ต/มือถือ', kind: 'expense', parent: 'สาธารณูปโภค' },
+  { id: 'c-shopping', name: 'ช้อปปิ้ง', kind: 'expense' },
+  { id: 'sc-shopping-house', name: 'ของใช้ในบ้าน', kind: 'expense', parent: 'ช้อปปิ้ง' },
+  { id: 'sc-shopping-clothes', name: 'เสื้อผ้า', kind: 'expense', parent: 'ช้อปปิ้ง' },
+  { id: 'sc-shopping-it', name: 'อุปกรณ์ไอที', kind: 'expense', parent: 'ช้อปปิ้ง' },
+  { id: 'c-health', name: 'สุขภาพ', kind: 'expense' },
+  { id: 'sc-health-med', name: 'ค่ายา', kind: 'expense', parent: 'สุขภาพ' },
+  { id: 'sc-health-doctor', name: 'พบแพทย์', kind: 'expense', parent: 'สุขภาพ' },
+  { id: 'sc-health-insurance', name: 'ประกันสุขภาพ', kind: 'expense', parent: 'สุขภาพ' },
+  { id: 'c-subscription', name: 'สมาชิกรายเดือน', kind: 'expense' },
+  { id: 'sc-sub-streaming', name: 'บริการสตรีมมิ่ง', kind: 'expense', parent: 'สมาชิกรายเดือน' },
+  { id: 'sc-sub-app', name: 'แอป/ซอฟต์แวร์', kind: 'expense', parent: 'สมาชิกรายเดือน' },
+  { id: 'c-education', name: 'การศึกษา', kind: 'expense' },
+  { id: 'sc-education-course', name: 'คอร์สเรียน', kind: 'expense', parent: 'การศึกษา' },
+  { id: 'sc-education-book', name: 'หนังสือ', kind: 'expense', parent: 'การศึกษา' },
+  { id: 'c-investment', name: 'ลงทุน', kind: 'expense' },
+  { id: 'c-tax-social', name: 'ภาษีและประกันสังคม', kind: 'expense' },
+  { id: 'c-living', name: 'ชีวิตประจำวัน', kind: 'expense' },
+  { id: 'c-installment', name: 'ผ่อนชำระ', kind: 'expense' },
+  { id: 'c-charity', name: 'บริจาค', kind: 'expense' },
+  { id: 'c-other', name: 'อื่น ๆ', kind: 'expense' },
+  { id: 'c-salary', name: 'เงินเดือน', kind: 'income' },
+  { id: 'c-bonus', name: 'โบนัส', kind: 'income' },
+  { id: 'c-interest', name: 'ดอกเบี้ย', kind: 'income' },
+  { id: 'c-other-income', name: 'รายได้อื่น', kind: 'income' },
+]);
+
 export const PaymentMethodSchema = z
   .object({
     id: z.string().min(1),

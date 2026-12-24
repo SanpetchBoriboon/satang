@@ -3,12 +3,16 @@ import { InjectModel } from '@nestjs/mongoose';
 import { TransactionSchema } from '@expense-planner/shared';
 import type { Transaction } from '@expense-planner/shared';
 import { randomUUID } from 'node:crypto';
-import { Model, Types, type ClientSession } from 'mongoose';
+import { Model, Types, type ClientSession, type HydratedDocument } from 'mongoose';
 import { CategoryService } from '../category/category.service';
 import { FinanceWriteService } from '../common/finance-write.service';
-import { expectedVersion, handleWriteError, parseInput, type Owned } from '../common/finance-utils';
+import { expectedVersion, handleWriteError, parseInput, versionedView, type Owned } from '../common/finance-utils';
 
 type OwnedTransaction = Owned<Transaction> & { sourceKind?: 'manual' | 'payment' | 'investment' };
+
+function isEditable(record: OwnedTransaction) {
+  return record.sourceKind === 'manual' && !record.investmentPlanId;
+}
 
 @Injectable()
 export class TransactionService implements OnModuleInit {
@@ -22,11 +26,17 @@ export class TransactionService implements OnModuleInit {
     await this.transactionModel.init();
   }
 
-  async transactions(userId: string, limit: unknown, cursor: unknown) {
+  private formatTransaction(record: HydratedDocument<OwnedTransaction>, withVersion: boolean) {
+    const data = TransactionSchema.parse(record.toObject());
+    return withVersion ? { data, version: record.__v, editable: isEditable(record) } : data;
+  }
+
+  async transactions(userId: string, limit: unknown, cursor: unknown, withVersion: unknown) {
+    const versioned = versionedView(withVersion);
     const query = this.transactionModel.find({ userId }).sort({ date: -1, _id: -1 });
     if (limit === undefined && cursor === undefined) {
       const records = await query;
-      return records.map((record) => TransactionSchema.parse(record.toObject()));
+      return records.map((record) => this.formatTransaction(record, versioned));
     }
 
     if (typeof limit !== 'string' || !/^[1-9]\d*$/.test(limit) || Number(limit) > 100) {
@@ -50,7 +60,7 @@ export class TransactionService implements OnModuleInit {
     const page = records.slice(0, size);
     const last = page[page.length - 1];
     return {
-      data: page.map((record) => TransactionSchema.parse(record.toObject())),
+      data: page.map((record) => this.formatTransaction(record, versioned)),
       nextCursor: hasNext ? `${last.date}.${last._id.toString()}` : null,
     };
   }
@@ -89,7 +99,7 @@ export class TransactionService implements OnModuleInit {
         const record = await this.transactionModel.findOne({ userId, id }).session(session);
         if (!record) throw new NotFoundException();
         if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
-        if (record.sourceKind !== 'manual' || record.investmentPlanId) {
+        if (!isEditable(record)) {
           throw new ConflictException('Only manual transactions can be changed here');
         }
         await this.validateTransactionCategory(userId, data, session);
@@ -109,7 +119,7 @@ export class TransactionService implements OnModuleInit {
         const record = await this.transactionModel.findOne({ userId, id }).session(session);
         if (!record) throw new NotFoundException();
         if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
-        if (record.sourceKind !== 'manual' || record.investmentPlanId) {
+        if (!isEditable(record)) {
           throw new ConflictException('Only manual transactions can be changed here');
         }
         const result = await this.transactionModel.deleteOne({ userId, id, __v: version }).session(session);

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthGuard } from '../../auth/auth.guard';
 import { CategoryService } from './category.service';
@@ -9,8 +9,8 @@ export class CategoryController {
   constructor(private readonly categories: CategoryService) {}
 
   @Get()
-  list(@Req() req: Request) {
-    return this.categories.categories(req.session.userId!);
+  list(@Req() req: Request, @Query('withVersion') withVersion: unknown) {
+    return this.categories.categories(req.session.userId!, withVersion);
   }
 
   @Post()

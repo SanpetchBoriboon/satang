@@ -27,6 +27,12 @@ export function expectedVersion(value: string | undefined): number {
   return version;
 }
 
+export function versionedView(value: unknown): boolean {
+  if (value === undefined) return false;
+  if (value !== 'true') throw new BadRequestException('withVersion must be true');
+  return true;
+}
+
 export function handleWriteError(error: unknown): never {
   if (error instanceof mongo.MongoServerError && error.code === 11000) throw new ConflictException('Record already exists');
   if (error instanceof MongooseError.VersionError) throw new ConflictException('Record changed; reload and try again');

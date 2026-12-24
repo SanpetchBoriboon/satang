@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import {
-  calculateInvestmentSummary, FinanceImportSchema,
+  calculateInvestmentSummary, DEFAULT_CATEGORIES, FinanceImportSchema,
 } from '@expense-planner/shared';
 import type {
   Budget, Category, Debt, FinanceImport, InvestmentPlan, PaymentMethod, PaymentRecord,
@@ -167,6 +167,24 @@ export class FinanceImportService {
     validateRelations(data);
     await this.ensureEmpty(userId, null);
     return { counts: Object.fromEntries(Object.entries(data).map(([key, value]) => [key, Array.isArray(value) ? value.length : value === null ? 0 : 1])) };
+  }
+
+  async startFresh(userId: string, body: unknown) {
+    assertObjectFields(body, ['confirm', 'expectedUserId']);
+    const request = body as { confirm?: unknown; expectedUserId?: unknown };
+    if (request.confirm !== true) throw new BadRequestException('Starting fresh requires confirmation');
+    if (request.expectedUserId !== userId) throw new ConflictException('Account changed; reload and try again');
+    this.writes.requireTransactions('Starting fresh');
+    try {
+      return await this.writes.run(userId, async (session) => {
+        if (!session) throw new ServiceUnavailableException('Starting fresh requires a MongoDB replica set');
+        await this.ensureEmpty(userId, session);
+        const categories = await this.categories.insertMany(DEFAULT_CATEGORIES.map((category) => ({ ...category, userId })), { session });
+        return { categoriesCreated: categories.length };
+      });
+    } catch (error) {
+      return handleWriteError(error);
+    }
   }
 
   async import(userId: string, body: unknown) {
