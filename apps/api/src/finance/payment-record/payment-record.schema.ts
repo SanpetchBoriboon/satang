@@ -3,11 +3,13 @@ import { domainId, financeSchema } from '../common/finance-schema';
 
 export const PaymentRecordMongoSchema = financeSchema({
   id: domainId,
+  transactionId: String,
   sourceId: { type: String, required: true },
   name: { type: String, required: true, trim: true },
   kind: { type: String, required: true },
   amountSatang: { type: Number, required: true },
   paidAt: { type: String, required: true },
+  dueDate: String,
   balanceBeforeSatang: Number,
   interestSatang: Number,
   principalSatang: Number,

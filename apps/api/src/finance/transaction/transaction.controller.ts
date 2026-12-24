@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Headers, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthGuard } from '../../auth/auth.guard';
 import { TransactionService } from './transaction.service';
@@ -9,8 +9,8 @@ export class TransactionController {
   constructor(private readonly transactions: TransactionService) {}
 
   @Get()
-  list(@Req() req: Request) {
-    return this.transactions.transactions(req.session.userId!);
+  list(@Req() req: Request, @Query('limit') limit: unknown, @Query('cursor') cursor: unknown) {
+    return this.transactions.transactions(req.session.userId!, limit, cursor);
   }
 
   @Post()

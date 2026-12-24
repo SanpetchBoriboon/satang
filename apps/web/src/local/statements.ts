@@ -6,11 +6,11 @@ import { loadLocalCollection, saveLocalCollection } from './storage';
 
 export type { Statement } from '@expense-planner/shared';
 
-const STORAGE_KEY = 'expense-planner:statements-v1';
+export const STATEMENTS_STORAGE_KEY = 'expense-planner:statements-v1';
 
 export const loadStatements = () =>
-  loadLocalCollection(STORAGE_KEY, 'ใบแจ้งยอด', StatementSchema, []);
+  loadLocalCollection(STATEMENTS_STORAGE_KEY, 'ใบแจ้งยอด', StatementSchema, []);
 
 /** false = local storage write failed or data did not match the shared statement schema. */
 export const saveStatements = (items: Statement[]) =>
-  saveLocalCollection(STORAGE_KEY, StatementSchema, items);
+  saveLocalCollection(STATEMENTS_STORAGE_KEY, StatementSchema, items);

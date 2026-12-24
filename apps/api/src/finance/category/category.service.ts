@@ -66,7 +66,7 @@ export class CategoryService implements OnModuleInit {
   async updateCategory(userId: string, id: string, ifMatch: string | undefined, body: unknown) {
     const version = expectedVersion(ifMatch);
     const data = parseInput(body, ['name', 'kind', 'parent'], CategorySchema, id);
-    this.writes.requireCategoryTransactions();
+    this.writes.requireTransactions('Category changes');
     try {
       return await this.writes.run(userId, async (session) => {
         if (!session) throw new ServiceUnavailableException('Category changes require a MongoDB replica set');
@@ -93,7 +93,7 @@ export class CategoryService implements OnModuleInit {
 
   async deleteCategory(userId: string, id: string, ifMatch: string | undefined) {
     const version = expectedVersion(ifMatch);
-    this.writes.requireCategoryTransactions();
+    this.writes.requireTransactions('Category changes');
     try {
       return await this.writes.run(userId, async (session) => {
         if (!session) throw new ServiceUnavailableException('Category changes require a MongoDB replica set');

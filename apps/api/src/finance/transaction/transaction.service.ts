@@ -1,9 +1,9 @@
-import { ConflictException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { TransactionSchema } from '@expense-planner/shared';
 import type { Transaction } from '@expense-planner/shared';
 import { randomUUID } from 'node:crypto';
-import { Model, type ClientSession } from 'mongoose';
+import { Model, Types, type ClientSession } from 'mongoose';
 import { CategoryService } from '../category/category.service';
 import { FinanceWriteService } from '../common/finance-write.service';
 import { expectedVersion, handleWriteError, parseInput, type Owned } from '../common/finance-utils';
@@ -22,9 +22,37 @@ export class TransactionService implements OnModuleInit {
     await this.transactionModel.init();
   }
 
-  async transactions(userId: string) {
-    const records = await this.transactionModel.find({ userId }).sort({ date: -1, _id: -1 });
-    return records.map((record) => TransactionSchema.parse(record.toObject()));
+  async transactions(userId: string, limit: unknown, cursor: unknown) {
+    const query = this.transactionModel.find({ userId }).sort({ date: -1, _id: -1 });
+    if (limit === undefined && cursor === undefined) {
+      const records = await query;
+      return records.map((record) => TransactionSchema.parse(record.toObject()));
+    }
+
+    if (typeof limit !== 'string' || !/^[1-9]\d*$/.test(limit) || Number(limit) > 100) {
+      throw new BadRequestException('Limit must be an integer from 1 to 100');
+    }
+    if (cursor !== undefined) {
+      if (typeof cursor !== 'string' || !/^\d{4}-\d{2}-\d{2}\.[0-9a-f]{24}$/.test(cursor)) {
+        throw new BadRequestException('Invalid cursor');
+      }
+      const [date, id] = cursor.split('.');
+      const parsed = new Date(`${date}T00:00:00Z`);
+      if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+        throw new BadRequestException('Invalid cursor');
+      }
+      query.where({ $or: [{ date: { $lt: date } }, { date, _id: { $lt: new Types.ObjectId(id) } }] });
+    }
+
+    const size = Number(limit);
+    const records = await query.limit(size + 1);
+    const hasNext = records.length > size;
+    const page = records.slice(0, size);
+    const last = page[page.length - 1];
+    return {
+      data: page.map((record) => TransactionSchema.parse(record.toObject())),
+      nextCursor: hasNext ? `${last.date}.${last._id.toString()}` : null,
+    };
   }
 
   private async validateTransactionCategory(userId: string, data: Transaction, session: ClientSession | null) {

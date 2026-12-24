@@ -10,6 +10,9 @@ export class User {
 
   @Prop({ required: true, select: false })
   passwordHash!: string;
+
+  @Prop({ default: false })
+  financeImported!: boolean;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

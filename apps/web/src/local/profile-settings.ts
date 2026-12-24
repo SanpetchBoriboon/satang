@@ -1,10 +1,10 @@
 import { storageKey } from './mode';
 import { ProfileSettingsSchema } from '@expense-planner/shared';
 
-const STORAGE_KEY = 'expense-planner:profile-settings';
+export const PROFILE_SETTINGS_STORAGE_KEY = 'expense-planner:profile-settings';
 
 export async function loadMonthlyIncomeSatang(): Promise<number | null> {
-  const raw = localStorage.getItem(storageKey(STORAGE_KEY));
+  const raw = localStorage.getItem(storageKey(PROFILE_SETTINGS_STORAGE_KEY));
   if (raw === null) return null;
 
   let value: unknown;
@@ -24,7 +24,7 @@ export async function loadMonthlyIncomeSatang(): Promise<number | null> {
 export async function saveMonthlyIncomeSatang(value: number): Promise<boolean> {
   if (!ProfileSettingsSchema.safeParse({ monthlyIncomeSatang: value }).success) return false;
   try {
-    localStorage.setItem(storageKey(STORAGE_KEY), JSON.stringify(value));
+    localStorage.setItem(storageKey(PROFILE_SETTINGS_STORAGE_KEY), JSON.stringify(value));
     return true;
   } catch {
     return false;

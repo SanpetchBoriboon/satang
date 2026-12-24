@@ -72,6 +72,122 @@ describe('account-scoped local storage', () => {
     expect(storage.getItem('expense-planner:profile-settings')).toBe('123');
   });
 
+  it('inspects local finance data without exposing details or changing the originals', async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('fetch', vi.fn());
+    const local = await loadMode();
+    await local.transactions.saveTransactions([{ id: 'one', name: 'Private item', category: 'อาหาร', date: '2026-12-24', amountSatang: -100 }]);
+    await local.finance.savePaymentSources([{ id: 'card', name: 'Private card', detail: '1234567890123456', kind: 'cash' }]);
+    await local.profile.saveMonthlyIncomeSatang(0);
+    const writes = vi.spyOn(storage, 'setItem');
+    const removals = vi.spyOn(storage, 'removeItem');
+    const { inspectLocalFinance } = await import('../src/local/finance-inspection');
+    const summary = await inspectLocalFinance();
+    expect(summary).toMatchObject({ defaultCategories: true, sources: 1, transactions: 1, income: true, payments: 0 });
+    expect(summary.categories).toBeGreaterThan(0);
+    expect(JSON.stringify(summary)).not.toContain('Private');
+    expect(JSON.stringify(summary)).not.toContain('1234567890123456');
+    expect(writes).not.toHaveBeenCalled();
+    expect(removals).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(storage.getItem('expense-planner:user:aaaaaaaaaaaaaaaaaaaaaaaa:payment-sources')).toContain('1234567890123456');
+  });
+
+  it('stops inspection when stored data is invalid or changes while it is being read', async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal('localStorage', storage);
+    const local = await loadMode();
+    const { inspectLocalFinance } = await import('../src/local/finance-inspection');
+    const key = 'expense-planner:user:aaaaaaaaaaaaaaaaaaaaaaaa:transactions';
+    storage.setItem(key, 'invalid');
+    await expect(inspectLocalFinance()).rejects.toThrow('ข้อมูลรายการในเครื่องเสียหาย');
+    expect(storage.getItem(key)).toBe('invalid');
+    storage.removeItem(key);
+
+    let resume;
+    const waiting = new Promise((resolve) => { resume = resolve; });
+    vi.spyOn(local.transactions, 'loadTransactions').mockImplementationOnce(async () => {
+      await waiting;
+      return [];
+    });
+    const inspection = inspectLocalFinance();
+    storage.setItem(key, '[]');
+    resume();
+    await expect(inspection).rejects.toThrow('ข้อมูลในเครื่องเปลี่ยนระหว่างตรวจสอบ');
+    expect(storage.getItem(key)).toBe('[]');
+
+    let resumeAfterSwitch;
+    const waitingForSwitch = new Promise((resolve) => { resumeAfterSwitch = resolve; });
+    vi.spyOn(local.transactions, 'loadTransactions').mockImplementationOnce(async () => {
+      await waitingForSwitch;
+      return [];
+    });
+    const switching = inspectLocalFinance();
+    storage.setItem('expense-planner:active-user', 'bbbbbbbbbbbbbbbbbbbbbbbb');
+    local.mode.setStorageUser('bbbbbbbbbbbbbbbbbbbbbbbb');
+    resumeAfterSwitch();
+    await expect(switching).rejects.toThrow('ข้อมูลในเครื่องเปลี่ยนระหว่างตรวจสอบ');
+    expect(storage.getItem(key)).toBe('[]');
+  });
+
+  it('masks payment numbers before sending a read-only import preview', async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal('localStorage', storage);
+    const fetchPreview = vi.fn().mockResolvedValue(new Response('{}', { status: 201 }));
+    vi.stubGlobal('fetch', fetchPreview);
+    const local = await loadMode();
+    await local.finance.savePaymentSources([{ id: 'card', name: 'Card', detail: '１２３４ ５６７８ ９０１２ ３４５６', kind: 'card', bankCode: 'KBANK' }]);
+    const { previewLocalFinanceImport } = await import('../src/local/finance-inspection');
+    const summary = await previewLocalFinanceImport();
+    expect(summary.sources).toBe(1);
+    const [url, options] = fetchPreview.mock.calls[0];
+    expect(url).toBe('/api/finance/import/preview');
+    const request = JSON.parse(options.body);
+    expect(request.expectedUserId).toBe('aaaaaaaaaaaaaaaaaaaaaaaa');
+    expect(request.data.paymentMethods[0].detail).toBe('•••• ３４５６');
+    expect(options.body).not.toContain('１２３４ ５６７８ ９０１２ ３４５６');
+    expect(storage.getItem('expense-planner:user:aaaaaaaaaaaaaaaaaaaaaaaa:payment-sources')).toContain('１２３４ ５６７８ ９０１２ ３４５６');
+
+    await local.finance.savePaymentSources([{ id: 'card', name: 'Card', detail: 'CVV 123', kind: 'card', bankCode: 'KBANK' }]);
+    await expect(previewLocalFinanceImport()).rejects.toThrow('รหัสความปลอดภัย');
+    expect(fetchPreview).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a stale server preview if local data changes during the request', async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal('localStorage', storage);
+    await loadMode();
+    let respond;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { respond = resolve; })));
+    const { previewLocalFinanceImport } = await import('../src/local/finance-inspection');
+    const preview = previewLocalFinanceImport();
+    await vi.waitFor(() => expect(respond).toBeTypeOf('function'));
+    storage.setItem('expense-planner:user:aaaaaaaaaaaaaaaaaaaaaaaa:transactions', '[]');
+    respond(new Response('{}', { status: 201 }));
+    await expect(preview).rejects.toThrow('ข้อมูลในเครื่องเปลี่ยนระหว่างตรวจสอบ');
+  });
+
+  it('explains a server import conflict without changing local data', async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal('localStorage', storage);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ message: 'Duplicate category name' }), { status: 409 },
+    )));
+    await loadMode();
+    const { previewLocalFinanceImport } = await import('../src/local/finance-inspection');
+    await expect(previewLocalFinanceImport()).rejects.toThrow('ชื่อหมวดหมู่ซ้ำ');
+    expect(storage.getItem('expense-planner:user:aaaaaaaaaaaaaaaaaaaaaaaa:categories')).toBeNull();
+  });
+
+  it('explains when local data exceeds the import limit', async () => {
+    vi.stubGlobal('localStorage', memoryStorage());
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 413 })));
+    await loadMode();
+    const { previewLocalFinanceImport } = await import('../src/local/finance-inspection');
+    await expect(previewLocalFinanceImport()).rejects.toThrow('เกิน 5 MB');
+  });
+
   it('reuses preloaded transactions without keeping stale or mutated data', async () => {
     const storage = memoryStorage();
     vi.stubGlobal('localStorage', storage);

@@ -33,7 +33,7 @@ export class FinanceWriteService implements OnModuleInit {
     }
   }
 
-  requireCategoryTransactions() {
-    if (!this.supportsTransactions) throw new ServiceUnavailableException('Category changes require a MongoDB replica set');
+  requireTransactions(operation: string) {
+    if (!this.supportsTransactions) throw new ServiceUnavailableException(`${operation} require a MongoDB replica set`);
   }
 }

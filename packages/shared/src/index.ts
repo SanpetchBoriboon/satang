@@ -287,6 +287,11 @@ export const InvestmentValuationSchema = z.object({
 });
 export type InvestmentValuation = z.infer<typeof InvestmentValuationSchema>;
 
+export const InvestmentContributionInputSchema = z.object({
+  date: IsoDateSchema,
+  amountSatang: PositiveSatangSchema,
+}).strict();
+
 export const InvestmentPlanSchema = z.object({
   id: z.string().min(1),
   name: z.string().trim().min(1),
@@ -338,13 +343,19 @@ export const RecurringItemSchema = z.object({
 });
 export type RecurringItem = z.infer<typeof RecurringItemSchema>;
 
+export const RecurringPaymentInputSchema = z.object({
+  dueDate: IsoDateSchema,
+}).strict();
+
 export const PaymentRecordSchema = z.object({
   id: z.string().min(1),
+  transactionId: z.string().min(1).optional(),
   sourceId: z.string().min(1),
   name: z.string().trim().min(1),
   kind: z.enum(['debt', 'subscription']),
   amountSatang: PositiveSatangSchema,
   paidAt: IsoDateSchema,
+  dueDate: IsoDateSchema.optional(),
   balanceBeforeSatang: SatangSchema.optional(),
   interestSatang: SatangSchema.optional(),
   principalSatang: SatangSchema.optional(),
@@ -430,6 +441,16 @@ export const DebtSchema = z
 export type Debt = z.infer<typeof DebtSchema>;
 export type DebtKind = z.infer<typeof DebtKindSchema>;
 export type InterestMethod = z.infer<typeof InterestMethodSchema>;
+
+export const DebtPaymentInputSchema = z.object({
+  amountSatang: PositiveSatangSchema,
+  adjustment: z.object({
+    interestSatang: SatangSchema,
+    principalSatang: SatangSchema,
+    remainingBalanceSatang: SatangSchema,
+  }).strict().optional(),
+}).strict();
+export type DebtPaymentInput = z.infer<typeof DebtPaymentInputSchema>;
 
 export const StatementSchema = z
   .object({
@@ -585,7 +606,7 @@ export function calculateLoanPlan(input: LoanCalculatorInput): LoanPlan | null {
   return reducingPlanAtPayment(parsed.data, low);
 }
 
-function addCalendarMonths(isoDate: string, months: number): string {
+export function addCalendarMonths(isoDate: string, months: number): string {
   const [year, month, day] = isoDate.split('-').map(Number);
   const target = new Date(Date.UTC(year, month - 1 + months, 1));
   const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
@@ -715,3 +736,17 @@ export function payDebtOnce(
     },
   };
 }
+
+export const FinanceImportSchema = z.object({
+  categories: CategorySchema.array(),
+  paymentMethods: PaymentMethodSchema.array(),
+  transactions: TransactionSchema.array(),
+  budgets: BudgetSchema.array(),
+  profileSettings: ProfileSettingsSchema.nullable(),
+  recurringItems: RecurringItemSchema.array(),
+  debts: DebtSchema.array(),
+  statements: StatementSchema.array(),
+  investmentPlans: InvestmentPlanSchema.array(),
+  payments: PaymentRecordSchema.array(),
+}).strict();
+export type FinanceImport = z.infer<typeof FinanceImportSchema>;

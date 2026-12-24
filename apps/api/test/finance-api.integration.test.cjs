@@ -4,7 +4,7 @@ const { spawn } = require('node:child_process');
 const { randomUUID, randomBytes } = require('node:crypto');
 const net = require('node:net');
 const mongoose = require('mongoose');
-const { DebtMongoSchema, RecurringItemMongoSchema, TransactionMongoSchema } = require('../dist/finance/finance.schemas');
+const { DebtMongoSchema, InvestmentPlanMongoSchema, PaymentRecordMongoSchema, RecurringItemMongoSchema, TransactionMongoSchema } = require('../dist/finance/finance.schemas');
 
 test('finance API enforces account isolation, validation, origin and version checks', async (t) => {
   if (!process.env.MONGODB_URI_TEST) throw new Error('Set MONGODB_URI_TEST to a MongoDB server for integration testing');
@@ -255,6 +255,235 @@ test('finance API enforces account isolation, validation, origin and version che
   assert.equal((await request(transactionPath, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, 200);
   assert.equal((await request(transactionPath, { cookie: first.cookie })).status, 404);
 
+  for (const [index, date] of ['2026-12-24', '2026-12-24', '2026-12-23', '2026-12-22'].entries()) {
+    assert.equal((await write('transactions', first.cookie, { ...transaction, name: `Page ${index}`, date })).status, 201);
+  }
+  assert.equal((await write('transactions', second.cookie, transaction)).status, 201);
+  const allTransactions = await (await request('finance/transactions', { cookie: first.cookie })).json();
+  const pageOne = await (await request('finance/transactions?limit=2', { cookie: first.cookie })).json();
+  assert.equal(pageOne.data.length, 2);
+  assert.ok(pageOne.nextCursor);
+  assert.equal((await request(`finance/transactions/${pageOne.data[1].id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 200);
+  const pageTwo = await (await request(`finance/transactions?limit=2&cursor=${encodeURIComponent(pageOne.nextCursor)}`, { cookie: first.cookie })).json();
+  assert.equal(pageTwo.nextCursor, null);
+  assert.deepEqual([...pageOne.data, ...pageTwo.data], allTransactions);
+  const secondPage = await (await request('finance/transactions?limit=2', { cookie: second.cookie })).json();
+  assert.equal(secondPage.data.length, 1);
+  assert.equal(secondPage.nextCursor, null);
+  assert.ok(secondPage.data.every((item) => !allTransactions.some((own) => own.id === item.id)));
+  const foreignPage = await (await request(`finance/transactions?limit=2&cursor=${encodeURIComponent(pageOne.nextCursor)}`, { cookie: second.cookie })).json();
+  assert.ok(foreignPage.data.every((item) => !allTransactions.some((own) => own.id === item.id)));
+  const emptyPage = await (await request('finance/transactions?limit=2&cursor=2000-01-01.000000000000000000000000', { cookie: first.cookie })).json();
+  assert.deepEqual(emptyPage, { data: [], nextCursor: null });
+  for (const query of ['limit=0', 'limit=101', 'limit=1.5', 'limit=01', 'limit=1&limit=2', 'cursor=x', 'limit=1&cursor=x', 'limit=1&cursor=2026-02-30.000000000000000000000000']) {
+    assert.equal((await request(`finance/transactions?${query}`, { cookie: first.cookie })).status, 400, query);
+  }
+  for (const item of allTransactions) {
+    if (item.id === pageOne.data[1].id) continue;
+    assert.equal((await request(`finance/transactions/${item.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 200);
+  }
+
+  const debtDb = await mongoose.createConnection(uri.toString()).asPromise();
+  try {
+    const Debt = debtDb.model('Debt', DebtMongoSchema);
+    const DebtTransaction = debtDb.model('Transaction', TransactionMongoSchema);
+    const Payment = debtDb.model('PaymentRecord', PaymentRecordMongoSchema);
+    const debtId = randomUUID();
+    const debtData = {
+      userId: first.user.id, id: debtId, name: 'Loan', kind: 'loan', category: 'Food',
+      outstandingSatang: 10000, totalSatang: 20000, minPaymentSatang: 5000,
+      dueDate: '2027-01-31', bankCode: 'KBANK', annualInterestRateBps: 1200,
+      interestMethod: 'reducing', installmentsTotal: 12, installmentsPaid: 4,
+    };
+    await Debt.create(debtData);
+    const debtPath = `finance/debts/${debtId}`;
+    const payPath = `${debtPath}/payments`;
+    assert.equal((await request('finance/debts')).status, 401);
+    assert.deepEqual(await (await request('finance/debts', { cookie: second.cookie })).json(), []);
+    assert.equal((await request(debtPath, { cookie: second.cookie })).status, 404);
+    assert.equal((await request(payPath, { method: 'POST', cookie: second.cookie, version: '"0"', body: { amountSatang: 5000 } })).status, supportsTransactions ? 404 : 503);
+    assert.equal((await request(payPath, { method: 'POST', cookie: first.cookie, body: { amountSatang: 5000 } })).status, 400);
+    for (const body of [
+      { amountSatang: 1.5 },
+      { amountSatang: Number.MAX_SAFE_INTEGER + 1 },
+      { amountSatang: 5000, userId: second.user.id },
+      { amountSatang: 5000, adjustment: { interestSatang: 100, principalSatang: 4900, remainingBalanceSatang: 5100, extra: true } },
+    ]) {
+      assert.equal((await request(payPath, { method: 'POST', cookie: first.cookie, version: '"0"', body })).status, 400);
+    }
+
+    if (supportsTransactions) {
+      assert.equal((await request(payPath, { method: 'POST', cookie: first.cookie, version: '"0"', body: { amountSatang: 4999 } })).status, 400);
+      assert.equal((await request(payPath, { method: 'POST', cookie: first.cookie, version: '"0"', body: { amountSatang: 5000, adjustment: { interestSatang: 100, principalSatang: 4800, remainingBalanceSatang: 5200 } } })).status, 400);
+      const bangkokDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+      const beforeDate = bangkokDate();
+      const attempts = await Promise.all([0, 1].map(() => request(payPath, { method: 'POST', cookie: first.cookie, version: '"0"', body: { amountSatang: 5000 } })));
+      const afterDate = bangkokDate();
+      assert.deepEqual(attempts.map((response) => response.status).sort(), [201, 409]);
+      const result = await attempts.find((response) => response.status === 201).json();
+      assert.equal(result.debt.version, 1);
+      assert.equal(result.debt.data.outstandingSatang, 5100);
+      assert.equal(result.debt.data.dueDate, '2027-02-28');
+      assert.equal(result.debt.data.lastPaidDate, '2027-01-31');
+      assert.equal(result.debt.data.installmentsPaid, 5);
+      assert.equal(result.transaction.amountSatang, -5000);
+      assert.equal(result.payment.interestSatang, 100);
+      assert.equal(result.payment.principalSatang, 4900);
+      assert.equal(result.payment.transactionId, result.transaction.id);
+      assert.ok([beforeDate, afterDate].includes(result.payment.paidAt));
+      assert.equal(result.transaction.date, result.payment.paidAt);
+      assert.equal(result.payment.manuallyAdjusted, false);
+      assert.equal(await Payment.countDocuments({ userId: first.user.id, sourceId: debtId }), 1);
+      assert.equal(await DebtTransaction.countDocuments({ userId: first.user.id, id: result.transaction.id }), 1);
+      assert.equal((await request(`finance/transactions/${result.transaction.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
+
+      const adjustment = { interestSatang: 300, principalSatang: 4700, remainingBalanceSatang: 400 };
+      const adjusted = await request(payPath, { method: 'POST', cookie: first.cookie, version: '"1"', body: { amountSatang: 5000, adjustment } });
+      assert.equal(adjusted.status, 201);
+      const adjustedResult = await adjusted.json();
+      assert.equal(adjustedResult.payment.manuallyAdjusted, true);
+      assert.deepEqual(adjustedResult.debt.data.interestCalibration, { balanceSatang: 5100, interestSatang: 300 });
+      assert.equal(adjustedResult.debt.data.outstandingSatang, 400);
+      const final = await request(payPath, { method: 'POST', cookie: first.cookie, version: '"2"', body: { amountSatang: 424 } });
+      assert.equal(final.status, 201);
+      assert.equal((await final.json()).debt.data.outstandingSatang, 0);
+
+      const missingCategoryId = randomUUID();
+      await Debt.create({ ...debtData, id: missingCategoryId, category: 'Private' });
+      assert.equal((await request(`finance/debts/${missingCategoryId}/payments`, { method: 'POST', cookie: first.cookie, version: '"0"', body: { amountSatang: 5000 } })).status, 400);
+      assert.equal((await Debt.findOne({ userId: first.user.id, id: missingCategoryId })).outstandingSatang, 10000);
+
+      const rollbackId = randomUUID();
+      await Debt.create({ ...debtData, id: rollbackId });
+      const beforePayments = await Payment.countDocuments({ userId: first.user.id });
+      const beforeTransactions = await DebtTransaction.countDocuments({ userId: first.user.id });
+      await debtDb.db.command({ collMod: Payment.collection.name, validator: { $jsonSchema: { properties: { kind: { enum: ['subscription'] } } } } });
+      try {
+        assert.equal((await request(`finance/debts/${rollbackId}/payments`, { method: 'POST', cookie: first.cookie, version: '"0"', body: { amountSatang: 5000 } })).status, 500);
+      } finally {
+        await debtDb.db.command({ collMod: Payment.collection.name, validator: {} });
+      }
+      const rolledBack = await Debt.findOne({ userId: first.user.id, id: rollbackId });
+      assert.equal(rolledBack.outstandingSatang, 10000);
+      assert.equal(rolledBack.__v, 0);
+      assert.equal(rolledBack.dueDate, '2027-01-31');
+      assert.equal(await Payment.countDocuments({ userId: first.user.id }), beforePayments);
+      assert.equal(await DebtTransaction.countDocuments({ userId: first.user.id }), beforeTransactions);
+    } else {
+      assert.equal((await request(payPath, { method: 'POST', cookie: first.cookie, version: '"0"', body: { amountSatang: 5000 } })).status, 503);
+      assert.equal((await Debt.findOne({ userId: first.user.id, id: debtId })).outstandingSatang, 10000);
+      assert.equal(await Payment.countDocuments({ userId: first.user.id, sourceId: debtId }), 0);
+    }
+  } finally {
+    await debtDb.close();
+  }
+
+  assert.equal((await write('categories', first.cookie, { name: 'ลงทุน', kind: 'expense' })).status, 201);
+  const investmentDb = await mongoose.createConnection(uri.toString()).asPromise();
+  try {
+    const Plan = investmentDb.model('InvestmentPlan', InvestmentPlanMongoSchema);
+    const InvestmentTransaction = investmentDb.model('Transaction', TransactionMongoSchema);
+    const planId = randomUUID();
+    await Plan.create({ userId: first.user.id, id: planId, name: 'Retirement', valuations: [] });
+    const planPath = `finance/investment-plans/${planId}`;
+    const contributePath = `${planPath}/contributions`;
+    const contribution = { amountSatang: 5000, date: '2020-01-31' };
+    assert.equal((await request('finance/investment-plans')).status, 401);
+    assert.deepEqual(await (await request('finance/investment-plans', { cookie: second.cookie })).json(), []);
+    assert.equal((await request(planPath, { cookie: second.cookie })).status, 404);
+    assert.equal((await request(contributePath, { method: 'POST', cookie: second.cookie, version: '"0"', body: contribution })).status, supportsTransactions ? 404 : 503);
+    assert.equal((await request(contributePath, { method: 'POST', cookie: first.cookie, body: contribution })).status, 400);
+    for (const body of [
+      { ...contribution, amountSatang: 0 },
+      { ...contribution, amountSatang: 1.5 },
+      { ...contribution, amountSatang: Number.MAX_SAFE_INTEGER + 1 },
+      { ...contribution, date: '2020-02-30' },
+      { ...contribution, date: '9999-12-31' },
+      { ...contribution, userId: second.user.id },
+    ]) {
+      assert.equal((await request(contributePath, { method: 'POST', cookie: first.cookie, version: '"0"', body })).status, 400);
+    }
+
+    if (supportsTransactions) {
+      const otherPlanId = randomUUID();
+      await Plan.create({ userId: second.user.id, id: otherPlanId, name: 'Private plan', valuations: [] });
+      assert.equal((await request(`finance/investment-plans/${otherPlanId}/contributions`, { method: 'POST', cookie: second.cookie, version: '"0"', body: contribution })).status, 400);
+      assert.equal((await Plan.findOne({ userId: second.user.id, id: otherPlanId })).__v, 0);
+      const attempts = await Promise.all([0, 1].map(() => request(contributePath, { method: 'POST', cookie: first.cookie, version: '"0"', body: contribution })));
+      assert.deepEqual(attempts.map((response) => response.status).sort(), [201, 409]);
+      const result = await attempts.find((response) => response.status === 201).json();
+      assert.equal(result.plan.version, 1);
+      assert.equal(result.transaction.investmentPlanId, planId);
+      assert.equal(result.transaction.amountSatang, -5000);
+      assert.equal(result.transaction.category, 'ลงทุน');
+      assert.equal(result.transaction.date, contribution.date);
+      assert.equal((await Plan.findOne({ userId: first.user.id, id: planId })).__v, 1);
+      assert.equal((await (await request(planPath, { cookie: first.cookie })).json()).version, 1);
+      assert.equal(await InvestmentTransaction.countDocuments({ userId: first.user.id, investmentPlanId: planId }), 1);
+      assert.equal((await request(`finance/transactions/${result.transaction.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
+
+      const overflowId = randomUUID();
+      await Plan.create({ userId: first.user.id, id: overflowId, name: 'Overflow', valuations: [] });
+      await InvestmentTransaction.create({ userId: first.user.id, id: randomUUID(), name: 'Existing', category: 'ลงทุน', date: contribution.date, amountSatang: -Number.MAX_SAFE_INTEGER, investmentPlanId: overflowId });
+      assert.equal((await request(`finance/investment-plans/${overflowId}/contributions`, { method: 'POST', cookie: first.cookie, version: '"0"', body: { ...contribution, amountSatang: 1 } })).status, 400);
+      assert.equal((await Plan.findOne({ userId: first.user.id, id: overflowId })).__v, 0);
+      assert.equal(await InvestmentTransaction.countDocuments({ userId: first.user.id, investmentPlanId: overflowId }), 1);
+
+      const rollbackId = randomUUID();
+      await Plan.create({ userId: first.user.id, id: rollbackId, name: 'Rollback', valuations: [] });
+      await investmentDb.db.command({ collMod: InvestmentTransaction.collection.name, validator: { $jsonSchema: { properties: { sourceKind: { enum: ['manual'] } } } } });
+      try {
+        assert.equal((await request(`finance/investment-plans/${rollbackId}/contributions`, { method: 'POST', cookie: first.cookie, version: '"0"', body: contribution })).status, 500);
+      } finally {
+        await investmentDb.db.command({ collMod: InvestmentTransaction.collection.name, validator: {} });
+      }
+      assert.equal((await Plan.findOne({ userId: first.user.id, id: rollbackId })).__v, 0);
+      assert.equal(await InvestmentTransaction.countDocuments({ userId: first.user.id, investmentPlanId: rollbackId }), 0);
+    } else {
+      assert.equal((await request(contributePath, { method: 'POST', cookie: first.cookie, version: '"0"', body: contribution })).status, 503);
+      assert.equal((await Plan.findOne({ userId: first.user.id, id: planId })).__v, 0);
+      assert.equal(await InvestmentTransaction.countDocuments({ userId: first.user.id, investmentPlanId: planId }), 0);
+    }
+  } finally {
+    await investmentDb.close();
+  }
+
+  const debtBody = {
+    name: 'Editable loan', kind: 'loan', outstandingSatang: 9000, totalSatang: 10000,
+    minPaymentSatang: 1000, dueDate: '2026-02-02', category: 'Food', bankCode: 'KBANK',
+  };
+  assert.equal((await write('debts', first.cookie, { ...debtBody, category: 'Private' })).status, 400);
+  assert.equal((await write('debts', first.cookie, { ...debtBody, category: 'Coffee' })).status, 400);
+  assert.equal((await write('debts', first.cookie, { ...debtBody, interestCalibration: { balanceSatang: 100, interestSatang: 1, extra: true } })).status, 400);
+  const editableDebt = await (await write('debts', first.cookie, debtBody)).json();
+  const editableDebtPath = `finance/debts/${editableDebt.data.id}`;
+  assert.equal((await request(editableDebtPath, { method: 'PUT', cookie: second.cookie, version: '"0"', body: debtBody })).status, 404);
+  assert.equal((await request(editableDebtPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: { ...debtBody, name: 'Updated loan' } })).status, 200);
+  assert.equal((await request(editableDebtPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: debtBody })).status, 409);
+
+  const statementBody = { debtId: editableDebt.data.id, cycleMonth: '2026-01', closingDate: '2026-01-15', dueDate: '2026-02-02', balanceSatang: 1000, minimumPaymentSatang: 100, paidSatang: 0 };
+  assert.equal((await write('statements', second.cookie, statementBody)).status, 400);
+  const statement = await (await write('statements', first.cookie, statementBody)).json();
+  assert.equal((await write('statements', first.cookie, statementBody)).status, 409);
+  const statementPath = `finance/statements/${statement.data.id}`;
+  assert.equal((await request(statementPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: { ...statementBody, paidSatang: 500 } })).status, 200);
+  assert.equal((await request(statementPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
+  assert.equal((await request(statementPath, { method: 'DELETE', cookie: second.cookie, version: '"1"' })).status, 404);
+  assert.equal((await request(statementPath, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, 200);
+  assert.deepEqual(await (await request('finance/statements', { cookie: second.cookie })).json(), []);
+  assert.equal((await request('finance/payments')).status, 401);
+  assert.deepEqual(await (await request('finance/payments', { cookie: second.cookie })).json(), []);
+
+  const planBody = { name: 'Editable plan', valuations: [] };
+  assert.equal((await write('investment-plans', first.cookie, { ...planBody, valuations: [{ date: '2020-01-01', valueSatang: 1, extra: true }] })).status, 400);
+  assert.equal((await write('investment-plans', first.cookie, { ...planBody, valuations: [{ date: '9999-12-31', valueSatang: 1 }] })).status, 400);
+  const editablePlan = await (await write('investment-plans', first.cookie, planBody)).json();
+  const editablePlanPath = `finance/investment-plans/${editablePlan.data.id}`;
+  const updatedPlanBody = { ...planBody, valuations: [{ date: '2020-01-01', valueSatang: 12345 }] };
+  assert.equal((await request(editablePlanPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: updatedPlanBody })).status, 200);
+  assert.equal((await request(editablePlanPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: updatedPlanBody })).status, 409);
+  assert.equal((await request(editablePlanPath, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, supportsTransactions ? 200 : 503);
+
   const method = { name: 'Card', detail: '•••• 1234', kind: 'card', bankCode: 'KBANK' };
   assert.equal((await write('payment-methods', first.cookie, { ...method, detail: '1234 5678 9012 3456' })).status, 400);
   assert.equal((await write('payment-methods', first.cookie, { ...method, detail: '１２３４５' })).status, 400);
@@ -267,15 +496,84 @@ test('finance API enforces account isolation, validation, origin and version che
   assert.equal(version, 0);
   assert.equal(data.userId, undefined);
   assert.deepEqual(await (await request('finance/payment-methods', { cookie: second.cookie })).json(), []);
+  const recurringInput = { name: 'Stream', amountSatang: 100, cycle: 'monthly', category: 'Food', nextDueDate: '2026-01-31', autoPay: true, paymentMethodId: data.id };
+  assert.equal((await request('finance/recurring-items')).status, 401);
+  assert.equal((await write('recurring-items', second.cookie, recurringInput)).status, 400);
+  assert.equal((await write('recurring-items', first.cookie, { ...recurringInput, category: 'Coffee' })).status, 400);
+  assert.equal((await write('recurring-items', first.cookie, { ...recurringInput, lastPaidDate: '2026-01-31' })).status, 400);
+  assert.equal((await write('recurring-items', first.cookie, { ...recurringInput, paymentMethodId: 'missing' })).status, 400);
+  const recurringResponse = await write('recurring-items', first.cookie, recurringInput);
+  assert.equal(recurringResponse.status, 201);
+  const recurringItem = await recurringResponse.json();
+  const recurringPath = `finance/recurring-items/${recurringItem.data.id}`;
+  assert.equal((await request(recurringPath, { cookie: second.cookie })).status, 404);
+  assert.equal((await request(recurringPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: { ...recurringInput, name: 'New Stream' } })).status, 200);
+  assert.equal((await request(recurringPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
+  const recurringPayPath = `${recurringPath}/payments`;
+  assert.equal((await request(recurringPayPath, { method: 'POST', cookie: first.cookie, version: '"1"', body: { dueDate: '2026-02-30' } })).status, 400);
+  if (supportsTransactions) {
+    assert.equal((await request(recurringPayPath, { method: 'POST', cookie: first.cookie, version: '"1"', body: { dueDate: '2026-02-27' } })).status, 400);
+    const recurringPayments = await Promise.all([0, 1].map(() => request(recurringPayPath, { method: 'POST', cookie: first.cookie, version: '"1"', body: { dueDate: '2026-02-28' } })));
+    assert.deepEqual(recurringPayments.map((response) => response.status).sort(), [201, 409]);
+    const paid = await recurringPayments.find((response) => response.status === 201).json();
+    assert.equal(paid.recurring.data.lastPaidDate, '2026-02-28');
+    assert.equal(paid.recurring.data.nextDueDate, '2026-03-28');
+    assert.equal(paid.recurring.version, 2);
+    assert.equal(paid.payment.dueDate, '2026-02-28');
+    assert.equal(paid.payment.transactionId, paid.transaction.id);
+    assert.equal(paid.transaction.amountSatang, -100);
+    assert.equal((await request(recurringPayPath, { method: 'POST', cookie: first.cookie, version: '"2"', body: { dueDate: '2026-02-28' } })).status, 409);
+    assert.equal((await request(`finance/transactions/${paid.transaction.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
+    assert.equal((await request(recurringPath, { method: 'DELETE', cookie: first.cookie, version: '"2"' })).status, 200);
+
+    const rollbackRecurring = await (await write('recurring-items', first.cookie, recurringInput)).json();
+    const rollbackPath = `finance/recurring-items/${rollbackRecurring.data.id}`;
+    const recurringDb = await mongoose.createConnection(uri.toString()).asPromise();
+    try {
+      const before = await recurringDb.collection('transactions').countDocuments({ userId: new mongoose.Types.ObjectId(first.user.id) });
+      await recurringDb.db.command({ collMod: 'paymentrecords', validator: { $jsonSchema: { properties: { kind: { enum: ['debt'] } } } } });
+      try {
+        assert.equal((await request(`${rollbackPath}/payments`, { method: 'POST', cookie: first.cookie, version: '"0"', body: { dueDate: '2026-01-31' } })).status, 500);
+      } finally {
+        await recurringDb.db.command({ collMod: 'paymentrecords', validator: {} });
+      }
+      const unchanged = await (await request(rollbackPath, { cookie: first.cookie })).json();
+      assert.equal(unchanged.version, 0);
+      assert.equal(unchanged.data.nextDueDate, '2026-01-31');
+      assert.equal(unchanged.data.lastPaidDate, undefined);
+      assert.equal(await recurringDb.collection('transactions').countDocuments({ userId: new mongoose.Types.ObjectId(first.user.id) }), before);
+      assert.equal((await request(rollbackPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 200);
+    } finally {
+      await recurringDb.close();
+    }
+
+    const raceMethod = await (await write('payment-methods', first.cookie, { ...method, name: 'Race method' })).json();
+    const [deleteMethod, addRecurring] = await Promise.all([
+      request(`finance/payment-methods/${raceMethod.data.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' }),
+      write('recurring-items', first.cookie, { ...recurringInput, paymentMethodId: raceMethod.data.id }),
+    ]);
+    assert.ok(
+      (deleteMethod.status === 200 && addRecurring.status === 400) || (deleteMethod.status === 409 && addRecurring.status === 201),
+      `Unexpected recurring/method race: ${deleteMethod.status}, ${addRecurring.status}`,
+    );
+    if (addRecurring.status === 201) {
+      const raced = await addRecurring.json();
+      assert.equal((await request(`finance/recurring-items/${raced.data.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 200);
+      assert.equal((await request(`finance/payment-methods/${raceMethod.data.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 200);
+    }
+  } else {
+    assert.equal((await request(recurringPayPath, { method: 'POST', cookie: first.cookie, version: '"1"', body: { dueDate: '2026-02-28' } })).status, 503);
+    assert.equal((await request(recurringPath, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, 200);
+  }
   const path = `finance/payment-methods/${data.id}`;
   assert.equal((await request(path, { method: 'PUT', cookie: second.cookie, version: '"0"', body: method })).status, 404);
-  assert.equal((await request(path, { method: 'DELETE', cookie: second.cookie, version: '"0"' })).status, 404);
+  assert.equal((await request(path, { method: 'DELETE', cookie: second.cookie, version: '"0"' })).status, supportsTransactions ? 404 : 503);
   assert.equal((await request(path, { method: 'PUT', cookie: first.cookie, body: method })).status, 400);
   const updates = await Promise.all(['One', 'Two'].map((name) =>
     request(path, { method: 'PUT', cookie: first.cookie, version: '"0"', body: { ...method, name } }),
   ));
   assert.deepEqual(updates.map((response) => response.status).sort(), [200, 409]);
-  assert.equal((await request(path, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
+  assert.equal((await request(path, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, supportsTransactions ? 409 : 503);
 
   const db = await mongoose.createConnection(uri.toString()).asPromise();
   const Recurring = db.model('RecurringItem', RecurringItemMongoSchema);
@@ -294,11 +592,125 @@ test('finance API enforces account isolation, validation, origin and version che
     assert.equal((await request(linkedPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
   }
   await Recurring.create({ userId: first.user.id, id: randomUUID(), name: 'Subscription', amountSatang: 100, cycle: 'monthly', nextDueDate: '2026-12-24', autoPay: false, paymentMethodId: data.id });
-  assert.equal((await request(path, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, 409);
+  assert.equal((await request(path, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, supportsTransactions ? 409 : 503);
   await Recurring.deleteOne({ userId: first.user.id, paymentMethodId: data.id });
+  if (supportsTransactions) {
+    const session = await db.startSession();
+    let deleting;
+    try {
+      session.startTransaction();
+      await db.collection('users').updateOne({ _id: new mongoose.Types.ObjectId(first.user.id) }, { $inc: { __v: 1 } }, { session });
+      await Recurring.create([{ userId: first.user.id, id: randomUUID(), name: 'Concurrent subscription', amountSatang: 100, cycle: 'monthly', nextDueDate: '2026-12-24', autoPay: false, paymentMethodId: data.id }], { session });
+      deleting = request(path, { method: 'DELETE', cookie: first.cookie, version: '"1"' });
+      let completed = false;
+      void deleting.then(() => { completed = true; }, () => { completed = true; });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      assert.equal(completed, false);
+      assert.equal(await db.collection('paymentmethods').countDocuments({ userId: new mongoose.Types.ObjectId(first.user.id), id: data.id }), 1);
+      await session.commitTransaction();
+      assert.equal((await deleting).status, 409);
+    } finally {
+      if (session.inTransaction()) await session.abortTransaction();
+      if (deleting) await deleting;
+      await session.endSession();
+    }
+    await Recurring.deleteOne({ userId: first.user.id, paymentMethodId: data.id });
+  }
   await db.close();
-  assert.equal((await request(path, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, 200);
-  assert.deepEqual(await (await request('finance/payment-methods', { cookie: first.cookie })).json(), []);
+  assert.equal((await request(path, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, supportsTransactions ? 200 : 503);
+  assert.equal((await (await request('finance/payment-methods', { cookie: first.cookie })).json()).length, supportsTransactions ? 0 : 1);
+
+  const importing = await register('import@example.com');
+  const snapshot = {
+    categories: [
+      { id: 'food', name: 'Food', kind: 'expense' },
+      { id: 'invest', name: 'ลงทุน', kind: 'expense' },
+    ],
+    paymentMethods: [{ id: 'method', name: 'Card', detail: '•••• 1234', kind: 'card', bankCode: 'KBANK' }],
+    transactions: [
+      { id: 'payment-tx', name: 'Membership', category: 'Food', date: '2026-01-02', amountSatang: -100 },
+      { id: 'invest-tx', name: 'ลงทุน Plan', category: 'ลงทุน', date: '2026-01-02', amountSatang: -400, investmentPlanId: 'plan' },
+      { id: 'unknown-tx', name: 'Old expense', category: 'Food', date: '2026-01-02', amountSatang: -200 },
+    ],
+    budgets: [{ category: 'Food', limitSatang: 5000 }],
+    profileSettings: { monthlyIncomeSatang: 100000 },
+    recurringItems: [{ id: 'recurring', name: 'Membership', amountSatang: 100, cycle: 'monthly', category: 'Food', nextDueDate: '2026-02-02', autoPay: true, paymentMethodId: 'method' }],
+    debts: [{ id: 'debt', name: 'Loan', kind: 'loan', outstandingSatang: 9000, totalSatang: 10000, minPaymentSatang: 1000, dueDate: '2026-02-02', bankCode: 'KBANK', category: 'Food' }],
+    statements: [{ id: 'statement', debtId: 'debt', cycleMonth: '2026-01', closingDate: '2026-01-15', dueDate: '2026-02-02', balanceSatang: 1000, minimumPaymentSatang: 100, paidSatang: 0 }],
+    investmentPlans: [{ id: 'plan', name: 'Plan', valuations: [] }],
+    payments: [{ id: 'payment', transactionId: 'payment-tx', sourceId: 'recurring', name: 'Membership', kind: 'subscription', amountSatang: 100, paidAt: '2026-01-02' }],
+  };
+  const previewImport = (user, data) => write('import/preview', user.cookie, { expectedUserId: user.user.id, data });
+  const importFinance = (user, data, confirm = true) => write('import', user.cookie, { expectedUserId: user.user.id, confirm, data });
+  assert.equal((await request('finance/import/status')).status, 401);
+  assert.equal((await request('finance/import/preview', { method: 'POST', body: { expectedUserId: importing.user.id, data: snapshot } })).status, 401);
+  assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: false });
+  assert.equal((await previewImport(first, snapshot)).status, 409);
+  assert.equal((await importFinance(importing, snapshot, false)).status, 400);
+  assert.equal((await write('import/preview', importing.cookie, { expectedUserId: first.user.id, data: snapshot })).status, 409);
+  assert.equal((await write('import', importing.cookie, { expectedUserId: first.user.id, confirm: true, data: snapshot })).status, 409);
+  assert.equal((await previewImport(importing, { ...snapshot, transactions: [{ ...snapshot.transactions[0], userId: first.user.id }] })).status, 400);
+  assert.equal((await previewImport(importing, { ...snapshot, paymentMethods: [{ ...snapshot.paymentMethods[0], detail: '1234567890123456' }] })).status, 400);
+  assert.equal((await previewImport(importing, { ...snapshot, categories: [...snapshot.categories, { id: 'duplicate', name: ' food ', kind: 'expense' }] })).status, 409);
+  assert.equal((await previewImport(importing, { ...snapshot, recurringItems: [{ ...snapshot.recurringItems[0], paymentMethodId: 'missing' }] })).status, 409);
+  assert.equal((await previewImport(importing, { ...snapshot, payments: [{ ...snapshot.payments[0], amountSatang: 101 }] })).status, 409);
+  const preview = await previewImport(importing, snapshot);
+  assert.equal(preview.status, 201);
+  assert.equal((await preview.json()).counts.transactions, 3);
+  const largeSnapshot = {
+    ...snapshot,
+    payments: [],
+    transactions: Array.from({ length: 600 }, (_, index) => ({
+      id: `large-${index}`, name: 'x'.repeat(150), category: 'Food', date: '2026-01-02', amountSatang: -1,
+    })),
+  };
+  const largeRequest = { expectedUserId: importing.user.id, data: largeSnapshot };
+  assert.ok(Buffer.byteLength(JSON.stringify(largeRequest)) > 100 * 1024);
+  assert.equal((await write('import/preview', importing.cookie, largeRequest)).status, 201);
+  const maxBytes = 5 * 1024 * 1024;
+  const atLimit = { expectedUserId: importing.user.id, data: snapshot, padding: '' };
+  atLimit.padding = 'x'.repeat(maxBytes - Buffer.byteLength(JSON.stringify(atLimit)));
+  assert.equal(Buffer.byteLength(JSON.stringify(atLimit)), maxBytes);
+  assert.equal((await write('import/preview', importing.cookie, atLimit)).status, 400);
+  atLimit.padding += 'x';
+  assert.equal((await write('import/preview', importing.cookie, atLimit)).status, 413);
+  assert.equal((await write('import', importing.cookie, atLimit)).status, 413);
+  assert.equal((await write('categories', importing.cookie, { name: 'x'.repeat(101 * 1024), kind: 'expense' })).status, 413);
+  assert.deepEqual(await (await request('finance/categories', { cookie: importing.cookie })).json(), []);
+  assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: false });
+
+  if (supportsTransactions) {
+    const failing = await register('import-rollback@example.com');
+    const importDb = await mongoose.createConnection(uri.toString()).asPromise();
+    try {
+      await importDb.db.command({ collMod: 'paymentrecords', validator: { $jsonSchema: { properties: { kind: { enum: ['debt'] } } } } });
+      try {
+        assert.equal((await importFinance(failing, snapshot)).status, 500);
+      } finally {
+        await importDb.db.command({ collMod: 'paymentrecords', validator: {} });
+      }
+      assert.deepEqual(await (await request('finance/categories', { cookie: failing.cookie })).json(), []);
+      assert.deepEqual(await (await request('finance/transactions', { cookie: failing.cookie })).json(), []);
+      assert.deepEqual(await (await request('finance/import/status', { cookie: failing.cookie })).json(), { imported: false });
+      const attempts = await Promise.all([0, 1].map(() => importFinance(importing, snapshot)));
+      assert.deepEqual(attempts.map((response) => response.status).sort(), [201, 409]);
+      assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: true });
+      const imported = importDb.model('Transaction', TransactionMongoSchema);
+      assert.equal((await imported.findOne({ userId: importing.user.id, id: 'payment-tx' })).sourceKind, 'payment');
+      assert.equal((await imported.findOne({ userId: importing.user.id, id: 'invest-tx' })).sourceKind, 'investment');
+      assert.equal((await imported.findOne({ userId: importing.user.id, id: 'unknown-tx' })).sourceKind, undefined);
+      assert.equal((await request('finance/transactions/unknown-tx', { method: 'DELETE', cookie: importing.cookie, version: '"0"' })).status, 409);
+      assert.equal((await (await request('finance/payment-methods', { cookie: importing.cookie })).json())[0].data.detail, '•••• 1234');
+      assert.equal((await previewImport(importing, snapshot)).status, 409);
+    } finally {
+      await importDb.close();
+    }
+  } else {
+    assert.equal((await importFinance(importing, snapshot)).status, 503);
+    assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: false });
+    assert.deepEqual(await (await request('finance/categories', { cookie: importing.cookie })).json(), []);
+  }
+
   await request('auth/logout', { method: 'POST', cookie: first.cookie, body: {} });
   assert.equal((await request('finance/transactions', { cookie: first.cookie })).status, 401);
 });

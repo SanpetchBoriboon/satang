@@ -179,8 +179,9 @@ API เหล่านี้ต้องมี session จากบัญชี�
 | `GET /finance/payment-methods` | วิธีจ่ายของบัญชี แต่ละรายการอยู่ในรูป `{ data, version }` |
 | `POST /finance/payment-methods` | เพิ่มวิธีจ่ายด้วย `name`, `detail`, `kind` และ `bankCode` (ตามชนิด) คืน `{ data, version }` |
 | `PUT /finance/payment-methods/:id` | แทนข้อมูลทั้งรายการด้วย field เหมือน POST และส่ง header `If-Match: "version"` เช่น `"0"` |
-| `DELETE /finance/payment-methods/:id` | ลบด้วย `If-Match: "version"`; ไม่ลบหากรายการประจำอ้างถึง |
+| `DELETE /finance/payment-methods/:id` | ลบด้วย `If-Match: "version"`; ไม่ลบหากรายการประจำอ้างถึง และต้องใช้ replica set หรือ sharded cluster |
 | `GET /finance/transactions` | รายการของบัญชี เรียงวันที่ใหม่ก่อน |
+| `GET /finance/transactions?limit=...&cursor=...` | แบ่งหน้าโดยระบุ `limit` 1–100; คืน `{ data, nextCursor }` และใช้ `nextCursor` ขอหน้าถัดไปจนเป็น `null` |
 | `POST /finance/transactions` | เพิ่มด้วย `name`, `category`, `date`, `amountSatang` และ `subcategory` (ไม่บังคับ); หมวดและหมวดย่อยต้องเป็นของบัญชีและตรงกับชนิดรายรับ/รายจ่าย |
 | `GET /finance/transactions/:id` | รายการของบัญชีในรูป `{ data, version }` |
 | `PUT /finance/transactions/:id` | แทนข้อมูลด้วย field เหมือน POST และส่ง `If-Match: "version"` |
@@ -192,9 +193,39 @@ API เหล่านี้ต้องมี session จากบัญชี�
 | `GET /finance/profile-settings` | รายรับต่อเดือนในรูป `{ data, version }`; หากยังไม่ตั้งคืน `{ data: null, version: null }` |
 | `POST /finance/profile-settings` | ตั้งรายรับด้วย `monthlyIncomeSatang` เมื่อยังไม่มีข้อมูล |
 | `PUT /finance/profile-settings` | เปลี่ยนรายรับด้วย `monthlyIncomeSatang` และ `If-Match: "version"` |
+| `GET /finance/debts` | หนี้ของบัญชี แต่ละรายการอยู่ในรูป `{ data, version }` |
+| `GET /finance/debts/:id` | หนี้ของบัญชีในรูป `{ data, version }` |
+| `POST /finance/debts/:id/payments` | ชำระงวดปัจจุบันด้วย `amountSatang`, `adjustment` (ไม่บังคับ) และ `If-Match: "version"`; ต้องใช้ replica set หรือ sharded cluster |
+| `GET /finance/investment-plans` | แผนลงทุนของบัญชี แต่ละรายการอยู่ในรูป `{ data, version }` |
+| `GET /finance/investment-plans/:id` | แผนลงทุนของบัญชีในรูป `{ data, version }` |
+| `POST /finance/investment-plans/:id/contributions` | บันทึกเงินลงทุนด้วย `date`, `amountSatang` และ `If-Match: "version"`; ต้องใช้ replica set หรือ sharded cluster |
+| `POST /finance/investment-plans` | เพิ่มแผนลงทุน |
+| `PUT /finance/investment-plans/:id` | แก้แผนและมูลค่าประเมินด้วย `If-Match: "version"` |
+| `DELETE /finance/investment-plans/:id` | ลบแผนด้วย `If-Match: "version"` โดยเก็บรายการรายจ่ายเดิม; ต้องใช้ replica set หรือ sharded cluster |
+| `POST /finance/debts`, `PUT /finance/debts/:id` | เพิ่มหรือแก้หนี้; การแก้ต้องส่ง `If-Match: "version"` |
+| `GET /finance/recurring-items`, `GET /finance/recurring-items/:id` | อ่านรายการประจำของบัญชีพร้อม version |
+| `POST /finance/recurring-items`, `PUT /finance/recurring-items/:id`, `DELETE /finance/recurring-items/:id` | เพิ่ม แก้ หรือลบรายการประจำ; การแก้/ลบต้องส่ง `If-Match: "version"` |
+| `POST /finance/recurring-items/:id/payments` | ชำระรายการประจำด้วย `dueDate` และ `If-Match: "version"`; ต้องใช้ replica set หรือ sharded cluster |
+| `GET /finance/statements`, `POST /finance/statements`, `PUT /finance/statements/:id`, `DELETE /finance/statements/:id` | อ่าน เพิ่ม แก้ หรือลบใบแจ้งยอด; การแก้/ลบต้องส่ง `If-Match: "version"` |
+| `GET /finance/payments` | ประวัติชำระของบัญชี |
+| `GET /finance/import/status` | ตรวจว่าบัญชีนำเข้าข้อมูลแล้วหรือไม่ |
+| `POST /finance/import/preview` | ส่ง `{ expectedUserId, data }` เพื่อตรวจรูปแบบ ความสัมพันธ์ และข้อมูลที่มีอยู่ โดยยังไม่บันทึก |
+| `POST /finance/import` | ส่ง `{ confirm: true, expectedUserId, data }` เพื่อนำเข้าทั้งชุดแบบ atomic; ต้องใช้ replica set หรือ sharded cluster |
 
 การแก้ไขหรือลบด้วย version เก่าตอบ `409` ให้โหลดข้อมูลใหม่ก่อนลองอีกครั้ง ส่วนข้อมูลไม่ถูกต้องหรือ field เกินตอบ `400` และรายการของผู้อื่นตอบ `404` สำหรับหมวดที่เป็นภาษาไทยให้ URL-encode ค่า `:category` ห้ามส่งเลขบัญชี/บัตรเต็มหรือ CVV ในทุก field โดย API จำกัดเลขในแต่ละ field ของวิธีจ่ายไม่เกิน 4 หลักและปฏิเสธ field ที่ไม่รู้จัก ข้อจำกัดนี้ไม่สามารถแยก CVV ที่ส่งเป็นตัวเลขอย่างเดียวจากเลขท้ายได้ ผู้เรียกต้องไม่ส่ง CVV
 
-การแก้ไข/ลบหมวดต้องใช้ MongoDB replica set หรือ sharded cluster หากเป็น standalone จะตอบ `503` เพื่อป้องกันการลบชนกับการสร้างรายการ หมวดจะถูกป้องกันเมื่อมีหมวดย่อย รายการ งบ หนี้ หรือรายการประจำอ้างอิง บน replica set คำสั่งเขียนข้อมูลการเงินของบัญชีเดียวกันทำงานผ่าน transaction ที่ประสานบนบัญชี ใน phase ถัดไปทุกคำสั่งเขียนและการนำเข้าต้องใช้กลไกเดียวกัน
+การแบ่งหน้ารายการธุรกรรมต้องส่ง `limit` ทุกครั้ง และส่ง `cursor` เฉพาะเมื่อมี `nextCursor` จากหน้าก่อน หากไม่ส่งทั้งคู่ API ยังคงคืน array แบบเดิม การแบ่งหน้าไม่ใช่ snapshot: หากมีการแก้วันที่ เพิ่ม หรือลบรายการระหว่างโหลด ควรโหลดใหม่ตั้งแต่หน้าแรกเพื่อให้ข้อมูลเป็นปัจจุบัน
 
-หน้าธนาคารอ่านรายชื่อจาก API แล้ว ส่วนข้อมูลการเงินอื่นใน UI ยังใช้ browser storage และ API ไม่ได้อ่าน ย้าย หรือลบข้อมูลเดิม หมวดมาตรฐานยังไม่ถูกสร้างใน API อัตโนมัติ การแก้ไขหรือลบรายการทั่วไปอนุญาตเฉพาะรายการที่สร้างแบบ manual ผ่าน API นี้ รายการจากการชำระ การลงทุน หรือรายการเก่าที่ไม่ทราบที่มาจะถูกปฏิเสธเพื่อไม่ให้ข้อมูลที่เกี่ยวข้องคลาดเคลื่อน ก่อนเชื่อม UI ต้องออกแบบการย้ายข้อมูล การแบ่งหน้า และการเขียนหลายโดเมนแบบ atomic รวมถึงป้องกันการลบวิธีจ่ายพร้อมกับสร้างรายการประจำใน B3
+การแก้ไข/ลบหมวดและการลบวิธีจ่ายต้องใช้ MongoDB replica set หรือ sharded cluster หากเป็น standalone จะตอบ `503` เพื่อป้องกันการลบชนกับการสร้างรายการ หมวดจะถูกป้องกันเมื่อมีหมวดย่อย รายการ งบ หนี้ หรือรายการประจำอ้างอิง บน replica set คำสั่งเขียนข้อมูลการเงินของบัญชีเดียวกันทำงานผ่าน transaction ที่ประสานบนบัญชี ใน phase ถัดไปทุกคำสั่งเขียนและการนำเข้าต้องใช้กลไกเดียวกัน
+
+API ชำระหนี้คำนวณยอดจากหนี้ของบัญชี ใช้วันชำระปัจจุบันในเขตเวลา Asia/Bangkok และบันทึกยอดหนี้ ประวัติชำระ และรายการรายจ่ายพร้อมกัน ประวัติชำระใหม่เก็บ `transactionId` ของรายการที่สร้าง ยอดที่ปรับเองส่งเป็น `adjustment` ประกอบด้วย `interestSatang`, `principalSatang`, `remainingBalanceSatang` ซึ่งต้องรวมและหักล้างถูกต้อง หมวดหนี้หรือหมวดสำรอง `อื่น ๆ` ต้องมีอยู่ในบัญชี การส่ง version เดิมซ้ำตอบ `409` และการชำระยังไม่เปลี่ยนยอดใบแจ้งยอด หน้าหนี้ยังไม่ได้เชื่อม API นี้
+
+API บันทึกเงินลงทุนตรวจว่าแผนและหมวดหลัก `ลงทุน` เป็นของบัญชี วันลงทุนไม่เกินวันปัจจุบันใน Asia/Bangkok และยอดรวมไม่เกิน safe integer จากนั้นเพิ่ม version ของแผนและสร้างรายการรายจ่ายใน transaction เดียวกัน การส่ง version เดิมซ้ำตอบ `409` หน้าลงทุนยังไม่ได้เชื่อม API นี้
+
+API ชำระรายการประจำบันทึกสถานะรอบ ประวัติชำระ และรายจ่ายใน transaction เดียวกัน โดยปฏิเสธรอบที่ชำระแล้วหรือเก่ากว่ารอบล่าสุด และตรวจว่าวันอยู่ในรอบรายเดือน/รายปี หน้ารายการประจำยังไม่ได้เชื่อม API นี้
+
+API นำเข้ารับ JSON ได้ไม่เกิน 5 MB ตรวจว่า `expectedUserId` ตรงกับ session และตรวจซ้ำภายใน transaction โดยหยุดเมื่อบัญชีมีข้อมูลการเงินอยู่แล้วหรือพบข้อมูลขัดแย้ง ต้องปิดเลขวิธีจ่ายก่อนส่ง และไม่ส่ง CVV การนำเข้าไม่ลบข้อมูลในเบราว์เซอร์ รายการเก่าที่ไม่ทราบที่มาจะยังแก้ไขหรือลบผ่าน API รายการทั่วไปไม่ได้เพื่อป้องกันข้อมูลชำระที่เกี่ยวข้อง หน้าจอยังไม่เรียก API นำเข้านี้
+
+หน้าธนาคารอ่านรายชื่อจาก API แล้ว ส่วนข้อมูลการเงินอื่นใน UI ยังใช้ browser storage หมวดมาตรฐานยังไม่ถูกสร้างใน API อัตโนมัติ การแก้ไขหรือลบรายการทั่วไปอนุญาตเฉพาะรายการที่สร้างแบบ manual ผ่าน API นี้ รายการจากการชำระ การลงทุน หรือรายการเก่าที่ไม่ทราบที่มาจะถูกปฏิเสธเพื่อไม่ให้ข้อมูลที่เกี่ยวข้องคลาดเคลื่อน
+
+หน้าโปรไฟล์มีปุ่มตรวจรูปแบบข้อมูลการเงินของบัญชีในเบราว์เซอร์และแสดงจำนวนรายการโดยไม่ส่ง แก้ไข หรือลบข้อมูล ปุ่มตรวจความขัดแย้งแยกต่างหากส่งข้อมูลที่ปิดเลขวิธีจ่ายแล้วไปตรวจใน API โดยยังไม่บันทึกหรือนำเข้าข้อมูล

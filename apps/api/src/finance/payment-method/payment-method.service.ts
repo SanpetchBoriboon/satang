@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { PaymentMethodSchema } from '@expense-planner/shared';
 import type { PaymentMethod, RecurringItem } from '@expense-planner/shared';
@@ -7,7 +7,7 @@ import { Model } from 'mongoose';
 import { FinanceWriteService } from '../common/finance-write.service';
 import { expectedVersion, handleWriteError, parseInput, type Owned } from '../common/finance-utils';
 
-function validatePaymentFields(data: PaymentMethod): void {
+export function validatePaymentFields(data: PaymentMethod): void {
   for (const value of [data.name, data.detail, data.bankCode ?? '']) {
     if ((value.match(/\p{Decimal_Number}/gu) ?? []).length > 4 || /cvv|cvc|security code|รหัสหลังบัตร/i.test(value)) {
       throw new BadRequestException('Payment method must not contain full numbers or security codes');
@@ -66,8 +66,10 @@ export class PaymentMethodService implements OnModuleInit {
 
   async deletePaymentMethod(userId: string, id: string, ifMatch: string | undefined) {
     const version = expectedVersion(ifMatch);
+    this.writes.requireTransactions('Payment method deletions');
     try {
       return await this.writes.run(userId, async (session) => {
+        if (!session) throw new ServiceUnavailableException('Payment method deletions require a MongoDB replica set');
         const record = await this.paymentModel.findOne({ userId, id }).session(session);
         if (!record) throw new NotFoundException();
         if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');

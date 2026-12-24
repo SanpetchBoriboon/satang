@@ -11,5 +11,5 @@ export const TransactionMongoSchema = financeSchema({
   investmentPlanId: String,
   sourceKind: { type: String, enum: ['manual', 'payment', 'investment'] },
 }, TransactionSchema);
-TransactionMongoSchema.index({ userId: 1, date: -1 });
+TransactionMongoSchema.index({ userId: 1, date: -1, _id: -1 });
 TransactionMongoSchema.index({ userId: 1, investmentPlanId: 1, date: 1 });

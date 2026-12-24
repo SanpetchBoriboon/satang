@@ -7,7 +7,11 @@ if (zone && zone !== 'local' && zone !== 'prod') {
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   async rewrites() {
-    return [{ source: '/api/auth/:path*', destination: `${process.env.API_INTERNAL_URL || `http://localhost:${process.env.API_PORT || '3001'}`}/auth/:path*` }];
+    const api = process.env.API_INTERNAL_URL || `http://localhost:${process.env.API_PORT || '3001'}`;
+    return [
+      { source: '/api/auth/:path*', destination: `${api}/auth/:path*` },
+      { source: '/api/finance/:path*', destination: `${api}/finance/:path*` },
+    ];
   },
   async redirects() {
     return [

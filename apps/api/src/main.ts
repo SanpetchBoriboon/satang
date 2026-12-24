@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { APP_NAME } from '@expense-planner/shared';
 import { AppModule } from './app.module';
@@ -10,7 +11,7 @@ import type { Request, Response, NextFunction } from 'express';
 import type { Connection } from 'mongoose';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const config = app.get(ConfigService);
   // ponytail: single-instance in-memory throttling -> use a shared limiter before production deployment
   if (config.get('NODE_ENV') === 'production') throw new Error('Production auth requires a shared rate limiter and proxy configuration');
@@ -35,6 +36,20 @@ async function bootstrap() {
     store: MongoStore.create({ client: connection.getClient(), ttl: 7 * 24 * 60 * 60 }),
     cookie: { httpOnly: true, sameSite: 'lax', secure: config.get('NODE_ENV') === 'production', maxAge: 7 * 24 * 60 * 60 * 1000 },
   }));
+  app.use('/finance/import', (req: Request, res: Response, next: NextFunction) => {
+    if (req.method === 'POST' && !req.session.userId) {
+      res.status(401).json({ message: 'Unauthorized', statusCode: 401 });
+      return;
+    }
+    next();
+  });
+  app.useBodyParser('json', {
+    limit: '5mb',
+    type: (req) => req.method === 'POST' && /^\/finance\/import(?:\/|\?|$)/.test(req.url ?? '') &&
+      /^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] ?? ''),
+  });
+  // Registering a custom JSON parser suppresses Nest's automatic default parser.
+  app.useBodyParser('json');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
 
   app.enableCors({

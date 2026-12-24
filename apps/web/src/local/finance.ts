@@ -79,7 +79,7 @@ export const CATEGORIES: Category[] = CategorySchema.array().parse([
   { id: 'c-other-income', name: 'รายได้อื่น', kind: 'income' },
 ]);
 
-const CATEGORIES_STORAGE_KEY = 'expense-planner:categories';
+export const CATEGORIES_STORAGE_KEY = 'expense-planner:categories';
 
 export const loadCategories = () =>
   loadLocalCollection(CATEGORIES_STORAGE_KEY, 'หมวดหมู่', CategorySchema, CATEGORIES);

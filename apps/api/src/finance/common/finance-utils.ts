@@ -4,10 +4,14 @@ import { Error as MongooseError, mongo, Types } from 'mongoose';
 export type Owned<T> = T & { userId: Types.ObjectId; __v: number };
 type Validator<T> = { safeParse(value: unknown): { success: true; data: T } | { success: false } };
 
+export function assertObjectFields(value: unknown, fields: readonly string[]): void {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException('Invalid request body');
+  if (Object.keys(value).some((key) => !fields.includes(key))) throw new BadRequestException('Unknown field');
+}
+
 export function parseInput<T>(body: unknown, fields: readonly string[], schema: Validator<T>, id?: string): T {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Invalid request body');
+  assertObjectFields(body, fields);
   const input = body as Record<string, unknown>;
-  if (Object.keys(input).some((key) => !fields.includes(key))) throw new BadRequestException('Unknown field');
   if (Object.values(input).some((value) => typeof value === 'string' && value.length > 200)) {
     throw new BadRequestException('Field is too long');
   }

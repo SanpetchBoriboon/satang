@@ -6,6 +6,11 @@ export function setStorageUser(id: string): void {
   userId = id;
 }
 
+export function getStorageUser(): string {
+  storageKey('expense-planner:active-user');
+  return userId!;
+}
+
 export function storageKey(key: string): string {
   const prefix = 'expense-planner:';
   if (!key.startsWith(prefix)) throw new Error('Invalid storage key');
