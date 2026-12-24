@@ -1,9 +1,10 @@
+import { APP_NAME } from '@expense-planner/shared';
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { Providers } from './providers';
 
 export const metadata: Metadata = {
-  title: 'Expense Planner',
+  title: APP_NAME,
   description: 'แอปวางแผนการเงินส่วนตัว',
 };
 

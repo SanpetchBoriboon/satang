@@ -1,4 +1,4 @@
-# Expense Planner
+# Satang
 
 Mobile-first personal finance planning app (Thai UI, THB, Asia/Bangkok).
 
@@ -31,6 +31,8 @@ docker compose up --build
 - API health: http://localhost:3001/health
 - Mongo: mongodb://localhost:27017
 
+หลังเพิ่มหรืออัปเดต dependency ให้รัน `docker compose up --build -V` เพื่อสร้าง image และ `node_modules` ใน container ใหม่ ข้อมูลใน MongoDB ไม่หาย
+
 พอร์ตทั้งหมดกำหนดที่ `.env` (`WEB_PORT` / `API_PORT` / `MONGO_PORT`) เป็นแหล่งเดียว และถูกใช้ทั้ง `docker compose` และ `pnpm dev` บน host
 
 หน้า Landing อยู่ที่ `/` และหน้าภาพรวมอยู่ที่ `/dashboard`; สถานะ API `/health` แสดงในโปรไฟล์
@@ -46,7 +48,25 @@ docker compose up --build
 
 ตัวแปร `NEXT_PUBLIC_*` เปิดเผยใน browser และฝังใน web build จึงห้ามใส่ secrets และต้อง build ใหม่เมื่อเปลี่ยนค่า `prod` ไม่ใช่การป้องกันข้อมูล: backend auth และการจำกัดสิทธิ์ยังไม่เสร็จ จึงไม่ควร deploy เพื่อเก็บข้อมูลจริง
 
-ใช้บัญชี email/password และ session ใน MongoDB; รหัสผ่านเก็บเป็น Argon2 hash และ session cookie เป็น HttpOnly ข้อมูลการเงินเก็บใน MongoDB แยกตามบัญชี ปุ่ม Google / Apple / Facebook ยังไม่เชื่อมผู้ให้บริการจริง
+ใช้บัญชี email/password และ session ใน MongoDB; รหัสผ่านเก็บเป็น Argon2 hash และ session cookie เป็น HttpOnly ข้อมูลการเงินเก็บใน MongoDB แยกตามบัญชี เข้าสู่ระบบด้วย Google ได้เมื่อตั้งค่า Firebase แล้ว
+
+## เข้าสู่ระบบด้วย Google (Firebase)
+
+Firebase ใช้ยืนยันบัญชี Google เท่านั้น API ตรวจ ID token แล้วสร้าง session ของตัวเอง ไม่ต้องใช้ service account
+
+**ในเครื่อง** ใช้ Firebase Emulator (service `firebase` ใน `docker-compose.yml` พอร์ต 9099) ค่าใน `.env.example` พร้อมใช้ ไม่ต้องมีโปรเจกต์ Firebase กดปุ่ม Google แล้วเลือก "Add new account" เพื่อสร้างบัญชีทดสอบได้เลย หากรัน `pnpm dev` ให้เปิด Emulator ด้วย `docker compose up -d firebase` ชื่อโปรเจกต์ต้องขึ้นต้นด้วย `demo-` เพราะ API ยอมรับ token ที่ไม่มีลายเซ็นของ Emulator เฉพาะโปรเจกต์แบบนี้ และไม่รับเลยเมื่อ `NODE_ENV=production`
+
+**Production** ใช้โปรเจกต์จริง:
+
+1. เปิด Authentication > Sign-in method > Google ใน [Firebase console](https://console.firebase.google.com)
+2. ใส่ค่าของ Web app จาก Project settings ใน environment ของ production: `NEXT_PUBLIC_FIREBASE_API_KEY` (`apiKey`), `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` (`authDomain`) และ `FIREBASE_PROJECT_ID` (`projectId`)
+3. เพิ่มโดเมนของเว็บใน Authentication > Settings > Authorized domains
+
+ถ้าไม่ใส่ค่า ปุ่ม Google จะไม่แสดง หากอีเมล Google ตรงกับบัญชีที่มีอยู่ ต้องใส่รหัสผ่านเดิมหนึ่งครั้งเพื่อเชื่อม เพราะอีเมลของบัญชีรหัสผ่านยังไม่ผ่านการยืนยัน
+
+## ฐานข้อมูล production (MongoDB Atlas)
+
+ในเครื่องใช้ MongoDB ของ Docker Compose ส่วน production ใช้ Atlas ฐานชื่อ `satang` โดยตั้ง `MONGODB_URI` ผ่าน `fly secrets` ตามรูปแบบใน `.env.production.example` ห้าม commit ค่าจริง API จะไม่เริ่มทำงานใน production หากไม่ได้ตั้งค่านี้
 
 ## Quick start (local, without Docker)
 
@@ -83,7 +103,7 @@ docker compose -f docker-compose.transactions.yml down
 
 Replica set นี้ไม่เชื่อมกับฐานข้อมูลหลัก และเปิดพอร์ตเฉพาะ localhost
 
-`mongo` ใน `docker-compose.yml` เป็น single-node replica set (`satang`) และตั้งค่าตัวเองอัตโนมัติครั้งแรกที่เริ่ม จึงต้องใส่ `directConnection=true` ใน `MONGODB_URI` ชุดนี้ใช้สำหรับพัฒนา ไม่ใช่การตั้งค่า production หรือระบบสำรอง ห้ามใช้ `docker compose down -v` เพราะจะลบ volume ข้อมูล หากใช้ฐานเดิมที่เป็น standalone ให้สำรองก่อนแล้วสั่ง `docker compose up -d mongo` ข้อมูลใน volume เดิมจะยังอยู่ ส่วน `docker-compose.replica.yml` เป็น replica set แยกสำหรับทดสอบ
+`mongo` ใน `docker-compose.yml` เป็น single-node replica set (`satang`) และตั้งค่าตัวเองอัตโนมัติครั้งแรกที่เริ่ม จึงต้องใส่ `directConnection=true` ใน `MONGODB_URI` ชุดนี้ใช้สำหรับพัฒนา ไม่ใช่การตั้งค่า production หรือระบบสำรอง ห้ามใช้ `docker compose down -v` เพราะจะลบ volume ข้อมูล (volume ใช้ชื่อเดิม `expense-planner_mongo-data` และเปิดพอร์ต MongoDB เฉพาะ localhost) หากใช้ฐานเดิมที่เป็น standalone ให้สำรองก่อนแล้วสั่ง `docker compose up -d mongo` ข้อมูลใน volume เดิมจะยังอยู่ ส่วน `docker-compose.replica.yml` เป็น replica set แยกสำหรับทดสอบ
 
 ## Scripts
 
@@ -142,7 +162,7 @@ AGENTS.md         Ponytail working agreement
 - Phase B3 — Subscriptions + Calendar ✅
 - Phase B4 — Loans / installments / statements ✅
 - Phase B5 — Investments ✅
-- Phase B6 — Social login + fly.io deploy
+- Phase B6 — Google sign-in ผ่าน Firebase ✅ / fly.io deploy + MongoDB Atlas (ยังไม่เสร็จ)
 
 ยอดบนหน้าภาพรวม ปฏิทิน และเครื่องคำนวณใช้ฟังก์ชันใน `packages/shared` กับข้อมูลจาก API เหล่านี้ จึงไม่มี endpoint แยก
 

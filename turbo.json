@@ -3,7 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "env": ["NEXT_PUBLIC_APP_ZONE", "NEXT_PUBLIC_API_URL", "API_INTERNAL_URL", "API_PORT"],
+      "env": ["NEXT_PUBLIC_APP_ZONE", "NEXT_PUBLIC_API_URL", "API_INTERNAL_URL", "API_PORT", "NEXT_PUBLIC_FIREBASE_API_KEY", "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN", "NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
     "dev": {
@@ -18,7 +18,11 @@
         "API_INTERNAL_URL",
         "MONGODB_URI",
         "CORS_ORIGIN",
-        "SESSION_SECRET"
+        "SESSION_SECRET",
+        "FIREBASE_PROJECT_ID",
+        "NEXT_PUBLIC_FIREBASE_API_KEY",
+        "NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN",
+        "NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL"
       ]
     },
     "typecheck": {

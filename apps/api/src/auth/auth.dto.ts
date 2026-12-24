@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsString, Length, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, Length, MaxLength, MinLength } from 'class-validator';
 
 export class LoginDto {
   @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
@@ -10,6 +10,18 @@ export class LoginDto {
   @IsString()
   @Length(1, 128)
   password!: string;
+}
+
+export class GoogleLoginDto {
+  @IsString()
+  @Length(1, 8192)
+  idToken!: string;
+
+  /** รหัสผ่านเดิม — ใช้เฉพาะตอนเชื่อม Google กับบัญชีที่มีอยู่แล้ว */
+  @IsOptional()
+  @IsString()
+  @Length(1, 128)
+  password?: string;
 }
 
 export class RegisterDto extends LoginDto {

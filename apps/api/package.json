@@ -8,7 +8,7 @@
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "pnpm build && node --test test/finance.test.cjs",
-    "test:integration": "node --test test/auth.test.cjs test/finance.integration.test.cjs test/finance-api.integration.test.cjs",
+    "test:integration": "node --test test/auth.test.cjs test/google-auth.test.cjs test/finance.integration.test.cjs test/finance-api.integration.test.cjs",
     "test:transactions": "node --test test/finance-transactions.integration.test.cjs",
     "clean": "rm -rf dist"
   },
@@ -25,6 +25,7 @@
     "class-validator": "^0.14.1",
     "connect-mongo": "^5.1.0",
     "express-session": "^1.18.1",
+    "jose": "^5.10.0",
     "mongoose": "^8.9.2",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1"

@@ -21,3 +21,21 @@ export async function logout(): Promise<void> {
   const response = await fetch('/api/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
   if (!response.ok && response.status !== 401) throw new Error('ออกจากระบบไม่สำเร็จ กรุณาลองใหม่');
 }
+
+/** อีเมลของ Google ตรงกับบัญชีที่มีอยู่ ต้องยืนยันรหัสผ่านเดิมก่อนเชื่อม */
+export class LinkRequiredError extends Error {}
+
+export async function googleLogin(idToken: string, password?: string): Promise<AuthUser> {
+  const response = await fetch('/api/auth/google', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ idToken, password }),
+    cache: 'no-store',
+  });
+  if (response.ok) return response.json() as Promise<AuthUser>;
+  if (response.status === 429) throw new Error('ทำรายการบ่อยเกินไป กรุณาลองใหม่ภายหลัง');
+  const body = await response.json().catch(() => null) as { code?: unknown; message?: unknown } | null;
+  if (body?.code === 'LINK_REQUIRED') throw new LinkRequiredError();
+  if ([401, 409, 503].includes(response.status) && typeof body?.message === 'string') throw new Error(body.message);
+  throw new Error('เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่');
+}

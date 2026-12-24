@@ -8,8 +8,12 @@ export class User {
   @Prop({ required: true, unique: true, lowercase: true, trim: true, maxlength: 254 })
   email!: string;
 
-  @Prop({ required: true, select: false })
-  passwordHash!: string;
+  /** ไม่มี = บัญชีที่สมัครด้วย Google และเข้าด้วยรหัสผ่านไม่ได้ */
+  @Prop({ select: false })
+  passwordHash?: string;
+
+  @Prop({ unique: true, sparse: true, select: false })
+  firebaseUid?: string;
 
   @Prop({ default: false })
   financeImported!: boolean;

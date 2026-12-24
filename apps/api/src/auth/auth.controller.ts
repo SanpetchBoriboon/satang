@@ -2,7 +2,7 @@ import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { AuthGuard } from './auth.guard';
-import { LoginDto, RegisterDto } from './auth.dto';
+import { GoogleLoginDto, LoginDto, RegisterDto } from './auth.dto';
 import { AuthService } from './auth.service';
 
 @Controller('auth')
@@ -22,6 +22,14 @@ export class AuthController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async login(@Body() input: LoginDto, @Req() req: Request) {
     const user = await this.auth.login(input);
+    await this.startSession(req, user.id);
+    return user;
+  }
+
+  @Post('google')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  async google(@Body() input: GoogleLoginDto, @Req() req: Request) {
+    const user = await this.auth.loginWithGoogle(input);
     await this.startSession(req, user.id);
     return user;
   }

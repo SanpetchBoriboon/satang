@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const APP_NAME = 'Expense Planner';
+export const APP_NAME = 'Satang';
 
 export type DbState = 'disconnected' | 'connected' | 'connecting' | 'disconnecting' | 'unknown';
 

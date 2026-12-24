@@ -1,4 +1,4 @@
-name: expense-planner
+name: satang
 
 services:
   mongo:
@@ -8,7 +8,7 @@ services:
     command: ["mongod", "--replSet", "satang", "--bind_ip_all"]
     ports:
       # ponytail: host port override ได้เผื่อ 27017 ถูกใช้ -> ปกติไม่ต้องตั้งค่า
-      - "${MONGO_PORT:-27017}:27017"
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -17,6 +17,28 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # Firebase Emulator สำหรับ Google sign-in ในเครื่อง ไม่ติดต่อโปรเจกต์จริง
+  firebase:
+    build:
+      dockerfile_inline: |
+        FROM node:22-alpine
+        RUN npm install -g firebase-tools@16.0.1
+    restart: unless-stopped
+    init: true
+    working_dir: /emulator
+    command: firebase emulators:start --only auth --project demo-satang --import=/data/auth --export-on-exit=/data/auth
+    ports:
+      - "127.0.0.1:9099:9099"
+    volumes:
+      - ./firebase.json:/emulator/firebase.json:ro
+      # เก็บบัญชีทดสอบไว้ข้ามการ restart
+      - firebase-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9099/"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
   api:
     build:
@@ -31,6 +53,7 @@ services:
       MONGODB_URI: mongodb://mongo:27017/expense_planner?directConnection=true
       CORS_ORIGIN: "http://localhost:${WEB_PORT:-3000}"
       SESSION_SECRET: "${SESSION_SECRET:-}"
+      FIREBASE_PROJECT_ID: "${FIREBASE_PROJECT_ID:-}"
       # hot reload บน bind mount (macOS)
       CHOKIDAR_USEPOLLING: "true"
     ports:
@@ -59,6 +82,9 @@ services:
       NEXT_PUBLIC_APP_ZONE: "${NEXT_PUBLIC_APP_ZONE:-prod}"
       NEXT_PUBLIC_API_URL: "http://localhost:${API_PORT:-3001}"
       API_INTERNAL_URL: "http://api:${API_PORT:-3001}"
+      NEXT_PUBLIC_FIREBASE_API_KEY: "${NEXT_PUBLIC_FIREBASE_API_KEY:-}"
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:-}"
+      NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL: "${NEXT_PUBLIC_FIREBASE_AUTH_EMULATOR_URL:-}"
       # hot reload บน bind mount (macOS)
       WATCHPACK_POLLING: "true"
       CHOKIDAR_USEPOLLING: "true"
@@ -75,3 +101,6 @@ services:
 
 volumes:
   mongo-data:
+    # ชื่อเดิมก่อนเปลี่ยนชื่อแอป -> คงไว้เพราะเก็บบัญชีและข้อมูลการเงินอยู่
+    name: expense-planner_mongo-data
+  firebase-data:

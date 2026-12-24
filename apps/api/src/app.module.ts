@@ -11,7 +11,10 @@ import { FinanceModule } from './finance/finance.module';
     MongooseModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        uri: config.get<string>('MONGODB_URI', 'mongodb://localhost:27017/expense_planner'),
+        // production ต้องระบุ Atlas เอง ไม่ fallback ไปฐานในเครื่อง
+        uri: config.get('NODE_ENV') === 'production'
+          ? config.getOrThrow<string>('MONGODB_URI')
+          : config.get<string>('MONGODB_URI', 'mongodb://localhost:27017/expense_planner'),
       }),
     }),
     HealthModule,
