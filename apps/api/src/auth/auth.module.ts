@@ -13,6 +13,6 @@ import { User, UserSchema } from './user.schema';
   ],
   controllers: [AuthController],
   providers: [AuthService, AuthGuard],
-  exports: [AuthGuard],
+  exports: [AuthGuard, MongooseModule],
 })
 export class AuthModule {}

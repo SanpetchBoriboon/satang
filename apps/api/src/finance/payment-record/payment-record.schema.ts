@@ -1,5 +1,5 @@
 import { PaymentRecordSchema } from '@expense-planner/shared';
-import { domainId, financeSchema } from './finance-schema';
+import { domainId, financeSchema } from '../common/finance-schema';
 
 export const PaymentRecordMongoSchema = financeSchema({
   id: domainId,

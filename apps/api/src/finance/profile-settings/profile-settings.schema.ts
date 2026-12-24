@@ -1,5 +1,5 @@
 import { ProfileSettingsSchema } from '@expense-planner/shared';
-import { financeSchema } from './finance-schema';
+import { financeSchema } from '../common/finance-schema';
 
 export const ProfileSettingsMongoSchema = financeSchema({
   monthlyIncomeSatang: { type: Number, required: true },

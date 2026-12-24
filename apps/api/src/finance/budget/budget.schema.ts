@@ -1,5 +1,5 @@
 import { BudgetSchema } from '@expense-planner/shared';
-import { financeSchema } from './finance-schema';
+import { financeSchema } from '../common/finance-schema';
 
 export const BudgetMongoSchema = financeSchema({
   category: { type: String, required: true, trim: true },

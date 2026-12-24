@@ -1,5 +1,5 @@
 import { TransactionSchema } from '@expense-planner/shared';
-import { domainId, financeSchema } from './finance-schema';
+import { domainId, financeSchema } from '../common/finance-schema';
 
 export const TransactionMongoSchema = financeSchema({
   id: domainId,
@@ -9,6 +9,7 @@ export const TransactionMongoSchema = financeSchema({
   date: { type: String, required: true },
   amountSatang: { type: Number, required: true },
   investmentPlanId: String,
+  sourceKind: { type: String, enum: ['manual', 'payment', 'investment'] },
 }, TransactionSchema);
 TransactionMongoSchema.index({ userId: 1, date: -1 });
 TransactionMongoSchema.index({ userId: 1, investmentPlanId: 1, date: 1 });

@@ -1,8 +1,18 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from '../auth/auth.module';
-import { FinanceController } from './finance.controller';
-import { FinanceService } from './finance.service';
+import { BankController } from './bank/bank.controller';
+import { BudgetController } from './budget/budget.controller';
+import { BudgetService } from './budget/budget.service';
+import { CategoryController } from './category/category.controller';
+import { CategoryService } from './category/category.service';
+import { FinanceWriteService } from './common/finance-write.service';
+import { PaymentMethodController } from './payment-method/payment-method.controller';
+import { PaymentMethodService } from './payment-method/payment-method.service';
+import { ProfileSettingsController } from './profile-settings/profile-settings.controller';
+import { ProfileSettingsService } from './profile-settings/profile-settings.service';
+import { TransactionController } from './transaction/transaction.controller';
+import { TransactionService } from './transaction/transaction.service';
 import {
   BudgetMongoSchema,
   CategoryMongoSchema,
@@ -29,8 +39,8 @@ import {
     { name: 'InvestmentPlan', schema: InvestmentPlanMongoSchema },
     { name: 'PaymentRecord', schema: PaymentRecordMongoSchema },
   ])],
-  controllers: [FinanceController],
-  providers: [FinanceService],
+  controllers: [BankController, BudgetController, CategoryController, PaymentMethodController, ProfileSettingsController, TransactionController],
+  providers: [FinanceWriteService, BudgetService, CategoryService, PaymentMethodService, ProfileSettingsService, TransactionService],
   exports: [MongooseModule],
 })
 export class FinanceModule {}

@@ -1,0 +1,95 @@
+import { ConflictException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { TransactionSchema } from '@expense-planner/shared';
+import type { Transaction } from '@expense-planner/shared';
+import { randomUUID } from 'node:crypto';
+import { Model, type ClientSession } from 'mongoose';
+import { CategoryService } from '../category/category.service';
+import { FinanceWriteService } from '../common/finance-write.service';
+import { expectedVersion, handleWriteError, parseInput, type Owned } from '../common/finance-utils';
+
+type OwnedTransaction = Owned<Transaction> & { sourceKind?: 'manual' | 'payment' | 'investment' };
+
+@Injectable()
+export class TransactionService implements OnModuleInit {
+  constructor(
+    @InjectModel('Transaction') private readonly transactionModel: Model<OwnedTransaction>,
+    private readonly categories: CategoryService,
+    private readonly writes: FinanceWriteService,
+  ) {}
+
+  async onModuleInit() {
+    await this.transactionModel.init();
+  }
+
+  async transactions(userId: string) {
+    const records = await this.transactionModel.find({ userId }).sort({ date: -1, _id: -1 });
+    return records.map((record) => TransactionSchema.parse(record.toObject()));
+  }
+
+  private async validateTransactionCategory(userId: string, data: Transaction, session: ClientSession | null) {
+    const kind = data.amountSatang > 0 ? 'income' : 'expense';
+    const category = await this.categories.findCategory(userId, data.category, kind, undefined, session);
+    if (data.subcategory) await this.categories.findCategory(userId, data.subcategory, kind, category.name, session);
+  }
+
+  async createTransaction(userId: string, body: unknown) {
+    const data = parseInput(body, ['name', 'category', 'subcategory', 'date', 'amountSatang'], TransactionSchema, randomUUID());
+    try {
+      return await this.writes.run(userId, async (session) => {
+        await this.validateTransactionCategory(userId, data, session);
+        const record = new this.transactionModel({ ...data, userId, sourceKind: 'manual' });
+        await record.save({ session });
+        return TransactionSchema.parse(record.toObject());
+      });
+    } catch (error) {
+      return handleWriteError(error);
+    }
+  }
+
+  async transaction(userId: string, id: string) {
+    const record = await this.transactionModel.findOne({ userId, id });
+    if (!record) throw new NotFoundException();
+    return { data: TransactionSchema.parse(record.toObject()), version: record.__v };
+  }
+
+  async updateTransaction(userId: string, id: string, ifMatch: string | undefined, body: unknown) {
+    const version = expectedVersion(ifMatch);
+    const data = parseInput(body, ['name', 'category', 'subcategory', 'date', 'amountSatang'], TransactionSchema, id);
+    try {
+      return await this.writes.run(userId, async (session) => {
+        const record = await this.transactionModel.findOne({ userId, id }).session(session);
+        if (!record) throw new NotFoundException();
+        if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
+        if (record.sourceKind !== 'manual' || record.investmentPlanId) {
+          throw new ConflictException('Only manual transactions can be changed here');
+        }
+        await this.validateTransactionCategory(userId, data, session);
+        record.set({ name: data.name, category: data.category, subcategory: data.subcategory, date: data.date, amountSatang: data.amountSatang });
+        await record.save({ session });
+        return { data: TransactionSchema.parse(record.toObject()), version: record.__v };
+      });
+    } catch (error) {
+      return handleWriteError(error);
+    }
+  }
+
+  async deleteTransaction(userId: string, id: string, ifMatch: string | undefined) {
+    const version = expectedVersion(ifMatch);
+    try {
+      return await this.writes.run(userId, async (session) => {
+        const record = await this.transactionModel.findOne({ userId, id }).session(session);
+        if (!record) throw new NotFoundException();
+        if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
+        if (record.sourceKind !== 'manual' || record.investmentPlanId) {
+          throw new ConflictException('Only manual transactions can be changed here');
+        }
+        const result = await this.transactionModel.deleteOne({ userId, id, __v: version }).session(session);
+        if (result.deletedCount !== 1) throw new ConflictException('Record changed; reload and try again');
+        return { ok: true };
+      });
+    } catch (error) {
+      return handleWriteError(error);
+    }
+  }
+}

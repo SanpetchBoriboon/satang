@@ -1,6 +1,6 @@
 import { Schema } from 'mongoose';
 import { InvestmentPlanSchema } from '@expense-planner/shared';
-import { domainId, financeSchema } from './finance-schema';
+import { domainId, financeSchema } from '../common/finance-schema';
 
 const valuationSchema = new Schema({
   date: { type: String, required: true },

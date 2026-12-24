@@ -1,6 +1,6 @@
 import { Schema } from 'mongoose';
 import { DebtSchema } from '@expense-planner/shared';
-import { domainId, financeSchema } from './finance-schema';
+import { domainId, financeSchema } from '../common/finance-schema';
 
 const interestCalibrationSchema = new Schema({
   balanceSatang: { type: Number, required: true },

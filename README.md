@@ -83,6 +83,15 @@ docker compose -f docker-compose.transactions.yml down
 
 Replica set นี้ไม่เชื่อมกับฐานข้อมูลหลักหรือย้ายบัญชี และเปิดพอร์ตเฉพาะ localhost การเชื่อมระบบจริงยังต้องวางแผนสำรองและย้ายข้อมูลแยกต่างหาก
 
+สำหรับเตรียมฐานข้อมูล local แยกที่เก็บข้อมูลข้ามการ restart มี `docker-compose.replica.yml` ซึ่งใช้ volume แยกจากฐานข้อมูลเดิมและเปิดพอร์ตเฉพาะ localhost ชุดนี้เป็น single-node replica set สำหรับพัฒนา ไม่ใช่การตั้งค่า production และยังไม่มีการคัดลอกบัญชีหรือข้อมูลเดิม:
+
+```bash
+docker compose -f docker-compose.replica.yml up -d --wait
+docker compose -f docker-compose.replica.yml exec -T mongo mongosh --quiet --eval 'rs.initiate({_id:"satang-local",members:[{_id:0,host:"localhost:27017"}]})'
+```
+
+สั่ง `rs.initiate` เฉพาะครั้งแรก พอร์ต host เริ่มต้นคือ `27019` (เปลี่ยนด้วย `MONGO_REPLICA_PORT`) และเมื่อเชื่อมจาก host ต้องใช้ `directConnection=true` เช่น `mongodb://127.0.0.1:27019/expense_planner?directConnection=true` ห้ามเปลี่ยนการเชื่อมต่อของแอปจนกว่าจะสำรอง คัดลอก และตรวจสอบข้อมูลพร้อมยืนยันการสลับ ห้ามใช้ `down -v` เพราะจะลบ volume ของ replica set นี้
+
 ## Scripts
 
 | Command | What it does |
@@ -137,7 +146,7 @@ AGENTS.md         Ponytail working agreement
 ### Track B — Backend (NestJS + MongoDB) แล้วสลับ browser storage เป็น API
 
 - Phase B1 — Auth (email + password) + user-scoped guards → ต่อหน้า login / register (local; production ยังไม่พร้อม)
-- Phase B2 — Banks + payment methods + transactions + categories: API ชุดแรกแล้ว; ยังไม่เชื่อม UI หรือย้าย browser storage ของ A1
+- Phase B2 — Banks + payment methods + transactions + categories: เชื่อมหน้าธนาคารแล้ว; ข้อมูลการเงินอื่นยังไม่เชื่อม UI หรือย้าย browser storage ของ A1
 - Phase B3 — Subscriptions + Calendar → แทน browser storage ของ A2
 - Phase B4 — Loans / installments / statements → แทน browser storage ของ A3
 - Phase B5 — Investments → แทน browser storage ของ A4
@@ -145,7 +154,9 @@ AGENTS.md         Ponytail working agreement
 
 ### MongoDB schemas สำหรับระบบหลัก
 
-API ลงทะเบียน schema ของหมวดหมู่, วิธีจ่าย, รายการ, งบประมาณ, รายรับในโปรไฟล์, รายการประจำ, หนี้, ใบแจ้งยอด, แผนลงทุน/มูลค่าประเมิน และประวัติชำระ โดยแยกไฟล์ตามโดเมนใน `apps/api/src/finance/schemas/`; บัญชีผู้ใช้อยู่ใน auth ส่วนรายชื่อธนาคารและผู้ให้บริการยังเป็นข้อมูลอ้างอิงใน shared และปฏิทิน/เครื่องคำนวณเป็นมุมมองหรือผลคำนวณ ไม่ใช่ collection ใหม่
+API ลงทะเบียน schema ของหมวดหมู่, วิธีจ่าย, รายการ, งบประมาณ, รายรับในโปรไฟล์, รายการประจำ, หนี้, ใบแจ้งยอด, แผนลงทุน/มูลค่าประเมิน และประวัติชำระ โดยแยกไฟล์ไว้ในโฟลเดอร์ของแต่ละโดเมนภายใต้ `apps/api/src/finance/`; บัญชีผู้ใช้อยู่ใน auth ส่วนรายชื่อธนาคารและผู้ให้บริการยังเป็นข้อมูลอ้างอิงใน shared และปฏิทิน/เครื่องคำนวณเป็นมุมมองหรือผลคำนวณ ไม่ใช่ collection ใหม่
+
+Controller, service และ schema ของแต่ละโดเมนอยู่ในโฟลเดอร์เดียวกัน ส่วน `common/finance-write.service.ts` ใช้ transaction ร่วมกันเพื่อประสานการเขียนของบัญชีเดียวกัน schema ที่ยังไม่มี API ยังไม่มี controller หรือ service
 
 - ทุกข้อมูลการเงินมี `userId` และ index แยกตามเจ้าของ; ID ของ entity ยังคงเป็น string ตาม shared schema ส่วนเงินเป็นจำนวนเต็ม satang ภายในช่วง safe integer วันที่เป็น `YYYY-MM-DD` และมูลค่าประเมินฝังอยู่ในแผนลงทุน
 - ชื่อหมวดไม่ซ้ำกันต่อผู้ใช้หลัง trim, normalize NFC และ lowercase; งบไม่ซ้ำต่อหมวด และใบแจ้งยอดไม่ซ้ำต่อหนี้/รอบบิลในบัญชีเดียวกัน
@@ -162,12 +173,18 @@ API เหล่านี้ต้องมี session จากบัญชี�
 | `GET /finance/banks` | รายชื่อธนาคารอ้างอิงจาก shared |
 | `GET /finance/categories` | หมวดหมู่ของบัญชี เริ่มต้นเป็นรายการว่าง |
 | `POST /finance/categories` | เพิ่มหมวดด้วย `name`, `kind` และ `parent` (ไม่บังคับ); หมวดย่อยต้องอ้างชื่อหมวดหลักชนิดเดียวกันของบัญชี |
+| `GET /finance/categories/:id` | หมวดของบัญชีในรูป `{ data, version }` |
+| `PUT /finance/categories/:id` | แก้ด้วย field เหมือน POST และ `If-Match: "version"`; ปฏิเสธหากหมวดถูกอ้างอิง |
+| `DELETE /finance/categories/:id` | ลบด้วย `If-Match: "version"`; ปฏิเสธหากหมวดถูกอ้างอิง |
 | `GET /finance/payment-methods` | วิธีจ่ายของบัญชี แต่ละรายการอยู่ในรูป `{ data, version }` |
 | `POST /finance/payment-methods` | เพิ่มวิธีจ่ายด้วย `name`, `detail`, `kind` และ `bankCode` (ตามชนิด) คืน `{ data, version }` |
 | `PUT /finance/payment-methods/:id` | แทนข้อมูลทั้งรายการด้วย field เหมือน POST และส่ง header `If-Match: "version"` เช่น `"0"` |
 | `DELETE /finance/payment-methods/:id` | ลบด้วย `If-Match: "version"`; ไม่ลบหากรายการประจำอ้างถึง |
 | `GET /finance/transactions` | รายการของบัญชี เรียงวันที่ใหม่ก่อน |
 | `POST /finance/transactions` | เพิ่มด้วย `name`, `category`, `date`, `amountSatang` และ `subcategory` (ไม่บังคับ); หมวดและหมวดย่อยต้องเป็นของบัญชีและตรงกับชนิดรายรับ/รายจ่าย |
+| `GET /finance/transactions/:id` | รายการของบัญชีในรูป `{ data, version }` |
+| `PUT /finance/transactions/:id` | แทนข้อมูลด้วย field เหมือน POST และส่ง `If-Match: "version"` |
+| `DELETE /finance/transactions/:id` | ลบด้วย `If-Match: "version"` |
 | `GET /finance/budgets` | งบของบัญชี แต่ละรายการอยู่ในรูป `{ data, version }` |
 | `POST /finance/budgets` | ตั้งงบด้วย `category` และ `limitSatang`; หมวดต้องเป็นหมวดรายจ่ายของบัญชี |
 | `PUT /finance/budgets/:category` | แก้งบด้วย `category` เดิมและ `limitSatang`; ส่ง `If-Match: "version"` |
@@ -178,4 +195,6 @@ API เหล่านี้ต้องมี session จากบัญชี�
 
 การแก้ไขหรือลบด้วย version เก่าตอบ `409` ให้โหลดข้อมูลใหม่ก่อนลองอีกครั้ง ส่วนข้อมูลไม่ถูกต้องหรือ field เกินตอบ `400` และรายการของผู้อื่นตอบ `404` สำหรับหมวดที่เป็นภาษาไทยให้ URL-encode ค่า `:category` ห้ามส่งเลขบัญชี/บัตรเต็มหรือ CVV ในทุก field โดย API จำกัดเลขในแต่ละ field ของวิธีจ่ายไม่เกิน 4 หลักและปฏิเสธ field ที่ไม่รู้จัก ข้อจำกัดนี้ไม่สามารถแยก CVV ที่ส่งเป็นตัวเลขอย่างเดียวจากเลขท้ายได้ ผู้เรียกต้องไม่ส่ง CVV
 
-UI ยังใช้ browser storage และ API ไม่ได้อ่าน ย้าย หรือลบข้อมูลเดิม หมวดมาตรฐานยังไม่ถูกสร้างใน API อัตโนมัติ รายการเชื่อมแผนลงทุนยังเพิ่มผ่าน API นี้ไม่ได้ และยังไม่มี API สำหรับแก้ไข/ลบหมวดหรือรายการ ก่อนเชื่อม UI ต้องออกแบบการย้ายข้อมูล การแบ่งหน้า และการเขียนหลายโดเมนแบบ atomic รวมถึงป้องกันการลบวิธีจ่ายพร้อมกับสร้างรายการประจำใน B3
+การแก้ไข/ลบหมวดต้องใช้ MongoDB replica set หรือ sharded cluster หากเป็น standalone จะตอบ `503` เพื่อป้องกันการลบชนกับการสร้างรายการ หมวดจะถูกป้องกันเมื่อมีหมวดย่อย รายการ งบ หนี้ หรือรายการประจำอ้างอิง บน replica set คำสั่งเขียนข้อมูลการเงินของบัญชีเดียวกันทำงานผ่าน transaction ที่ประสานบนบัญชี ใน phase ถัดไปทุกคำสั่งเขียนและการนำเข้าต้องใช้กลไกเดียวกัน
+
+หน้าธนาคารอ่านรายชื่อจาก API แล้ว ส่วนข้อมูลการเงินอื่นใน UI ยังใช้ browser storage และ API ไม่ได้อ่าน ย้าย หรือลบข้อมูลเดิม หมวดมาตรฐานยังไม่ถูกสร้างใน API อัตโนมัติ การแก้ไขหรือลบรายการทั่วไปอนุญาตเฉพาะรายการที่สร้างแบบ manual ผ่าน API นี้ รายการจากการชำระ การลงทุน หรือรายการเก่าที่ไม่ทราบที่มาจะถูกปฏิเสธเพื่อไม่ให้ข้อมูลที่เกี่ยวข้องคลาดเคลื่อน ก่อนเชื่อม UI ต้องออกแบบการย้ายข้อมูล การแบ่งหน้า และการเขียนหลายโดเมนแบบ atomic รวมถึงป้องกันการลบวิธีจ่ายพร้อมกับสร้างรายการประจำใน B3

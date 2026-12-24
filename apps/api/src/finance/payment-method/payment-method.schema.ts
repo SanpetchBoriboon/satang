@@ -1,5 +1,5 @@
 import { PaymentMethodSchema } from '@expense-planner/shared';
-import { domainId, financeSchema } from './finance-schema';
+import { domainId, financeSchema } from '../common/finance-schema';
 
 export const PaymentMethodMongoSchema = financeSchema({
   id: domainId,

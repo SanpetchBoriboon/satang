@@ -4,7 +4,7 @@ const { spawn } = require('node:child_process');
 const { randomUUID, randomBytes } = require('node:crypto');
 const net = require('node:net');
 const mongoose = require('mongoose');
-const { RecurringItemMongoSchema } = require('../dist/finance/finance.schemas');
+const { DebtMongoSchema, RecurringItemMongoSchema, TransactionMongoSchema } = require('../dist/finance/finance.schemas');
 
 test('finance API enforces account isolation, validation, origin and version checks', async (t) => {
   if (!process.env.MONGODB_URI_TEST) throw new Error('Set MONGODB_URI_TEST to a MongoDB server for integration testing');
@@ -73,10 +73,107 @@ test('finance API enforces account isolation, validation, origin and version che
   assert.equal(createdCategory.userId, undefined);
   assert.equal((await write('categories', first.cookie, { name: ' food ', kind: 'expense' })).status, 409);
   assert.equal((await write('categories', second.cookie, { name: 'Food', kind: 'expense' })).status, 201);
-  assert.equal((await write('categories', first.cookie, { name: 'Coffee', kind: 'expense', parent: 'Food' })).status, 201);
+  const coffeeResponse = await write('categories', first.cookie, { name: 'Coffee', kind: 'expense', parent: 'Food' });
+  assert.equal(coffeeResponse.status, 201);
+  const coffee = await coffeeResponse.json();
   assert.equal((await write('categories', second.cookie, { name: 'Private', kind: 'expense' })).status, 201);
   assert.equal((await write('categories', first.cookie, { name: 'อาหาร', kind: 'expense' })).status, 201);
   assert.equal((await write('categories', first.cookie, { name: 'Salary', kind: 'income' })).status, 201);
+
+  const probe = await mongoose.createConnection(uri.toString()).asPromise();
+  const hello = await probe.db.admin().command({ hello: 1 });
+  const supportsTransactions = Boolean(hello.setName) || hello.msg === 'isdbgrid';
+  await probe.close();
+  const categoryPath = `finance/categories/${createdCategory.id}`;
+  assert.equal((await request(categoryPath, { cookie: second.cookie })).status, 404);
+  const categoryInfo = await (await request(categoryPath, { cookie: first.cookie })).json();
+  assert.equal(categoryInfo.data.name, 'Food');
+  if (supportsTransactions) {
+    const lockDb = await mongoose.createConnection(uri.toString()).asPromise();
+    const lockSession = await lockDb.startSession();
+    let waitingWrite;
+    try {
+      lockSession.startTransaction();
+      await lockDb.collection('users').updateOne({ _id: new mongoose.Types.ObjectId(first.user.id) }, { $inc: { __v: 1 } }, { session: lockSession });
+      waitingWrite = write('categories', first.cookie, { name: 'Serialized', kind: 'expense' });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      assert.equal(await lockDb.collection('categories').countDocuments({ userId: new mongoose.Types.ObjectId(first.user.id), name: 'Serialized' }), 0);
+      await lockSession.commitTransaction();
+      assert.equal((await waitingWrite).status, 201);
+    } finally {
+      if (lockSession.inTransaction()) await lockSession.abortTransaction();
+      if (waitingWrite) await waitingWrite;
+      await lockSession.endSession();
+      await lockDb.close();
+    }
+
+    const categoryVersion = `"${categoryInfo.version}"`;
+    assert.equal((await request(categoryPath, { method: 'PUT', cookie: first.cookie, version: categoryVersion, body: { name: 'Meals', kind: 'expense' } })).status, 409);
+    assert.equal((await request(categoryPath, { method: 'DELETE', cookie: first.cookie, version: categoryVersion })).status, 409);
+    const unused = await (await write('categories', first.cookie, { name: 'Unused', kind: 'expense' })).json();
+    const unusedPath = `finance/categories/${unused.id}`;
+    assert.equal((await request(unusedPath, { method: 'PUT', cookie: second.cookie, version: '"0"', body: { name: 'New', kind: 'expense' } })).status, 404);
+    assert.equal((await request(unusedPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: { name: 'Unused', kind: 'expense', parent: 'Unused' } })).status, 400);
+    const renamed = await request(unusedPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: { name: 'Renamed', kind: 'expense' } });
+    assert.equal(renamed.status, 200);
+    assert.equal((await renamed.json()).version, 1);
+    assert.equal((await request(unusedPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
+    assert.equal((await request(unusedPath, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, 200);
+
+    const referencedDb = await mongoose.createConnection(uri.toString()).asPromise();
+    try {
+      const RecurringFixture = referencedDb.model('RecurringItem', RecurringItemMongoSchema);
+      const DebtFixture = referencedDb.model('Debt', DebtMongoSchema);
+      for (const kind of ['budget', 'transaction', 'recurring', 'debt']) {
+        const name = `Used ${kind}`;
+        const created = await (await write('categories', first.cookie, { name, kind: 'expense' })).json();
+        if (kind === 'budget') assert.equal((await write('budgets', first.cookie, { category: name, limitSatang: 100 })).status, 201);
+        if (kind === 'transaction') assert.equal((await write('transactions', first.cookie, { name, category: name, date: '2026-12-24', amountSatang: -1 })).status, 201);
+        if (kind === 'recurring') await RecurringFixture.create({ userId: first.user.id, id: randomUUID(), name, category: name, amountSatang: 100, cycle: 'monthly', nextDueDate: '2026-12-24', autoPay: false });
+        if (kind === 'debt') await DebtFixture.create({ userId: first.user.id, id: randomUUID(), name, category: name, kind: 'loan', outstandingSatang: 100, totalSatang: 100, minPaymentSatang: 10, dueDate: '2026-12-24', bankCode: 'KBANK' });
+        const path = `finance/categories/${created.id}`;
+        const { version } = await (await request(path, { cookie: first.cookie })).json();
+        assert.equal((await request(path, { method: 'DELETE', cookie: first.cookie, version: `"${version}"` })).status, 409, kind);
+        assert.equal((await request(path, { method: 'PUT', cookie: first.cookie, version: `"${version}"`, body: { name: `Changed ${kind}`, kind: 'expense' } })).status, 409, kind);
+        if (kind === 'budget') assert.equal((await request(`finance/budgets/${encodeURIComponent(name)}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 200);
+        if (kind === 'transaction') {
+          const all = await (await request('finance/transactions', { cookie: first.cookie })).json();
+          const tx = all.find((item) => item.category === name);
+          assert.equal((await request(`finance/transactions/${tx.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 200);
+        }
+      }
+    } finally {
+      await referencedDb.close();
+    }
+
+    for (let i = 0; i < 5; i++) {
+      const name = `Race ${i}`;
+      const created = await (await write('categories', first.cookie, { name, kind: 'expense' })).json();
+      const [remove, create] = await Promise.all([
+        request(`finance/categories/${created.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' }),
+        write('transactions', first.cookie, { name: 'Race', category: name, date: '2026-12-24', amountSatang: -1 }),
+      ]);
+      assert.ok(
+        (remove.status === 200 && create.status === 400) || (remove.status === 409 && create.status === 201),
+        `Unexpected concurrent result: delete ${remove.status}, create ${create.status}`,
+      );
+      if (create.status === 201) {
+        const tx = await create.json();
+        assert.equal((await request(`finance/transactions/${tx.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 200);
+      }
+    }
+    const parent = await (await write('categories', first.cookie, { name: 'Race parent', kind: 'expense' })).json();
+    const [removeParent, createChild] = await Promise.all([
+      request(`finance/categories/${parent.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' }),
+      write('categories', first.cookie, { name: 'Race child', kind: 'expense', parent: 'Race parent' }),
+    ]);
+    assert.ok(
+      (removeParent.status === 200 && createChild.status === 400) || (removeParent.status === 409 && createChild.status === 201),
+      `Unexpected parent race result: delete ${removeParent.status}, create ${createChild.status}`,
+    );
+  } else {
+    assert.equal((await request(categoryPath, { method: 'DELETE', cookie: first.cookie, version: `"${categoryInfo.version}"` })).status, 503);
+  }
 
   assert.deepEqual(await (await request('finance/budgets', { cookie: first.cookie })).json(), []);
   assert.equal((await request('finance/budgets')).status, 401);
@@ -124,12 +221,39 @@ test('finance API enforces account isolation, validation, origin and version che
   assert.equal((await write('transactions', first.cookie, { ...transaction, category: 'Private' })).status, 400);
   assert.equal((await write('transactions', first.cookie, { ...transaction, subcategory: 'Private' })).status, 400);
   assert.equal((await write('transactions', first.cookie, { ...transaction, investmentPlanId: 'other' })).status, 400);
+  assert.equal((await write('transactions', first.cookie, { ...transaction, sourceKind: 'manual' })).status, 400);
   assert.equal((await write('transactions', first.cookie, { ...transaction, userId: second.user.id })).status, 400);
   const saved = await write('transactions', first.cookie, { ...transaction, subcategory: 'Coffee' });
   assert.equal(saved.status, 201);
-  assert.equal((await saved.json()).subcategory, 'Coffee');
+  const savedTransaction = await saved.json();
+  assert.equal(savedTransaction.subcategory, 'Coffee');
+  if (supportsTransactions) {
+    const coffeePath = `finance/categories/${coffee.id}`;
+    const { version } = await (await request(coffeePath, { cookie: first.cookie })).json();
+    assert.equal((await request(coffeePath, { method: 'DELETE', cookie: first.cookie, version: `"${version}"` })).status, 409);
+    assert.equal((await request(coffeePath, { method: 'PUT', cookie: first.cookie, version: `"${version}"`, body: { name: 'Coffee renamed', kind: 'expense', parent: 'Food' } })).status, 409);
+  }
   assert.equal((await (await request('finance/transactions', { cookie: first.cookie })).json()).length, 1);
   assert.deepEqual(await (await request('finance/transactions', { cookie: second.cookie })).json(), []);
+  const transactionPath = `finance/transactions/${savedTransaction.id}`;
+  assert.deepEqual(await (await request(transactionPath, { cookie: first.cookie })).json(), { data: savedTransaction, version: 0 });
+  assert.equal((await request(transactionPath, { cookie: second.cookie })).status, 404);
+  assert.equal((await request(transactionPath, { method: 'PUT', cookie: second.cookie, version: '"0"', body: transaction })).status, 404);
+  assert.equal((await request(transactionPath, { method: 'DELETE', cookie: second.cookie, version: '"0"' })).status, 404);
+  assert.equal((await request(transactionPath, { method: 'PUT', cookie: first.cookie, body: transaction })).status, 400);
+  assert.equal((await request(transactionPath, { method: 'DELETE', cookie: first.cookie, version: '0' })).status, 400);
+  assert.equal((await request(transactionPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: { ...transaction, sourceKind: 'payment' } })).status, 400);
+  assert.equal((await request(transactionPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: { ...transaction, category: 'Private' } })).status, 400);
+  const transactionUpdates = await Promise.all([-200, -300].map((amountSatang) =>
+    request(transactionPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: { ...transaction, amountSatang } }),
+  ));
+  assert.deepEqual(transactionUpdates.map((response) => response.status).sort(), [200, 409]);
+  const updatedTransaction = await (await request(transactionPath, { cookie: first.cookie })).json();
+  assert.equal(updatedTransaction.version, 1);
+  assert.equal(updatedTransaction.data.subcategory, undefined);
+  assert.equal((await request(transactionPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
+  assert.equal((await request(transactionPath, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, 200);
+  assert.equal((await request(transactionPath, { cookie: first.cookie })).status, 404);
 
   const method = { name: 'Card', detail: '•••• 1234', kind: 'card', bankCode: 'KBANK' };
   assert.equal((await write('payment-methods', first.cookie, { ...method, detail: '1234 5678 9012 3456' })).status, 400);
@@ -155,6 +279,20 @@ test('finance API enforces account isolation, validation, origin and version che
 
   const db = await mongoose.createConnection(uri.toString()).asPromise();
   const Recurring = db.model('RecurringItem', RecurringItemMongoSchema);
+  const Transaction = db.model('Transaction', TransactionMongoSchema);
+  const investmentId = randomUUID();
+  await Transaction.create({ ...transaction, userId: first.user.id, id: investmentId, investmentPlanId: 'plan', sourceKind: 'manual' });
+  const investmentPath = `finance/transactions/${investmentId}`;
+  assert.equal((await request(investmentPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: transaction })).status, 409);
+  assert.equal((await request(investmentPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
+  assert.equal(await Transaction.countDocuments({ userId: first.user.id, id: investmentId }), 1);
+  for (const sourceKind of [undefined, 'payment']) {
+    const id = randomUUID();
+    await Transaction.create({ ...transaction, userId: first.user.id, id, sourceKind });
+    const linkedPath = `finance/transactions/${id}`;
+    assert.equal((await request(linkedPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: transaction })).status, 409);
+    assert.equal((await request(linkedPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
+  }
   await Recurring.create({ userId: first.user.id, id: randomUUID(), name: 'Subscription', amountSatang: 100, cycle: 'monthly', nextDueDate: '2026-12-24', autoPay: false, paymentMethodId: data.id });
   assert.equal((await request(path, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, 409);
   await Recurring.deleteOne({ userId: first.user.id, paymentMethodId: data.id });
