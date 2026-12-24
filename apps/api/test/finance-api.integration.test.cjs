@@ -389,6 +389,10 @@ test('finance API enforces account isolation, validation, origin and version che
       assert.equal(final.status, 201);
       assert.equal((await final.json()).debt.data.outstandingSatang, 0);
 
+      assert.equal((await request(debtPath, { method: 'DELETE', cookie: first.cookie, version: '"3"' })).status, 200);
+      assert.equal(await Payment.countDocuments({ userId: first.user.id, sourceId: debtId }), 3);
+      assert.equal(await DebtTransaction.countDocuments({ userId: first.user.id, id: result.transaction.id }), 1);
+
       const missingCategoryId = randomUUID();
       await Debt.create({ ...debtData, id: missingCategoryId, category: 'Private' });
       assert.equal((await request(`finance/debts/${missingCategoryId}/payments`, { method: 'POST', cookie: first.cookie, version: '"0"', body: { amountSatang: 5000 } })).status, 400);
@@ -507,11 +511,29 @@ test('finance API enforces account isolation, validation, origin and version che
   const statement = await (await write('statements', first.cookie, statementBody)).json();
   assert.equal((await write('statements', first.cookie, statementBody)).status, 409);
   const statementPath = `finance/statements/${statement.data.id}`;
+  const deleteDebt = (user, version) => request(editableDebtPath, { method: 'DELETE', cookie: user.cookie, version });
+  assert.equal((await deleteDebt(first)).status, 400);
+  assert.equal((await deleteDebt(second, '"1"')).status, supportsTransactions ? 404 : 503);
+  assert.equal((await deleteDebt(first, '"0"')).status, supportsTransactions ? 409 : 503);
+  assert.equal((await deleteDebt(first, '"1"')).status, supportsTransactions ? 409 : 503);
   assert.equal((await request(statementPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: { ...statementBody, paidSatang: 500 } })).status, 200);
   assert.equal((await request(statementPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
   assert.equal((await request(statementPath, { method: 'DELETE', cookie: second.cookie, version: '"1"' })).status, 404);
   assert.equal((await request(statementPath, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, 200);
   assert.deepEqual(await (await request('finance/statements', { cookie: second.cookie })).json(), []);
+  if (supportsTransactions) {
+    const [removed, added] = await Promise.all([deleteDebt(first, '"1"'), write('statements', first.cookie, statementBody)]);
+    assert.ok(
+      (removed.status === 200 && added.status === 400) || (removed.status === 409 && added.status === 201),
+      `Unexpected debt/statement race: ${removed.status}, ${added.status}`,
+    );
+    if (added.status === 201) {
+      const raced = await added.json();
+      assert.equal((await request(`finance/statements/${raced.data.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 200);
+      assert.equal((await deleteDebt(first, '"1"')).status, 200);
+    }
+    assert.equal((await request(editableDebtPath, { cookie: first.cookie })).status, 404);
+  }
   assert.equal((await request('finance/payments')).status, 401);
   assert.deepEqual(await (await request('finance/payments', { cookie: second.cookie })).json(), []);
 

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { calculateDebtInterestSatang, DebtPaymentInputSchema, DebtSchema, PaymentRecordSchema, payDebtOnce, TransactionSchema } from '@expense-planner/shared';
-import type { Debt, PaymentRecord, Transaction } from '@expense-planner/shared';
+import type { Debt, PaymentRecord, Statement, Transaction } from '@expense-planner/shared';
 import { randomUUID } from 'node:crypto';
 import { Model } from 'mongoose';
 import { CategoryService } from '../category/category.service';
@@ -20,6 +20,7 @@ export class DebtService implements OnModuleInit {
     @InjectModel('Debt') private readonly debtModel: Model<Owned<Debt>>,
     @InjectModel('PaymentRecord') private readonly paymentModel: Model<Owned<PaymentRecord>>,
     @InjectModel('Transaction') private readonly transactionModel: Model<Owned<Transaction> & { sourceKind?: 'manual' | 'payment' | 'investment' }>,
+    @InjectModel('Statement') private readonly statementModel: Model<Owned<Statement>>,
     private readonly categories: CategoryService,
     private readonly writes: FinanceWriteService,
   ) {}
@@ -77,6 +78,27 @@ export class DebtService implements OnModuleInit {
         });
         await record.save({ session });
         return { data: DebtSchema.parse(record.toObject()), version: record.__v };
+      });
+    } catch (error) {
+      return handleWriteError(error);
+    }
+  }
+
+  async delete(userId: string, id: string, ifMatch: string | undefined) {
+    const version = expectedVersion(ifMatch);
+    this.writes.requireTransactions('Debt deletions');
+    try {
+      return await this.writes.run(userId, async (session) => {
+        if (!session) throw new ServiceUnavailableException('Debt deletions require a MongoDB replica set');
+        const record = await this.debtModel.findOne({ userId, id }).session(session);
+        if (!record) throw new NotFoundException();
+        if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
+        if (await this.statementModel.exists({ userId, debtId: id }).session(session)) {
+          throw new ConflictException('Debt has statements');
+        }
+        const result = await this.debtModel.deleteOne({ userId, id, __v: version }).session(session);
+        if (result.deletedCount !== 1) throw new ConflictException('Record changed; reload and try again');
+        return { ok: true };
       });
     } catch (error) {
       return handleWriteError(error);

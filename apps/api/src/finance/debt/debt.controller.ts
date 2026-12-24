@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthGuard } from '../../auth/auth.guard';
 import { DebtService } from './debt.service';
@@ -26,6 +26,11 @@ export class DebtController {
   @Put(':id')
   update(@Req() req: Request, @Param('id') id: string, @Headers('if-match') version: string | undefined, @Body() body: unknown) {
     return this.debts.update(req.session.userId!, id, version, body);
+  }
+
+  @Delete(':id')
+  delete(@Req() req: Request, @Param('id') id: string, @Headers('if-match') version: string | undefined) {
+    return this.debts.delete(req.session.userId!, id, version);
   }
 
   @Post(':id/payments')

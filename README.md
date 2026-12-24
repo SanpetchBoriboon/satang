@@ -146,17 +146,19 @@ AGENTS.md         Ponytail working agreement
 ### Track B — Backend (NestJS + MongoDB) แล้วสลับ browser storage เป็น API
 
 - Phase B1 — Auth (email + password) + user-scoped guards → ต่อหน้า login / register (local; production ยังไม่พร้อม)
-- Phase B2 — Banks + payment methods + transactions + categories: เชื่อมหน้าธนาคารแล้ว; ข้อมูลการเงินอื่นยังไม่เชื่อม UI หรือย้าย browser storage ของ A1
-- Phase B3 — Subscriptions + Calendar → แทน browser storage ของ A2
-- Phase B4 — Loans / installments / statements → แทน browser storage ของ A3
-- Phase B5 — Investments → แทน browser storage ของ A4
+- Phase B2 — Banks + payment methods + transactions + categories + budgets + import: API ครบแล้ว; UI เชื่อมเฉพาะหน้าธนาคาร
+- Phase B3 — Subscriptions + Calendar → แทน browser storage ของ A2: API ครบแล้ว; ยังไม่เชื่อม UI
+- Phase B4 — Loans / installments / statements → แทน browser storage ของ A3: API ครบแล้ว; ยังไม่เชื่อม UI
+- Phase B5 — Investments → แทน browser storage ของ A4: API ครบแล้ว; ยังไม่เชื่อม UI
 - Phase B6 — Social login + fly.io deploy
+
+ยอดบนหน้าภาพรวม ปฏิทิน และเครื่องคำนวณใช้ฟังก์ชันใน `packages/shared` กับข้อมูลจาก API เหล่านี้ จึงไม่มี endpoint แยก
 
 ### MongoDB schemas สำหรับระบบหลัก
 
 API ลงทะเบียน schema ของหมวดหมู่, วิธีจ่าย, รายการ, งบประมาณ, รายรับในโปรไฟล์, รายการประจำ, หนี้, ใบแจ้งยอด, แผนลงทุน/มูลค่าประเมิน และประวัติชำระ โดยแยกไฟล์ไว้ในโฟลเดอร์ของแต่ละโดเมนภายใต้ `apps/api/src/finance/`; บัญชีผู้ใช้อยู่ใน auth ส่วนรายชื่อธนาคารและผู้ให้บริการยังเป็นข้อมูลอ้างอิงใน shared และปฏิทิน/เครื่องคำนวณเป็นมุมมองหรือผลคำนวณ ไม่ใช่ collection ใหม่
 
-Controller, service และ schema ของแต่ละโดเมนอยู่ในโฟลเดอร์เดียวกัน ส่วน `common/finance-write.service.ts` ใช้ transaction ร่วมกันเพื่อประสานการเขียนของบัญชีเดียวกัน schema ที่ยังไม่มี API ยังไม่มี controller หรือ service
+Controller, service และ schema ของแต่ละโดเมนอยู่ในโฟลเดอร์เดียวกัน ส่วน `common/finance-write.service.ts` ใช้ transaction ร่วมกันเพื่อประสานการเขียนของบัญชีเดียวกัน
 
 - ทุกข้อมูลการเงินมี `userId` และ index แยกตามเจ้าของ; ID ของ entity ยังคงเป็น string ตาม shared schema ส่วนเงินเป็นจำนวนเต็ม satang ภายในช่วง safe integer วันที่เป็น `YYYY-MM-DD` และมูลค่าประเมินฝังอยู่ในแผนลงทุน
 - ชื่อหมวดไม่ซ้ำกันต่อผู้ใช้หลัง trim, normalize NFC และ lowercase; งบไม่ซ้ำต่อหมวด และใบแจ้งยอดไม่ซ้ำต่อหนี้/รอบบิลในบัญชีเดียวกัน
@@ -205,6 +207,7 @@ API เหล่านี้ต้องมี session จากบัญชี�
 | `PUT /finance/investment-plans/:id` | แก้แผนและมูลค่าประเมินด้วย `If-Match: "version"` |
 | `DELETE /finance/investment-plans/:id` | ลบแผนด้วย `If-Match: "version"` โดยเก็บรายการรายจ่ายเดิม; ต้องใช้ replica set หรือ sharded cluster |
 | `POST /finance/debts`, `PUT /finance/debts/:id` | เพิ่มหรือแก้หนี้; การแก้ต้องส่ง `If-Match: "version"` |
+| `DELETE /finance/debts/:id` | ลบหนี้ด้วย `If-Match: "version"` โดยเก็บประวัติชำระและรายจ่ายเดิม; ปฏิเสธหากยังมีใบแจ้งยอด และต้องใช้ replica set หรือ sharded cluster |
 | `GET /finance/recurring-items`, `GET /finance/recurring-items/:id` | อ่านรายการประจำของบัญชีพร้อม version |
 | `POST /finance/recurring-items`, `PUT /finance/recurring-items/:id`, `DELETE /finance/recurring-items/:id` | เพิ่ม แก้ หรือลบรายการประจำ; การแก้/ลบต้องส่ง `If-Match: "version"` |
 | `POST /finance/recurring-items/:id/payments` | ชำระรายการประจำด้วย `dueDate` และ `If-Match: "version"`; ต้องใช้ replica set หรือ sharded cluster |
