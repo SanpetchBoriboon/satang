@@ -130,11 +130,11 @@ export const SEED_RECURRING: RecurringItem[] = [
 ];
 
 // v2: ข้อมูลเดิมมีค่างวดหนี้ปนอยู่ -> เริ่มชุดใหม่ (mock เท่านั้น)
-const STORAGE_KEY = 'expense-planner:recurring-v2';
+export const RECURRING_STORAGE_KEY = 'expense-planner:recurring-v2';
 
 export const loadRecurring = () =>
-  loadMockCollection(STORAGE_KEY, 'รายการประจำ', RecurringItemSchema, isMockup ? SEED_RECURRING : []);
+  loadMockCollection(RECURRING_STORAGE_KEY, 'รายการประจำ', RecurringItemSchema, isMockup ? SEED_RECURRING : []);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
 export const saveRecurring = (items: RecurringItem[]) =>
-  saveMockCollection(STORAGE_KEY, RecurringItemSchema, items);
+  saveMockCollection(RECURRING_STORAGE_KEY, RecurringItemSchema, items);

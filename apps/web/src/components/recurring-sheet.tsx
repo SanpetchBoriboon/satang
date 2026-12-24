@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Button,
   Input,
@@ -15,8 +15,10 @@ import {
   Switch,
 } from '@heroui/react';
 import { bahtText, parseTHB } from '@expense-planner/shared';
-import { PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, PAY_TO_BY_CODE, maskDetail, type PaymentMethod } from '@/mock/finance';
+import { PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, PAY_TO_BY_CODE, loadCategories, maskDetail, type Category, type PaymentMethod } from '@/mock/finance';
 import { CYCLE_LABEL, type Cycle, type RecurringItem } from '@/mock/recurring';
+import { notifyLoadFailed } from '@/lib/toast';
+import { th } from '@/i18n/th';
 
 const CYCLES: Cycle[] = ['monthly', 'yearly'];
 
@@ -38,6 +40,10 @@ interface Props {
 export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, sources }: Props) {
   const [name, setName] = useState(initial?.name ?? '');
   const [amount, setAmount] = useState(initial ? bahtText(initial.amountSatang) : '');
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoriesError, setCategoriesError] = useState(false);
+  const [category, setCategory] = useState(initial?.category ?? '');
   const [cycle, setCycle] = useState<Cycle>(initial?.cycle ?? 'monthly');
   const [nextDueDate, setNextDueDate] = useState(initial?.nextDueDate ?? todayISO());
   const [paymentMethodId, setPaymentMethodId] = useState(initial?.paymentMethodId ?? sources[1]?.id ?? '');
@@ -45,6 +51,35 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
   const [submitted, setSubmitted] = useState(false);
   /** true = กำลังโชว์ขั้นยืนยันลบ */
   const [confirming, setConfirming] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    setCategoriesLoading(true);
+    setCategoriesError(false);
+    loadCategories()
+      .then((loaded) => {
+        if (!active) return;
+        const expenseCategories = loaded.filter((item) => item.kind === 'expense' && !item.parent);
+        setCategories(expenseCategories);
+        setCategory((current) => {
+          if (current && (current === initial?.category || expenseCategories.some((item) => item.name === current))) return current;
+          return expenseCategories.some((item) => item.name === 'สมาชิกรายเดือน') ? 'สมาชิกรายเดือน' : '';
+        });
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setCategoriesError(true);
+        notifyLoadFailed(th.transaction.category, error);
+      })
+      .finally(() => {
+        if (active) setCategoriesLoading(false);
+      });
+    return () => { active = false; };
+  }, [initial?.category, isOpen]);
+
+  const categoryOptions = categories.map((item) => item.name);
+  if (initial?.category && !categoryOptions.includes(initial.category)) categoryOptions.unshift(initial.category);
 
   const amountSatang = parseTHB(amount);
   const amountError = !amount.trim()
@@ -70,13 +105,14 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (amountError || nameError || dateError || !amountSatang) return;
+    if (amountError || nameError || dateError || !amountSatang || !category || categoriesLoading || categoriesError) return;
 
     onSubmit({
       id: initial?.id ?? crypto.randomUUID(),
       name: name.trim(),
       amountSatang,
       cycle,
+      category,
       nextDueDate,
       // ไม่ตัดอัตโนมัติ = ไม่มีบัญชีให้ตัด
       paymentMethodId: autoPay ? paymentMethodId : undefined,
@@ -137,6 +173,25 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
               isInvalid={submitted && Boolean(amountError)}
               errorMessage={submitted ? amountError : undefined}
             />
+
+            <Select
+              label={th.transaction.category}
+              isRequired
+              isDisabled={categoriesLoading || categoriesError || categoryOptions.length === 0}
+              isInvalid={submitted && !category}
+              errorMessage={submitted && !category ? 'เลือกหมวดหมู่' : undefined}
+              description={categoriesLoading ? th.transaction.loadingCategories : undefined}
+              selectedKeys={category ? [category] : []}
+              onSelectionChange={(keys) => setCategory(String(Array.from(keys)[0] ?? ''))}
+            >
+              {categoryOptions.map((item) => (
+                <SelectItem key={item}>{item}</SelectItem>
+              ))}
+            </Select>
+            {categoriesError && <p role="alert" className="text-sm text-danger">โหลดหมวดหมู่ไม่สำเร็จ กรุณาปิดและเปิดฟอร์มอีกครั้ง</p>}
+            {!categoriesLoading && !categoriesError && categoryOptions.length === 0 && (
+              <p role="alert" className="text-sm text-danger">{th.transaction.noCategories}</p>
+            )}
 
             <Select
               label="รอบการชำระ"

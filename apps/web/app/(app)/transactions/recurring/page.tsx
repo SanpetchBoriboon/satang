@@ -10,8 +10,6 @@ import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import {
   DEBT_KIND_LABEL,
   PAY_TO_BY_CODE,
-  loadDebts,
-  loadPaymentSources,
   maskDetail,
   payDebtOnce,
   saveDebts,
@@ -21,18 +19,16 @@ import {
 import { recordPayment } from '@/mock/payments';
 import { RecurringSheet } from '@/components/recurring-sheet';
 import { SectionTabs } from '@/components/section-tabs';
-import { loadInvestmentPlans } from '@/mock/investments';
-import { loadTransactions } from '@/mock/transactions';
+import { loadSectionDebts, loadSectionInvestments, loadSectionRecurring, loadSectionSources, loadSectionTransactions } from '@/mock/transaction-section';
 import {
   CYCLE_LABEL,
   advanceDueDate,
-  loadRecurring,
   saveRecurring,
   type Cycle,
   type RecurringItem,
 } from '@/mock/recurring';
 
-const CARD = 'border border-border bg-surface';
+const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 /** รอบนี้จ่ายแล้ว — เขียวอ่อนเพื่อบอกสถานะโดยไม่ต้องอ่านตัวอักษร */
 const PAID_CARD = 'border border-emerald-300 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/40';
 // ponytail: ไม่มี token พื้นเทาในธีม -> ใช้ alpha overlay โดย overlay ให้ "เข้มลง" ทั้งสองธีม
@@ -167,16 +163,16 @@ export default function RecurringPage() {
 
   useEffect(() => {
     Promise.all([
-      loadRecurring()
+      loadSectionRecurring()
         .then(setItems)
         .catch((error: unknown) => notifyLoadFailed('รายการประจำ', error)),
-      loadPaymentSources()
+      loadSectionSources()
         .then(setSources)
         .catch((error: unknown) => notifyLoadFailed('วิธีจ่าย', error)),
-      loadDebts()
+      loadSectionDebts()
         .then(setDebts)
         .catch((error: unknown) => notifyLoadFailed('หนี้', error)),
-      Promise.all([loadInvestmentPlans(), loadTransactions()])
+      Promise.all([loadSectionInvestments(), loadSectionTransactions()])
         .then(([plans, loadedTransactions]) => {
           for (const plan of plans) {
             calculateInvestmentSummary(loadedTransactions.filter((tx) => tx.investmentPlanId === plan.id));
@@ -276,9 +272,9 @@ export default function RecurringPage() {
 
   async function upsert(item: RecurringItem) {
     const isEdit = items.some((i) => i.id === item.id);
-    // ฟอร์มไม่แก้สถานะที่จ่ายแล้วหรือหมวดรายจ่าย -> คงค่าเดิมไว้
+    // ฟอร์มไม่แก้สถานะที่จ่ายแล้ว -> คงค่าเดิมไว้
     const next = isEdit
-      ? items.map((i) => (i.id === item.id ? { ...item, lastPaidDate: i.lastPaidDate, category: i.category } : i))
+      ? items.map((i) => (i.id === item.id ? { ...item, lastPaidDate: i.lastPaidDate } : i))
       : [item, ...items];
     setItems(next);
     // ให้การ์ดที่เพิ่งบันทึกโผล่ในเดือนของวันครบกำหนดเสมอ
@@ -363,7 +359,7 @@ export default function RecurringPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="sr-only">รายการประจำ</h1>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">รายการประจำ</h1>
       <SectionTabs />
 
       <Card shadow="none" className={CARD}>
@@ -460,7 +456,7 @@ export default function RecurringPage() {
           )}
 
           <div hidden={isPickerOpen} className="overflow-x-auto border-t border-border px-2 py-3" aria-label="ปฏิทินวันครบกำหนด">
-            <div className="min-w-[315px]">
+            <div className="mx-auto min-w-[315px] max-w-lg">
               <div className="grid grid-cols-7 text-center text-xs text-muted" aria-hidden="true">
                 {WEEKDAYS.map((day) => <span key={day}>{day}</span>)}
               </div>
@@ -638,7 +634,7 @@ export default function RecurringPage() {
                         {paid ? 'จ่ายแล้ว' : 'ชำระแล้ว'}
                       </Checkbox>
                       {isDebt && (
-                        <Link href="/debts" className="flex min-h-11 items-center text-xs text-muted">
+                        <Link href="/transactions/debts" className="flex min-h-11 items-center text-xs text-muted">
                           จัดการในหนี้
                         </Link>
                       )}
@@ -660,7 +656,7 @@ export default function RecurringPage() {
         </section>
       )}
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5">
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5 lg:bottom-6 lg:left-60">
         <Button
           color="primary"
           radius="full"

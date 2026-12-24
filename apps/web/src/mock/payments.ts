@@ -1,6 +1,7 @@
 // ponytail: ประวัติการชำระ mock -> back this with the debts / recurring APIs later.
 // เก็บแยกจาก transactions เพื่อรู้ว่าจ่ายให้หนี้หรือสมาชิกตัวไหน (โชว์ kind ได้)
 import { todayISO } from '@/lib/date';
+import { th } from '@/i18n/th';
 import { PaymentRecordSchema } from '@expense-planner/shared';
 import type { PaymentRecord, Transaction } from '@expense-planner/shared';
 import { loadMockCollection, saveMockCollection } from './storage';
@@ -10,8 +11,8 @@ export type PaymentKind = PaymentRecord['kind'];
 export type { PaymentRecord } from '@expense-planner/shared';
 
 export const PAYMENT_KIND_LABEL: Record<PaymentKind, string> = {
-  debt: 'ค่างวดหนี้',
-  subscription: 'สมาชิกรายเดือน',
+  debt: th.paymentKind.debt,
+  subscription: th.paymentKind.subscription,
 };
 
 const STORAGE_KEY = 'expense-planner:payments';

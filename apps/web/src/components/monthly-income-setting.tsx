@@ -6,7 +6,7 @@ import { bahtText, parseTHB } from '@expense-planner/shared';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { loadMonthlyIncomeSatang, saveMonthlyIncomeSatang } from '@/mock/profile-settings';
 
-const CARD = 'border border-border bg-surface';
+const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
 export function MonthlyIncomeSetting() {
   const [amount, setAmount] = useState('');

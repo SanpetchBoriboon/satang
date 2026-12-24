@@ -236,6 +236,46 @@ export const TransactionSchema = z
   });
 export type Transaction = z.infer<typeof TransactionSchema>;
 
+export function summarizeMonthlyExpenses(
+  transactions: Transaction[],
+  month: string,
+): { totalSatang: number; categories: { category: string; amountSatang: number }[] } {
+  const amounts = new Map<string, bigint>();
+  let total = 0n;
+  for (const transaction of transactions) {
+    if (!transaction.date.startsWith(`${month}-`) || transaction.amountSatang >= 0) continue;
+    if (!Number.isSafeInteger(transaction.amountSatang)) throw new RangeError('Invalid expense amount');
+    const amount = BigInt(-transaction.amountSatang);
+    total += amount;
+    if (total > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError('Monthly expenses exceed the safe satang range');
+    amounts.set(transaction.category, (amounts.get(transaction.category) ?? 0n) + amount);
+  }
+  return {
+    totalSatang: Number(total),
+    categories: [...amounts].map(([category, amountSatang]) => ({ category, amountSatang: Number(amountSatang) }))
+      .sort((a, b) => b.amountSatang - a.amountSatang),
+  };
+}
+
+export function summarizeMonthlyBudgets(
+  categories: Category[],
+  budgets: Budget[],
+  transactions: Transaction[],
+  month: string,
+): { category: string; limitSatang: number; spentSatang: number }[] {
+  const limits = new Map(budgets.map((budget) => [budget.category, budget.limitSatang]));
+  const spending = new Map(summarizeMonthlyExpenses(transactions, month).categories.map((item) => [item.category, item.amountSatang]));
+  return categories.filter((category) => category.kind === 'expense' && !category.parent).flatMap((category) => {
+    const limit = parentBudgetLimit(
+      limits.get(category.name),
+      categories.filter((child) => child.parent === category.name).map((child) => limits.get(child.name)),
+    );
+    if (limit === null) return [];
+    if (!Number.isSafeInteger(limit)) throw new RangeError('Budget exceeds the safe satang range');
+    return [{ category: category.name, limitSatang: limit, spentSatang: spending.get(category.name) ?? 0 }];
+  });
+}
+
 export const InvestmentValuationSchema = z.object({
   date: IsoDateSchema,
   valueSatang: SatangSchema,

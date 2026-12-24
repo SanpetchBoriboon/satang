@@ -292,7 +292,7 @@ export default function InvestmentsPage() {
     <div className="flex flex-col gap-5">
       <BackLink href="/planning" label="วางแผน" />
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">แผนลงทุน</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">แผนลงทุน</h1>
         <Button color="primary" className="min-h-11" isDisabled={loading || busy} onPress={() => setEditor({ kind: 'plan' })}>สร้างแผน</Button>
       </div>
       <p className="text-xs text-muted">ข้อมูลจำลองเก็บในเบราว์เซอร์นี้ หลีกเลี่ยงการแก้ไขพร้อมกันหลายแท็บ</p>
@@ -316,7 +316,7 @@ export default function InvestmentsPage() {
         const monthTotal = calculateInvestmentSummary(contributions.filter((tx) => tx.date.startsWith(todayISO().slice(0, 7)))).investedSatang;
         const newerContributions = latest && contributions.some((tx) => tx.date > latest.date);
         return (
-          <Card key={plan.id} id={`investment-${plan.id}`} shadow="none" className="border border-border bg-surface">
+          <Card key={plan.id} id={`investment-${plan.id}`} shadow="none" className="rounded-3xl border border-border bg-surface shadow-sm">
             <CardBody className="gap-4 p-4">
               <div className="flex items-start justify-between gap-3">
                 <h2 className="text-lg font-semibold">{plan.name}</h2>

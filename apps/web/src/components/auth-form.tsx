@@ -40,7 +40,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   }
 
   return (
-    <Card shadow="none" className="rounded-3xl border border-border bg-surface">
+    <Card shadow="none" className="rounded-3xl border border-border bg-surface shadow-sm">
       <CardBody className="gap-6 p-6 sm:p-8">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">{registering ? 'สร้างบัญชี' : 'ยินดีต้อนรับกลับ'}</h1>

@@ -29,7 +29,7 @@ import {
   type PayTo,
 } from '@/mock/finance';
 
-const CARD = 'border border-border bg-surface';
+const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
 /** ปลายทางที่ต้องเลือกตามชนิด — เงินสด/พร้อมเพย์ไม่มี (เลือกเองไม่ได้) */
 const PROVIDERS: Record<PaymentMethod['kind'], PayTo[]> = {
@@ -76,7 +76,7 @@ export default function PaymentMethodsPage() {
   return (
     <div className="flex flex-col gap-6">
       <BackLink href="/profile" label="โปรไฟล์" />
-      <h1 className="text-2xl font-semibold">วิธีจ่าย</h1>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">วิธีจ่าย</h1>
       {isLoading && <p role="status" className="text-sm text-muted">กำลังโหลดวิธีจ่าย...</p>}
 
       {/* แยกกลุ่มตามชนิด — ชนิดที่ไม่มีรายการไม่ต้องแสดงหัวข้อ */}

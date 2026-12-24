@@ -19,6 +19,7 @@ import type { Category } from '@expense-planner/shared';
 import { loadCategories } from '@/mock/finance';
 import { notifyLoadFailed } from '@/lib/toast';
 import type { Transaction } from '@/mock/transactions';
+import { th } from '@/i18n/th';
 
 type Kind = 'expense' | 'income';
 
@@ -55,7 +56,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
   useEffect(() => {
     loadCategories()
       .then(setCategories)
-      .catch((error: unknown) => notifyLoadFailed('หมวดหมู่', error));
+      .catch((error: unknown) => notifyLoadFailed(th.transaction.category, error));
   }, []);
 
   useEffect(() => {
@@ -67,13 +68,13 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
 
   const amountSatang = parseTHB(amount);
   const amountError = !amount.trim()
-    ? 'กรอกจำนวนเงิน'
+    ? th.transaction.amountRequired
     : amountSatang === null
-      ? 'ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง'
+      ? th.transaction.amountInvalid
       : amountSatang <= 0
-        ? 'จำนวนเงินต้องมากกว่า 0'
+        ? th.transaction.amountPositive
         : undefined;
-  const nameError = name.trim() ? undefined : 'กรอกชื่อรายการ';
+  const nameError = name.trim() ? undefined : th.transaction.nameRequired;
 
   function close() {
     setKind('expense');
@@ -104,13 +105,18 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
   }
 
   return (
-    <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()} size="lg" scrollBehavior="inside">
+    <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()} size="lg" scrollBehavior="inside" hideCloseButton>
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
-          <ModalHeader className="text-lg">เพิ่มรายการ</ModalHeader>
+          <Button isIconOnly type="button" variant="light" className="absolute right-2 top-2 z-10 min-h-11 min-w-11" aria-label={th.common.close} onPress={close}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
+              <path d="M6 6l12 12M18 6 6 18" strokeLinecap="round" />
+            </svg>
+          </Button>
+          <ModalHeader className="pr-16 text-lg">{th.transaction.add}</ModalHeader>
           <ModalBody className="gap-5">
             <RadioGroup
-              label="ประเภท"
+              label={th.transaction.type}
               orientation="horizontal"
               value={kind}
               onValueChange={(value) => {
@@ -120,12 +126,12 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
                 setSubcategory(NO_SUB);
               }}
             >
-              <Radio value="expense">รายจ่าย</Radio>
-              <Radio value="income">รายรับ</Radio>
+              <Radio value="expense">{th.transaction.expense}</Radio>
+              <Radio value="income">{th.transaction.income}</Radio>
             </RadioGroup>
 
             <Input
-              label="จำนวนเงิน"
+              label={th.transaction.amount}
               isRequired
               inputMode="decimal"
               autoComplete="off"
@@ -137,7 +143,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
             />
 
             <Input
-              label="ชื่อรายการ"
+              label={th.transaction.name}
               isRequired
               autoComplete="off"
               value={name}
@@ -147,10 +153,10 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
             />
 
             <Select
-              label="หมวดหมู่"
+              label={th.transaction.category}
               isInvalid={submitted && !category}
-              errorMessage={submitted && !category ? 'ไม่พบหมวดหมู่ให้เลือก' : undefined}
-              description={categories.length === 0 ? 'กำลังโหลดหมวดหมู่...' : undefined}
+              errorMessage={submitted && !category ? th.transaction.noCategories : undefined}
+              description={categories.length === 0 ? th.transaction.loadingCategories : undefined}
               selectedKeys={category ? [category] : []}
               isDisabled={topLevel[kind].length === 0}
               onSelectionChange={(keys) => {
@@ -167,24 +173,24 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
             {/* หมวดที่ไม่มีหมวดย่อย (เช่น "อื่น ๆ" หรือหมวดรายรับ) ไม่ต้องมีช่องนี้ */}
             {subs.length > 0 && (
               <Select
-                label="หมวดย่อย"
+                label={th.transaction.subcategory}
                 selectedKeys={[subcategory]}
                 onSelectionChange={(keys) => setSubcategory(String(Array.from(keys)[0]))}
               >
                 {[NO_SUB, ...subs.map((sub) => sub.name)].map((item) => (
-                  <SelectItem key={item}>{item}</SelectItem>
+                  <SelectItem key={item}>{item === NO_SUB ? th.transaction.noSubcategory : item}</SelectItem>
                 ))}
               </Select>
             )}
 
-            <Input label="วันที่" isRequired type="date" value={date} onValueChange={setDate} />
+            <Input label={th.transaction.date} isRequired type="date" value={date} onValueChange={setDate} />
           </ModalBody>
           <ModalFooter>
             <Button variant="light" className="min-h-11" onPress={close}>
-              ยกเลิก
+              {th.common.cancel}
             </Button>
             <Button type="submit" color="primary" className="min-h-11">
-              บันทึก
+              {th.common.save}
             </Button>
           </ModalFooter>
         </form>

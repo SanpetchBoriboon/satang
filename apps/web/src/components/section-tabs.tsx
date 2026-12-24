@@ -4,9 +4,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 const TABS = [
-  { href: '/transactions', label: 'รายการ' },
-  { href: '/recurring', label: 'ประจำ' },
-  { href: '/debts', label: 'หนี้' },
+  { href: '/transactions/list', label: 'รายการ' },
+  { href: '/transactions/recurring', label: 'ประจำ' },
+  { href: '/transactions/debts', label: 'หนี้' },
 ] as const;
 
 /** ตัวสลับ "รายการ | ประจำ | หนี้" — สามแท็บนี้รวมเป็นเมนูเดียวในแถบล่าง */

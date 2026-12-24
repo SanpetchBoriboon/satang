@@ -34,7 +34,7 @@ export function HealthCheck() {
   }, [load]);
 
   return (
-    <Card shadow="none" className="border border-border">
+    <Card shadow="none" className="rounded-3xl border border-border bg-surface shadow-sm">
       <CardBody className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium">API health</span>

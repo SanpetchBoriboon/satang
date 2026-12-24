@@ -21,9 +21,58 @@ import {
   splitExtraPayment,
   StatementSchema,
   subBudgetCap,
+  summarizeMonthlyBudgets,
+  summarizeMonthlyExpenses,
   THAI_BANKS,
   TransactionSchema,
 } from './index';
+
+describe('monthly expenses', () => {
+  const transaction = (amountSatang: number, date: string, category = 'อาหาร') =>
+    ({ id: `${date}-${amountSatang}`, name: 'รายการ', category, date, amountSatang });
+
+  it('groups only expenses in the selected month using exact satang', () => {
+    expect(summarizeMonthlyExpenses([
+      transaction(-101, '2026-12-01'),
+      transaction(-20, '2026-12-02'),
+      transaction(-300, '2026-12-03', 'เดินทาง'),
+      transaction(500, '2026-12-04'),
+      transaction(-700, '2026-11-30'),
+    ], '2026-12')).toEqual({
+      totalSatang: 421,
+      categories: [{ category: 'เดินทาง', amountSatang: 300 }, { category: 'อาหาร', amountSatang: 121 }],
+    });
+    expect(summarizeMonthlyExpenses([], '2026-12')).toEqual({ totalSatang: 0, categories: [] });
+  });
+
+  it('rejects totals outside the safe satang range', () => {
+    expect(() => summarizeMonthlyExpenses([
+      transaction(-Number.MAX_SAFE_INTEGER, '2026-12-01'),
+      transaction(-1, '2026-12-02'),
+    ], '2026-12')).toThrow(RangeError);
+  });
+
+  it('uses parent budgets or child totals without counting both', () => {
+    const categories = [
+      { id: '1', name: 'อาหาร', kind: 'expense' as const },
+      { id: '2', name: 'กาแฟ', kind: 'expense' as const, parent: 'อาหาร' },
+      { id: '3', name: 'เดินทาง', kind: 'expense' as const },
+      { id: '4', name: 'รถไฟ', kind: 'expense' as const, parent: 'เดินทาง' },
+    ];
+    const budgets = [
+      { category: 'อาหาร', limitSatang: 1000 },
+      { category: 'กาแฟ', limitSatang: 400 },
+      { category: 'รถไฟ', limitSatang: 300 },
+    ];
+    expect(summarizeMonthlyBudgets(categories, budgets, [
+      transaction(-101, '2026-12-01'),
+      transaction(-50, '2026-11-01'),
+    ], '2026-12')).toEqual([
+      { category: 'อาหาร', limitSatang: 1000, spentSatang: 101 },
+      { category: 'เดินทาง', limitSatang: 300, spentSatang: 0 },
+    ]);
+  });
+});
 
 describe('investments', () => {
   const contribution = (amountSatang: number, date: string) => ({

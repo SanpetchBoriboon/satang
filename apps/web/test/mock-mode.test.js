@@ -75,4 +75,37 @@ describe('local and mockup storage', () => {
     expect((await loadMode('1', 'prod')).session.isLocalAuthDemo).toBe(false);
     expect((await loadMode('1', 'local', 'production')).session.isLocalAuthDemo).toBe(false);
   });
+
+  it('reuses preloaded transactions without keeping stale or mutated data', async () => {
+    const storage = memoryStorage();
+    vi.stubGlobal('localStorage', storage);
+    const mock = await loadMode('1');
+    vi.doMock('../src/mock/investments', () => ({
+      INVESTMENTS_STORAGE_KEY: 'expense-planner:investments',
+      loadInvestmentPlans: async () => [],
+    }));
+    vi.doMock('../src/mock/recurring', () => ({
+      RECURRING_STORAGE_KEY: 'expense-planner:recurring-v2',
+      loadRecurring: async () => [],
+    }));
+    const section = await import('../src/mock/transaction-section');
+    const original = [{ id: 'test', name: 'ค่าเดินทาง', category: 'เดินทาง', date: '2026-12-24', amountSatang: -100 }];
+    expect(await mock.transactions.saveTransactions(original)).toBe(true);
+
+    const parse = vi.spyOn(JSON, 'parse');
+    const first = await section.loadSectionTransactions();
+    first[0].name = 'changed locally';
+    expect(await section.loadSectionTransactions()).toEqual(original);
+    expect(parse).toHaveBeenCalledTimes(1);
+
+    expect(await mock.transactions.saveTransactions([{ ...original[0], amountSatang: -200 }])).toBe(true);
+    expect((await section.loadSectionTransactions())[0].amountSatang).toBe(-200);
+    expect(parse).toHaveBeenCalledTimes(2);
+    storage.setItem('expense-planner:mockup:transactions', 'invalid');
+    await expect(section.loadSectionTransactions()).rejects.toThrow();
+    parse.mockRestore();
+    section.sectionCollections.forEach((collection) => collection.clear());
+    vi.doUnmock('../src/mock/investments');
+    vi.doUnmock('../src/mock/recurring');
+  });
 });

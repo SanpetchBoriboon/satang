@@ -6,7 +6,7 @@ import { isMockup } from './mode';
 
 export type { Transaction } from '@expense-planner/shared';
 
-const STORAGE_KEY = 'expense-planner:transactions';
+export const TRANSACTIONS_STORAGE_KEY = 'expense-planner:transactions';
 
 export const SEED_TRANSACTIONS: Transaction[] = [
   { id: 't1', name: 'กาแฟ Amazon', category: 'อาหาร', subcategory: 'กาแฟ', date: '2026-12-21', amountSatang: -8_500 },
@@ -27,8 +27,8 @@ export const SEED_TRANSACTIONS: Transaction[] = [
 ];
 
 export const loadTransactions = () =>
-  loadMockCollection(STORAGE_KEY, 'รายการ', TransactionSchema, isMockup ? SEED_TRANSACTIONS : []);
+  loadMockCollection(TRANSACTIONS_STORAGE_KEY, 'รายการ', TransactionSchema, isMockup ? SEED_TRANSACTIONS : []);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
 export const saveTransactions = (items: Transaction[]) =>
-  saveMockCollection(STORAGE_KEY, TransactionSchema, items);
+  saveMockCollection(TRANSACTIONS_STORAGE_KEY, TransactionSchema, items);

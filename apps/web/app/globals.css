@@ -53,6 +53,61 @@
   --heroui-primary-900: 0 0% 92%;
 }
 
+/* Scope the app palette to the body so portalled dialogs inherit it, too. */
+body:has(.app-theme) {
+  --canvas: 247 249 245;
+  --surface: 255 255 255;
+  --ink: 39 56 43;
+  --muted: 88 107 91;
+  --border: 220 229 216;
+  --heroui-primary: 135 24% 34%;
+  --heroui-primary-foreground: 0 0% 100%;
+  --heroui-primary-50: 120 25% 97%;
+  --heroui-primary-100: 120 20% 93%;
+  --heroui-primary-200: 120 17% 86%;
+  --heroui-primary-300: 120 16% 76%;
+  --heroui-primary-400: 120 16% 65%;
+  --heroui-primary-500: 125 17% 48%;
+  --heroui-primary-600: 135 24% 34%;
+  --heroui-primary-700: 135 25% 29%;
+  --heroui-primary-800: 135 25% 23%;
+  --heroui-primary-900: 135 25% 16%;
+  --heroui-focus: var(--heroui-primary);
+  --heroui-success: var(--heroui-primary);
+  --heroui-success-foreground: var(--heroui-primary-foreground);
+  --heroui-success-50: var(--heroui-primary-50);
+  --heroui-success-100: var(--heroui-primary-100);
+  --heroui-success-200: var(--heroui-primary-200);
+  --heroui-success-300: var(--heroui-primary-300);
+  --heroui-success-400: var(--heroui-primary-400);
+  --heroui-success-500: var(--heroui-primary-500);
+  --heroui-success-600: var(--heroui-primary-600);
+  --heroui-success-700: var(--heroui-primary-700);
+  --heroui-success-800: var(--heroui-primary-800);
+  --heroui-success-900: var(--heroui-primary-900);
+}
+
+.dark body:has(.app-theme) {
+  --canvas: 27 33 29;
+  --surface: 36 47 39;
+  --ink: 229 238 229;
+  --muted: 175 190 175;
+  --border: 59 78 61;
+  --heroui-content1: 136 13% 16.3%;
+  --heroui-primary: 120 20% 71%;
+  --heroui-primary-foreground: 140 10% 12%;
+  --heroui-primary-50: 135 18% 15%;
+  --heroui-primary-100: 135 18% 20%;
+  --heroui-primary-200: 135 17% 27%;
+  --heroui-primary-300: 135 16% 36%;
+  --heroui-primary-400: 130 16% 48%;
+  --heroui-primary-500: 125 17% 62%;
+  --heroui-primary-600: 120 20% 71%;
+  --heroui-primary-700: 120 20% 80%;
+  --heroui-primary-800: 120 20% 86%;
+  --heroui-primary-900: 120 20% 92%;
+}
+
 html,
 body {
   background-color: rgb(var(--canvas));

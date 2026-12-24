@@ -14,6 +14,13 @@ if (mockup === '1' && (zone !== 'local' || process.env.NODE_ENV !== 'development
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  async redirects() {
+    return [
+      { source: '/recurring', destination: '/transactions/recurring', permanent: false },
+      { source: '/debts', destination: '/transactions/debts', permanent: false },
+      { source: '/debts/:path*', destination: '/transactions/debts/:path*', permanent: false },
+    ];
+  },
   // ponytail: barrel `@heroui/react` pulls the whole library into every route's
   // dev compile; rewrite to deep imports so only the components we use are built.
   experimental: {

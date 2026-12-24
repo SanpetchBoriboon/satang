@@ -8,7 +8,7 @@ import { DemoSessionControl } from '@/components/demo-session-control';
 import { PROFILE } from '@/mock/finance';
 import { isMockup } from '@/mock/mode';
 
-const CARD = 'border border-border bg-surface';
+const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
 const LINKS = [
   { href: '/profile/categories', label: 'หมวดหมู่' },
@@ -26,7 +26,7 @@ const initials = (name: string) =>
 export default function ProfilePage() {
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">โปรไฟล์</h1>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">โปรไฟล์</h1>
 
       <Card shadow="none" className={CARD}>
         <CardBody className="flex-row items-center gap-4 p-4">

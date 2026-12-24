@@ -18,7 +18,7 @@ import { loadBudgets, saveBudgets, type Budget } from '@/mock/budget';
 import { loadMonthlyIncomeSatang } from '@/mock/profile-settings';
 import { loadTransactions, type Transaction } from '@/mock/transactions';
 
-const CARD = 'border border-border bg-surface';
+const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
 /** คีย์ยอดจ่ายของหมวดย่อยในเดือนหนึ่ง (NUL กันชื่อชนกัน) */
 const subKey = (category: string, subcategory: string) => `${category}\u0000${subcategory}`;
@@ -272,7 +272,7 @@ export default function PlanningPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="sr-only">วางแผนการเงิน</h1>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">วางแผนการเงิน</h1>
       {isLoading && <p role="status" className="text-sm text-muted">กำลังโหลดข้อมูล...</p>}
 
       <Link href="/investments" className="flex min-h-11 items-center justify-between rounded-xl border border-border bg-surface px-4 py-3 font-medium">

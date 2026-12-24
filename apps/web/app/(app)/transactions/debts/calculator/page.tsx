@@ -12,7 +12,7 @@ import {
 import type { InterestMethod, LoanPlan } from '@expense-planner/shared';
 import { BackLink } from '@/components/back-link';
 
-const CARD = 'border border-border bg-surface';
+const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
 export default function LoanCalculatorPage() {
   const [principal, setPrincipal] = useState('');
@@ -80,9 +80,9 @@ export default function LoanCalculatorPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <BackLink href="/debts" label="หนี้" />
+      <BackLink href="/transactions/debts" label="หนี้" />
       <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">เครื่องคำนวณสินเชื่อ</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">เครื่องคำนวณสินเชื่อ</h1>
         <p className="text-sm text-muted">
           ประมาณค่างวดรายเดือนจากเงินต้น ดอกเบี้ยต่อปี วิธีคิดดอกเบี้ย และระยะเวลาที่ต้องการปิดหนี้
         </p>

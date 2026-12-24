@@ -12,7 +12,7 @@ import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { loadDebts, type Debt } from '@/mock/finance';
 import { loadStatements, saveStatements } from '@/mock/statements';
 
-const CARD = 'border border-border bg-surface';
+const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
 export default function StatementsPage() {
   const [debts, setDebts] = useState<Debt[]>([]);
@@ -90,9 +90,9 @@ export default function StatementsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <BackLink href="/debts" label="หนี้" />
+      <BackLink href="/transactions/debts" label="หนี้" />
       <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold">ใบแจ้งยอด</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">ใบแจ้งยอด</h1>
         <p className="text-sm text-muted">ยอดค้างจากใบแจ้งยอดทั้งหมด</p>
         <p className="text-2xl font-semibold tabular-nums text-rose-600 dark:text-rose-400">
           {isLoading ? 'กำลังโหลด...' : formatTHB(remainingTotal)}
@@ -100,7 +100,7 @@ export default function StatementsPage() {
       </header>
 
       <Link
-        href="/debts/calculator"
+        href="/transactions/debts/calculator"
         className="flex min-h-11 items-center justify-center rounded-full border border-border bg-surface px-4 text-sm font-medium"
       >
         เปิดเครื่องคำนวณสินเชื่อ

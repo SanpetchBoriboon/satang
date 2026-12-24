@@ -209,7 +209,7 @@ export const DEBTS: Debt[] = INSTALLMENT_SEEDS.map(({
   installmentsTotal: months,
 }));
 
-const DEBTS_STORAGE_KEY = 'expense-planner:debts';
+export const DEBTS_STORAGE_KEY = 'expense-planner:debts';
 
 export const loadDebts = () =>
   loadMockCollection(DEBTS_STORAGE_KEY, 'หนี้', DebtSchema, isMockup ? DEBTS : []);
@@ -258,7 +258,7 @@ export const BANK_ACCOUNTS: PaymentMethod[] = THAI_BANKS.map((bank, i) => ({
 /** ตัวเลือก "ตัดจาก" เริ่มต้น — บัตร/เงินสด/พร้อมเพย์ + บัญชีธนาคารของผู้ใช้ */
 export const SEED_PAYMENT_SOURCES: PaymentMethod[] = [...PAYMENT_METHODS, ...BANK_ACCOUNTS];
 
-const SOURCES_STORAGE_KEY = 'expense-planner:payment-sources';
+export const SOURCES_STORAGE_KEY = 'expense-planner:payment-sources';
 
 export const loadPaymentSources = () =>
   loadMockCollection(SOURCES_STORAGE_KEY, 'วิธีจ่าย', PaymentMethodSchema, isMockup ? SEED_PAYMENT_SOURCES : []);
@@ -273,6 +273,6 @@ export interface UserProfile {
 }
 
 export const PROFILE: UserProfile = {
-  name: 'สมชาย ใจดี',
-  email: 'somchai@example.com',
+  name: 'Test User',
+  email: 'test@example.com',
 };

@@ -6,13 +6,14 @@ import { Button, Card, CardBody, Progress } from '@heroui/react';
 import { formatPercentBps, formatTHB } from '@expense-planner/shared';
 import { formatDay } from '@/lib/date';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
-import { DEBT_KIND_LABEL, loadDebts, payDebtOnce, saveDebts, type Debt } from '@/mock/finance';
+import { DEBT_KIND_LABEL, payDebtOnce, saveDebts, type Debt } from '@/mock/finance';
+import { loadSectionDebts } from '@/mock/transaction-section';
 import { recordPayment } from '@/mock/payments';
 import { DebtSheet } from '@/components/debt-sheet';
 import { DebtPaymentModal } from '@/components/debt-payment-modal';
 import { SectionTabs } from '@/components/section-tabs';
 
-const CARD = 'border border-border bg-surface';
+const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
 export default function DebtsPage() {
   const [debts, setDebts] = useState<Debt[]>([]);
@@ -25,7 +26,7 @@ export default function DebtsPage() {
   const [payFor, setPayFor] = useState<Debt | null>(null);
 
   useEffect(() => {
-    loadDebts()
+    loadSectionDebts()
       .then(setDebts)
       .catch((error: unknown) => notifyLoadFailed('หนี้', error))
       .finally(() => setIsLoading(false));
@@ -107,7 +108,7 @@ export default function DebtsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="sr-only">หนี้</h1>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">หนี้</h1>
       <SectionTabs />
 
       <Card shadow="none" className={CARD}>
@@ -124,13 +125,13 @@ export default function DebtsPage() {
 
       <nav aria-label="เครื่องมือหนี้" className="grid grid-cols-2 gap-3">
         <Link
-          href="/debts/statements"
+          href="/transactions/debts/statements"
           className="flex min-h-11 items-center justify-center rounded-full border border-border bg-surface px-3 text-center text-sm font-medium"
         >
           ใบแจ้งยอด
         </Link>
         <Link
-          href="/debts/calculator"
+          href="/transactions/debts/calculator"
           className="flex min-h-11 items-center justify-center rounded-full border border-border bg-surface px-3 text-center text-sm font-medium"
         >
           คำนวณสินเชื่อ
@@ -210,7 +211,7 @@ export default function DebtsPage() {
         })}
       </section>
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5">
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5 lg:bottom-6 lg:left-60">
         <Button
           color="primary"
           radius="full"

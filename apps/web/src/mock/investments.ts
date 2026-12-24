@@ -5,7 +5,7 @@ import { addMonths, todayISO } from '@/lib/date';
 import { loadMockCollection, saveMockCollection } from './storage';
 import { loadTransactions, saveTransactions } from './transactions';
 
-const KEY = 'expense-planner:investments';
+export const INVESTMENTS_STORAGE_KEY = 'expense-planner:investments';
 const EMPTY_PLANS: InvestmentPlan[] = [];
 const SAMPLE_PREFIX = 'sample-investment-';
 
@@ -15,8 +15,8 @@ export const hasSampleInvestments = (plans: InvestmentPlan[], transactions: Tran
   plans.some((plan) => plan.id.startsWith(SAMPLE_PREFIX)) ||
   transactions.some((transaction) => transaction.id.startsWith(SAMPLE_PREFIX));
 
-export const loadInvestmentPlans = () => loadMockCollection(KEY, 'แผนลงทุน', InvestmentPlanSchema, EMPTY_PLANS);
-export const saveInvestmentPlans = (plans: InvestmentPlan[]) => saveMockCollection(KEY, InvestmentPlanSchema, plans);
+export const loadInvestmentPlans = () => loadMockCollection(INVESTMENTS_STORAGE_KEY, 'แผนลงทุน', InvestmentPlanSchema, EMPTY_PLANS);
+export const saveInvestmentPlans = (plans: InvestmentPlan[]) => saveMockCollection(INVESTMENTS_STORAGE_KEY, InvestmentPlanSchema, plans);
 
 export async function createSampleInvestments(): Promise<{ plans: InvestmentPlan[]; transactions: Transaction[] }> {
   const [existingPlans, existingTransactions] = await Promise.all([loadInvestmentPlans(), loadTransactions()]);

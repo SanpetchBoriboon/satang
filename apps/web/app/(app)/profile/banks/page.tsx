@@ -2,13 +2,13 @@ import { Card, CardBody } from '@heroui/react';
 import { BackLink } from '@/components/back-link';
 import { THAI_BANKS } from '@/mock/finance';
 
-const CARD = 'border border-border bg-surface';
+const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
 export default function BanksPage() {
   return (
     <div className="flex flex-col gap-6">
       <BackLink href="/profile" label="โปรไฟล์" />
-      <h1 className="text-2xl font-semibold">ธนาคาร</h1>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">ธนาคาร</h1>
 
       <Card shadow="none" className={CARD}>
         <CardBody className="divide-y divide-border p-0">

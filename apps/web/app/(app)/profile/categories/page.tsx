@@ -8,7 +8,7 @@ import { notifyLoadFailed } from '@/lib/toast';
 import { loadCategories, subCategoriesOf, type Category } from '@/mock/finance';
 import { loadTransactions } from '@/mock/transactions';
 
-const CARD = 'border border-border bg-surface';
+const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
 function Row({ cat, count, indent }: { cat: Category; count: number; indent?: boolean }) {
   return (
@@ -82,7 +82,7 @@ export default function CategoriesPage() {
   return (
     <div className="flex flex-col gap-6">
       <BackLink href="/profile" label="โปรไฟล์" />
-      <h1 className="text-2xl font-semibold">หมวดหมู่</h1>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">หมวดหมู่</h1>
       {isLoading && <p role="status" className="text-sm text-muted">กำลังโหลดหมวดหมู่...</p>}
       <CategoryList title="รายจ่าย" items={expense} transactions={transactions} />
       <CategoryList title="รายรับ" items={income} transactions={transactions} />
