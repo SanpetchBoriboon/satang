@@ -33,7 +33,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     try {
       startDemoSession();
     } catch {
-      setError('บันทึก session ตัวอย่างไม่สำเร็จ โปรดตรวจสอบการตั้งค่าเบราว์เซอร์');
+      setError('บันทึกสถานะการเข้าสู่ระบบไม่สำเร็จ โปรดตรวจสอบการตั้งค่าเบราว์เซอร์');
       return;
     }
     router.push('/dashboard');
@@ -43,14 +43,14 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     <Card shadow="none" className="rounded-3xl border border-border bg-surface">
       <CardBody className="gap-6 p-6 sm:p-8">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{registering ? 'สร้างบัญชีตัวอย่าง' : 'ยินดีต้อนรับกลับ'}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{registering ? 'สร้างบัญชี' : 'ยินดีต้อนรับกลับ'}</h1>
           <p className="text-sm text-muted">
-            {registering ? 'ทดลองเริ่มต้นวางแผนการเงินของคุณ' : 'เข้าสู่ระบบตัวอย่างเพื่อดูภาพรวมการเงิน'}
+            {registering ? 'เริ่มต้นวางแผนการเงินของคุณ' : 'เข้าสู่ระบบเพื่อดูภาพรวมการเงิน'}
           </p>
         </div>
         <p className="rounded-xl border border-border bg-canvas p-3 text-xs leading-relaxed text-muted">
           {isLocalAuthDemo
-            ? 'โหมดสาธิต: ไม่สร้างหรือตรวจสอบบัญชี และไม่เก็บรหัสผ่าน ห้ามใช้รหัสผ่านจริง ข้อมูลไม่ได้รับการป้องกัน'
+            ? 'ระบบยังไม่สร้างหรือตรวจสอบบัญชี และไม่เก็บรหัสผ่าน ห้ามใช้รหัสผ่านจริง ข้อมูลไม่ได้รับการป้องกัน'
             : 'ระบบเข้าสู่ระบบจริงยังไม่พร้อมใช้งาน หน้านี้ไม่ได้ป้องกันข้อมูล โหมด mockup ใช้ pnpm dev:mockup'}
         </p>
         <form className="flex flex-col gap-4" onSubmit={submit} autoComplete="off">
@@ -97,7 +97,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
           )}
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           <Button type="submit" color="primary" className="min-h-12 font-medium" isDisabled={!isLocalAuthDemo}>
-            {registering ? 'ทดลองสมัครสมาชิก' : 'ทดลองเข้าสู่ระบบ'}
+            {registering ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ'}
           </Button>
         </form>
 
