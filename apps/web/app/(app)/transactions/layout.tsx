@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { notifyLoadFailed } from '@/lib/toast';
-import { sectionCollections } from '@/mock/transaction-section';
+import { sectionCollections } from '@/local/transaction-section';
 
 export default function TransactionsLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {

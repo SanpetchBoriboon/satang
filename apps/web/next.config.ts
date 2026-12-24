@@ -4,16 +4,11 @@ const zone = process.env.NEXT_PUBLIC_APP_ZONE;
 if (zone && zone !== 'local' && zone !== 'prod') {
   throw new Error('NEXT_PUBLIC_APP_ZONE must be local or prod');
 }
-const mockup = process.env.NEXT_PUBLIC_MOCKUP;
-if (mockup && mockup !== '0' && mockup !== '1') {
-  throw new Error('NEXT_PUBLIC_MOCKUP must be 0 or 1');
-}
-if (mockup === '1' && (zone !== 'local' || process.env.NODE_ENV !== 'development')) {
-  throw new Error('Mockup mode requires NEXT_PUBLIC_APP_ZONE=local and development mode');
-}
-
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  async rewrites() {
+    return [{ source: '/api/auth/:path*', destination: `${process.env.API_INTERNAL_URL || `http://localhost:${process.env.API_PORT || '3001'}`}/auth/:path*` }];
+  },
   async redirects() {
     return [
       { source: '/recurring', destination: '/transactions/recurring', permanent: false },

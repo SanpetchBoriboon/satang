@@ -2,7 +2,7 @@
 
 Mobile-first personal finance planning app (Thai UI, THB, Asia/Bangkok).
 
-**Status:** Track A (UI-first) — หน้าเว็บทำงานบน mock + localStorage, API มีแค่ `/health`.
+**Status:** Track B1 — บัญชี email/password และ session เก็บใน MongoDB; ข้อมูลการเงินยังใช้ localStorage
 
 ## Stack
 
@@ -23,6 +23,7 @@ Mobile-first personal finance planning app (Thai UI, THB, Asia/Bangkok).
 
 ```bash
 cp .env.example .env
+# สร้างค่าสุ่มด้วย openssl rand -hex 32 แล้วใส่ใน SESSION_SECRET ของ .env
 docker compose up --build
 ```
 
@@ -40,15 +41,12 @@ docker compose up --build
 
 ## Environment zones
 
-- `NEXT_PUBLIC_APP_ZONE=local`: ใช้กับการพัฒนาในเครื่อง ค่าเริ่มต้นอยู่ใน `.env.example`; session สาธิตเปิดเฉพาะ `pnpm dev:mockup`
-- `NEXT_PUBLIC_APP_ZONE=prod`: ปิด session สาธิต ใช้ค่าตัวอย่างใน `.env.production.example` และกำหนด `NEXT_PUBLIC_API_URL` ของ production ตอน build/deploy หากไม่กำหนด zone จะปิด session สาธิตเช่นกัน; ค่าอื่นนอกเหนือจาก `local` / `prod` จะทำให้ configuration ล้มเหลว
+- `NEXT_PUBLIC_APP_ZONE=local`: ใช้กับการพัฒนาในเครื่อง ค่าเริ่มต้นอยู่ใน `.env.example`
+- `NEXT_PUBLIC_APP_ZONE=prod`: ใช้ค่าตัวอย่างใน `.env.production.example` และกำหนด `NEXT_PUBLIC_API_URL` ของ production ตอน build/deploy; ค่าอื่นนอกเหนือจาก `local` / `prod` จะทำให้ configuration ล้มเหลว
 
 ตัวแปร `NEXT_PUBLIC_*` เปิดเผยใน browser และฝังใน web build จึงห้ามใส่ secrets และต้อง build ใหม่เมื่อเปลี่ยนค่า `prod` ไม่ใช่การป้องกันข้อมูล: backend auth และการจำกัดสิทธิ์ยังไม่เสร็จ จึงไม่ควร deploy เพื่อเก็บข้อมูลจริง
 
-Auth ใน A5 เป็นการสาธิต UI เฉพาะ mockup ไม่ตรวจสอบบัญชี ไม่สร้างบัญชีจริง ไม่บันทึกรหัสผ่าน และไม่ป้องกัน route หรือข้อมูล ห้ามใช้รหัสผ่านจริง session เป็นเพียงสถานะใน `sessionStorage` ของแท็บปัจจุบัน; ข้อมูลการเงินใน localStorage ไม่ได้ผูกกับบัญชีหรือแยกตาม zone และการออกจากระบบตัวอย่างไม่ได้ลบข้อมูล ปุ่ม Google / Apple / Facebook ยังไม่เชื่อมผู้ให้บริการจริง
-เมื่อเข้าใช้งานตัวอย่างจะไป `/dashboard` และเมื่อออกจากระบบตัวอย่างจะกลับหน้า Landing ที่ `/`
-
-ข้อมูลสำหรับเข้าสู่ระบบ mockup: อีเมล `test@example.com` และรหัสผ่าน `mockup123` โดยยังใช้อีเมลและรหัสผ่านอื่นได้เช่นเดิม เพราะระบบไม่ได้ตรวจสอบบัญชี
+ใช้บัญชี email/password และ session ใน MongoDB; รหัสผ่านเก็บเป็น Argon2 hash และ session cookie เป็น HttpOnly ข้อมูลการเงินยังอยู่ใน localStorage แยก key ตามบัญชี เริ่มว่าง ไม่ย้ายหรือลบข้อมูลเดิม และไม่ซิงก์ระหว่างอุปกรณ์ **การแยก key ไม่ได้ป้องกันผู้ใช้อุปกรณ์เดียวกันจากการอ่านข้อมูล** ไม่ควรใช้เก็บข้อมูลการเงินจริงจนกว่า Track B จะเชื่อมและป้องกันข้อมูลครบ ปุ่ม Google / Apple / Facebook ยังไม่เชื่อมผู้ให้บริการจริง
 
 ## Quick start (local, without Docker)
 
@@ -58,21 +56,38 @@ Needs a running MongoDB on `localhost:27017` (e.g. `docker compose up mongo`).
 corepack enable
 pnpm install
 cp .env.example .env
+# สร้างค่าสุ่มด้วย openssl rand -hex 32 แล้วใส่ใน SESSION_SECRET ของ .env
 pnpm --filter @expense-planner/shared build   # build shared once
-pnpm dev                                       # ข้อมูล local ว่าง ไม่มี login จำลอง
-# หรือ pnpm dev:mockup                         # ข้อมูลตัวอย่างและ login จำลอง
+pnpm dev
 ```
 
-`pnpm dev` เริ่มด้วยข้อมูลผู้ใช้ว่าง (ยังมีหมวดมาตรฐานและรายชื่อธนาคาร) ส่วน `pnpm dev:mockup` ต้องใช้ `NEXT_PUBLIC_APP_ZONE=local` และเริ่มด้วยข้อมูลตัวอย่างเดิม การรันผ่าน Docker Compose ใช้โหมด local ว่าง
+`SESSION_SECRET` ต้องเป็นค่าสุ่มอย่างน้อย 32 ตัวอักษร ห้าม commit; หากเปลี่ยนค่า session เดิมจะใช้ไม่ได้ ตั้ง `CORS_ORIGIN` ให้ตรง origin ของเว็บ และ `API_INTERNAL_URL` หาก Next.js ไม่สามารถเข้าถึง API ผ่าน `localhost:API_PORT` (Docker Compose ตั้งให้อัตโนมัติ)
 
-ทั้งสองโหมดเก็บข้อมูลแยกกันใน localStorage ของ origin เดียวกัน และเก็บคงอยู่เมื่อรีสตาร์ต ข้อมูลเก่าก่อนแยกโหมดจะไม่ถูกลบ ย้าย หรืออ่านอัตโนมัติ ทั้งสองโหมดยังเป็น UI บน browser storage ไม่ใช่บัญชีจริง และไม่รองรับการแก้ไขพร้อมกันหลายแท็บ
+`pnpm dev` ต้องสมัครบัญชีและเริ่มด้วยข้อมูลว่าง (ยังมีหมวดมาตรฐานและรายชื่อธนาคาร) การรันผ่าน Docker Compose ใช้บัญชีเช่นเดียวกัน ข้อมูลเก่าในเบราว์เซอร์ไม่ถูกลบ ย้าย หรืออ่านอัตโนมัติ ข้อมูลการเงินยังไม่รองรับการแก้ไขพร้อมกันหลายแท็บ
+
+API ตั้งใจปฏิเสธ `NODE_ENV=production` ในระยะนี้: rate limit ยังอยู่ในหน่วยความจำ instance เดียว และยังต้องตั้งค่า trusted proxy/shared rate limiter ก่อน deploy รวมทั้งยังไม่มี email verification หรือการกู้รหัสผ่าน
+
+ทดสอบ auth กับ MongoDB ที่แยกสำหรับการทดสอบ: `pnpm --filter @expense-planner/api build` แล้วรัน `MONGODB_URI_TEST=mongodb://localhost:27017 pnpm --filter @expense-planner/api test:integration` เทสต์สร้างและลบเฉพาะฐานข้อมูลชื่อสุ่มของตัวเอง
+
+ทดสอบ MongoDB transactions ด้วย replica set แยก (สำหรับข้อมูลทดสอบเท่านั้น ข้อมูลใน container นี้จะหายเมื่อหยุด container):
+
+```bash
+docker compose -f docker-compose.transactions.yml up -d --wait
+docker compose -f docker-compose.transactions.yml exec -T mongo mongosh --quiet --eval 'rs.initiate({_id:"satang-test",members:[{_id:0,host:"localhost:27017"}]})'
+TEST_MONGO_PORT=$(docker compose -f docker-compose.transactions.yml port mongo 27017 | awk -F: '{print $NF}')
+pnpm --filter @expense-planner/shared build
+pnpm --filter @expense-planner/api build
+MONGODB_URI_TEST="mongodb://127.0.0.1:${TEST_MONGO_PORT}/?directConnection=true" pnpm --filter @expense-planner/api test:transactions
+docker compose -f docker-compose.transactions.yml down
+```
+
+Replica set นี้ไม่เชื่อมกับฐานข้อมูลหลักหรือย้ายบัญชี และเปิดพอร์ตเฉพาะ localhost การเชื่อมระบบจริงยังต้องวางแผนสำรองและย้ายข้อมูลแยกต่างหาก
 
 ## Scripts
 
 | Command | What it does |
 | --- | --- |
 | `pnpm dev` | Run all apps in dev (hot reload) |
-| `pnpm dev:mockup` | Run dev with isolated sample data and demo session |
 | `pnpm build` | Build all packages/apps |
 | `pnpm typecheck` | Type-check all packages/apps |
 | `pnpm test` | Run workspace tests |
@@ -91,13 +106,13 @@ AGENTS.md         Ponytail working agreement
 
 ## Roadmap
 
-ทำ UI ให้ครบทุกฟีเจอร์ก่อน (บน mock) แล้วค่อยต่อ service หลังบ้านทีละโดเมน
+พัฒนา UI และเชื่อม service หลังบ้านทีละโดเมน
 
 **กติกาของ Track A** เพื่อให้สลับไปใช้ API ได้โดยไม่ต้องรื้อ UI:
-- type / zod schema ของ entity ใน A1–A4 รวมงบประมาณ อยู่ใน `packages/shared` และ mock ใช้ type เหล่านี้เป็นสัญญาข้อมูล
-- ข้อมูลที่เปลี่ยนได้ใน A1–A4 อ่านและเขียนผ่านฟังก์ชัน async `load*` / `save*` ใน `apps/web/src/mock/` เท่านั้น; mock ปัจจุบันใช้ localStorage แต่คืน `Promise` เหมือน service ที่ต่อ API ได้
+- type / zod schema ของ entity ใน A1–A4 รวมงบประมาณ อยู่ใน `packages/shared` และ local storage ใช้ type เหล่านี้เป็นสัญญาข้อมูล
+- ข้อมูลที่เปลี่ยนได้ใน A1–A4 อ่านและเขียนผ่านฟังก์ชัน async `load*` / `save*` ใน `apps/web/src/local/` เท่านั้น; ข้อมูลยังใช้ localStorage แต่คืน `Promise` เหมือน service ที่ต่อ API ได้
 - ข้อมูลอ้างอิงคงที่ เช่น seed รายชื่อธนาคาร อยู่ใน `packages/shared`
-- mock ตรวจข้อมูลด้วย shared schema ทั้งตอนอ่านและเขียน; ข้อมูล localStorage ที่ผิดรูปแบบจะแจ้งข้อผิดพลาด ไม่ fallback เงียบ ๆ ไปใช้ seed
+- local storage ตรวจข้อมูลด้วย shared schema ทั้งตอนอ่านและเขียน; ข้อมูล localStorage ที่ผิดรูปแบบจะแจ้งข้อผิดพลาด ไม่ fallback เงียบ ๆ ไปใช้ seed
 - เมื่อต่อ API ให้เปลี่ยน implementation ของฟังก์ชันเหล่านี้เป็น `fetch` โดยคง schema และรูปแบบข้อมูลเดิม
 - ฟังก์ชันคำนวณเงินอยู่ใน `packages/shared` (คิดเป็น satang) และต้องมีเทสต์ตั้งแต่ Track A
 
@@ -106,25 +121,61 @@ AGENTS.md         Ponytail working agreement
 หน้า Home แสดงวันครบกำหนดถัดไปของหนี้ที่ยังค้างและรายการประจำ ตั้งแต่วันนี้เป็นต้นไป เรียงตามวันที่และไม่จำกัดจำนวน กดไปหน้าชำระได้ โดยซ่อนรายการที่ชำระแล้วในเดือนปัจจุบันจนขึ้นเดือนใหม่
 หน้ารายการประจำแสดงปฏิทินรายวันพร้อมจุดวันครบกำหนด กดวันที่เพื่อกรองรายการและกดซ้ำเพื่อยกเลิก โดยยอดสรุปยังเป็นยอดรวมของเดือน
 แผนลงทุนตั้งวันลงทุนประจำเดือนได้แบบไม่บังคับ วันที่ 29–31 จะเลื่อนไปวันสุดท้ายเมื่อเดือนสั้นกว่า แผนที่ตั้งวันแล้วจะแสดงบนปฏิทินประจำทุกเดือน ส่วนแผนที่ยังไม่ตั้งวันแสดงแยกโดยไม่กำหนดวันให้เอง แสดงยอดลงทุนของเดือนที่เลือกและเป้าหมายหากมี โดยไม่ระบุสถานะชำระหรือรวมเป้าหมายลงทุนในยอดที่ต้องจ่าย กดบันทึกเงินลงทุนจากหน้าประจำเพื่อเปิดฟอร์มโดยใช้วันที่ตามรอบของเดือนที่เลือกได้ (แผนที่ไม่มีวันต้องเลือกวันที่เอง และเดือนอนาคตยังบันทึกไม่ได้)
-ข้อมูล mock รายจ่ายประจำชุดปัจจุบันใช้รายจ่ายทั่วไป ฿19,228.00 และ Internet & mobile package ฿977.90 (3 รายการย่อย) พร้อมหนี้ผ่อน 6 รายการตามยอดที่ผู้ใช้ให้มา: KBank, TTB, Umeplus, iPhoneAir 36 งวด, UOB Express และ LinkBK 39 งวด ยอดค่างวดรวม ฿22,780.00 และยอดคงเหลือรวม ฿762,039.89; รายจ่ายรวมต่อเดือน ฿42,985.90 จากรายรับ ฿47,300.00 เหลือ ฿4,314.10 การชำระหนี้คิดดอกเบี้ยรายเดือนแบบลดต้นลดดอกจากยอดคงเหลือ (อัตราต่อปี ÷ 12) และหักเฉพาะส่วนเงินต้นออกจากยอดหนี้ โดยบันทึกยอดจ่ายเต็มเป็นรายจ่าย อัตราดอกเบี้ยตามข้อมูลล่าสุดและจำนวนงวดที่ชำระแล้วไม่แสดงเมื่อไม่ทราบ วันครบกำหนดตัวอย่างคือ 23 ธ.ค. 2026
+การชำระหนี้คิดดอกเบี้ยรายเดือนแบบลดต้นลดดอกจากยอดคงเหลือ (อัตราต่อปี ÷ 12) และหักเฉพาะส่วนเงินต้นออกจากยอดหนี้ โดยบันทึกยอดจ่ายเต็มเป็นรายจ่าย อัตราดอกเบี้ยตามข้อมูลล่าสุดและจำนวนงวดที่ชำระแล้วไม่แสดงเมื่อไม่ทราบ
 แผนลงทุนตั้งเป้าหมายเงินลงทุนสะสมและต่อเดือนได้โดยไม่บังคับ การบันทึกเงินลงทุนสร้างรายจ่ายหมวดลงทุนซึ่งเป็นประวัติชุดเดียวกันผ่าน `investmentPlanId`; เมื่อลบแผนจะลบประวัติมูลค่าประเมินแต่เก็บรายจ่ายไว้ เป้าหมายต่อเดือนไม่สร้างรายการอัตโนมัติ มูลค่าประเมินบันทึกเองหนึ่งค่าต่อวันและกำไร/ขาดทุนเทียบเงินลงทุนถึงวันประเมิน (รวมวันเดียวกัน) หากมีเงินลงทุนภายหลังจะแจ้งว่ามูลค่าอาจไม่เป็นปัจจุบัน API ในอนาคตต้องรักษาการสร้างเงินลงทุนและรายจ่ายให้สอดคล้องกัน
-ในโหมด mockup เมื่อยังไม่มีแผนลงทุน สามารถกดเพิ่มข้อมูลตัวอย่างได้ โดยจะสร้างแผนและรายจ่ายตัวอย่างซึ่งมีผลต่อยอดรายจ่ายและงบใน mockup; ปุ่มลบข้อมูลตัวอย่างจะลบเฉพาะแผนและรายจ่ายตัวอย่าง ส่วนรายการที่เพิ่มเองยังคงอยู่ การลบแผนด้วยปุ่มลบแผนปกติยังเก็บรายจ่ายไว้เช่นเดียวกับแผนอื่น
-ข้อมูล mock เก็บเฉพาะในเบราว์เซอร์ และไม่รองรับการแก้ไขพร้อมกันหลายแท็บ
+ข้อมูลการเงินเก็บเฉพาะในเบราว์เซอร์ และไม่รองรับการแก้ไขพร้อมกันหลายแท็บ
 
-### Track A — UI (mock + localStorage)
+### Track A — UI และ localStorage
 
 - Phase 0 — Scaffold ✅
 - Phase A1 — Home + transactions + categories + payment methods + banks (ย้าย Thai bank seed ไป `packages/shared`)
 - Phase A2 — Subscriptions / recurring + Calendar ✅
 - Phase A3 — Loans / credit card installments / statements + calculator (flat / reducing-balance calc + tests ใน shared) ✅
 - Phase A4 — Investment plans, contributions, manual valuation ✅
-- Phase A5 — Auth screens: login / register / social-login buttons (UI only, mock session) ✅
+- Phase A5 — Auth screens: login / register / social-login buttons ✅
 
-### Track B — Backend (NestJS + MongoDB) แล้วสลับ mock เป็น API
+### Track B — Backend (NestJS + MongoDB) แล้วสลับ browser storage เป็น API
 
-- Phase B1 — Auth (email + password) + user-scoped guards → ต่อหน้า login / register
-- Phase B2 — Banks seed + payment methods + transactions + categories → แทน mock ของ A1
-- Phase B3 — Subscriptions + Calendar → แทน mock ของ A2
-- Phase B4 — Loans / installments / statements → แทน mock ของ A3
-- Phase B5 — Investments → แทน mock ของ A4
+- Phase B1 — Auth (email + password) + user-scoped guards → ต่อหน้า login / register (local; production ยังไม่พร้อม)
+- Phase B2 — Banks + payment methods + transactions + categories: API ชุดแรกแล้ว; ยังไม่เชื่อม UI หรือย้าย browser storage ของ A1
+- Phase B3 — Subscriptions + Calendar → แทน browser storage ของ A2
+- Phase B4 — Loans / installments / statements → แทน browser storage ของ A3
+- Phase B5 — Investments → แทน browser storage ของ A4
 - Phase B6 — Social login + fly.io deploy
+
+### MongoDB schemas สำหรับระบบหลัก
+
+API ลงทะเบียน schema ของหมวดหมู่, วิธีจ่าย, รายการ, งบประมาณ, รายรับในโปรไฟล์, รายการประจำ, หนี้, ใบแจ้งยอด, แผนลงทุน/มูลค่าประเมิน และประวัติชำระ โดยแยกไฟล์ตามโดเมนใน `apps/api/src/finance/schemas/`; บัญชีผู้ใช้อยู่ใน auth ส่วนรายชื่อธนาคารและผู้ให้บริการยังเป็นข้อมูลอ้างอิงใน shared และปฏิทิน/เครื่องคำนวณเป็นมุมมองหรือผลคำนวณ ไม่ใช่ collection ใหม่
+
+- ทุกข้อมูลการเงินมี `userId` และ index แยกตามเจ้าของ; ID ของ entity ยังคงเป็น string ตาม shared schema ส่วนเงินเป็นจำนวนเต็ม satang ภายในช่วง safe integer วันที่เป็น `YYYY-MM-DD` และมูลค่าประเมินฝังอยู่ในแผนลงทุน
+- ชื่อหมวดไม่ซ้ำกันต่อผู้ใช้หลัง trim, normalize NFC และ lowercase; งบไม่ซ้ำต่อหมวด และใบแจ้งยอดไม่ซ้ำต่อหนี้/รอบบิลในบัญชีเดียวกัน
+- `detail` ของวิธีจ่ายใน MongoDB อนุญาตเลขรวมไม่เกิน 4 หลักหรือข้อความทั่วไป ไม่มี field CVV; ต้องไม่ส่ง CVV หรือเลขเต็มใน field อื่น ข้อมูลวิธีจ่ายในเบราว์เซอร์ยังไม่ได้เปลี่ยนหรือย้าย ต้อง mask ก่อนเชื่อม API หรือย้ายข้อมูล
+- การตรวจ shared schema และความสัมพันธ์ของยอดใช้กับ Mongoose document validation; เพื่อไม่ให้ update ข้าม validation ให้ใช้ `save()` หรือ `insertMany()` แบบไม่ใช้ lean (query update/replace และ bulkWrite ถูกปฏิเสธ) และห้ามเขียนผ่าน raw collection โดยไม่ตรวจข้อมูล การแก้ document พร้อมกันใช้ optimistic concurrency
+- schema/index ไม่ใช่ระบบสิทธิ์: service ในแต่ละ phase ต้องนำ `userId` จาก session มากรองทุกคำสั่ง ตรวจว่าข้อมูลอ้างอิงเป็นของผู้ใช้เดียวกัน และใช้ transaction เมื่อมีการเปลี่ยนหลาย document ให้สำเร็จพร้อมกัน ก่อนใช้งานจริงต้องจัดการ indexes, การป้องกัน MongoDB และ replica set สำหรับ transaction
+
+### Finance API ชุดแรก
+
+API เหล่านี้ต้องมี session จากบัญชีที่เข้าสู่ระบบ และคำขอที่เปลี่ยนข้อมูลต้องส่ง `Origin` ที่ตรงกับ `CORS_ORIGIN`; ทุก response กำหนด `Cache-Control: no-store` ข้อมูลจะแยกตามเจ้าของใน session ไม่รับ `userId` หรือ `id` จาก request
+
+| Method / path | การทำงาน |
+| --- | --- |
+| `GET /finance/banks` | รายชื่อธนาคารอ้างอิงจาก shared |
+| `GET /finance/categories` | หมวดหมู่ของบัญชี เริ่มต้นเป็นรายการว่าง |
+| `POST /finance/categories` | เพิ่มหมวดด้วย `name`, `kind` และ `parent` (ไม่บังคับ); หมวดย่อยต้องอ้างชื่อหมวดหลักชนิดเดียวกันของบัญชี |
+| `GET /finance/payment-methods` | วิธีจ่ายของบัญชี แต่ละรายการอยู่ในรูป `{ data, version }` |
+| `POST /finance/payment-methods` | เพิ่มวิธีจ่ายด้วย `name`, `detail`, `kind` และ `bankCode` (ตามชนิด) คืน `{ data, version }` |
+| `PUT /finance/payment-methods/:id` | แทนข้อมูลทั้งรายการด้วย field เหมือน POST และส่ง header `If-Match: "version"` เช่น `"0"` |
+| `DELETE /finance/payment-methods/:id` | ลบด้วย `If-Match: "version"`; ไม่ลบหากรายการประจำอ้างถึง |
+| `GET /finance/transactions` | รายการของบัญชี เรียงวันที่ใหม่ก่อน |
+| `POST /finance/transactions` | เพิ่มด้วย `name`, `category`, `date`, `amountSatang` และ `subcategory` (ไม่บังคับ); หมวดและหมวดย่อยต้องเป็นของบัญชีและตรงกับชนิดรายรับ/รายจ่าย |
+| `GET /finance/budgets` | งบของบัญชี แต่ละรายการอยู่ในรูป `{ data, version }` |
+| `POST /finance/budgets` | ตั้งงบด้วย `category` และ `limitSatang`; หมวดต้องเป็นหมวดรายจ่ายของบัญชี |
+| `PUT /finance/budgets/:category` | แก้งบด้วย `category` เดิมและ `limitSatang`; ส่ง `If-Match: "version"` |
+| `DELETE /finance/budgets/:category` | ลบงบด้วย `If-Match: "version"` |
+| `GET /finance/profile-settings` | รายรับต่อเดือนในรูป `{ data, version }`; หากยังไม่ตั้งคืน `{ data: null, version: null }` |
+| `POST /finance/profile-settings` | ตั้งรายรับด้วย `monthlyIncomeSatang` เมื่อยังไม่มีข้อมูล |
+| `PUT /finance/profile-settings` | เปลี่ยนรายรับด้วย `monthlyIncomeSatang` และ `If-Match: "version"` |
+
+การแก้ไขหรือลบด้วย version เก่าตอบ `409` ให้โหลดข้อมูลใหม่ก่อนลองอีกครั้ง ส่วนข้อมูลไม่ถูกต้องหรือ field เกินตอบ `400` และรายการของผู้อื่นตอบ `404` สำหรับหมวดที่เป็นภาษาไทยให้ URL-encode ค่า `:category` ห้ามส่งเลขบัญชี/บัตรเต็มหรือ CVV ในทุก field โดย API จำกัดเลขในแต่ละ field ของวิธีจ่ายไม่เกิน 4 หลักและปฏิเสธ field ที่ไม่รู้จัก ข้อจำกัดนี้ไม่สามารถแยก CVV ที่ส่งเป็นตัวเลขอย่างเดียวจากเลขท้ายได้ ผู้เรียกต้องไม่ส่ง CVV
+
+UI ยังใช้ browser storage และ API ไม่ได้อ่าน ย้าย หรือลบข้อมูลเดิม หมวดมาตรฐานยังไม่ถูกสร้างใน API อัตโนมัติ รายการเชื่อมแผนลงทุนยังเพิ่มผ่าน API นี้ไม่ได้ และยังไม่มี API สำหรับแก้ไข/ลบหมวดหรือรายการ ก่อนเชื่อม UI ต้องออกแบบการย้ายข้อมูล การแบ่งหน้า และการเขียนหลายโดเมนแบบ atomic รวมถึงป้องกันการลบวิธีจ่ายพร้อมกับสร้างรายการประจำใน B3

@@ -10,8 +10,8 @@ import { SectionTabs } from '@/components/section-tabs';
 import {
   saveTransactions,
   type Transaction,
-} from '@/mock/transactions';
-import { loadSectionTransactions } from '@/mock/transaction-section';
+} from '@/local/transactions';
+import { loadSectionTransactions } from '@/local/transaction-section';
 
 type Filter = 'all' | 'expense' | 'income';
 

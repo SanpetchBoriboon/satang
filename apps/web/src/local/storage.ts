@@ -8,7 +8,7 @@ interface CollectionSchema<T> {
   array(): ArraySchema<T>;
 }
 
-export async function loadMockCollection<T>(
+export async function loadLocalCollection<T>(
   key: string,
   label: string,
   schema: CollectionSchema<T>,
@@ -33,7 +33,7 @@ export async function loadMockCollection<T>(
   return parsed.data;
 }
 
-export async function saveMockCollection<T>(
+export async function saveLocalCollection<T>(
   key: string,
   schema: CollectionSchema<T>,
   items: T[],

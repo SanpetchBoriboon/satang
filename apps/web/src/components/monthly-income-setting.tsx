@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Button, Card, CardBody, Input } from '@heroui/react';
 import { bahtText, parseTHB } from '@expense-planner/shared';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
-import { loadMonthlyIncomeSatang, saveMonthlyIncomeSatang } from '@/mock/profile-settings';
+import { loadMonthlyIncomeSatang, saveMonthlyIncomeSatang } from '@/local/profile-settings';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 

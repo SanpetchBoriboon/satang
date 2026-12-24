@@ -14,9 +14,8 @@ import type { InvestmentPlan, Transaction } from '@expense-planner/shared';
 import { BackLink } from '@/components/back-link';
 import { formatFullDate, todayISO } from '@/lib/date';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
-import { createSampleInvestments, hasSampleInvestments, loadInvestmentPlans, removeSampleInvestments, saveInvestmentPlans } from '@/mock/investments';
-import { loadTransactions, saveTransactions } from '@/mock/transactions';
-import { isMockup } from '@/mock/mode';
+import { loadInvestmentPlans, saveInvestmentPlans } from '@/local/investments';
+import { loadTransactions, saveTransactions } from '@/local/transactions';
 
 type Editor =
   | { kind: 'plan'; plan?: InvestmentPlan }
@@ -137,7 +136,6 @@ export default function InvestmentsPage() {
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [sampleError, setSampleError] = useState('');
 
   useEffect(() => {
     Promise.all([loadInvestmentPlans(), loadTransactions()])
@@ -179,38 +177,6 @@ export default function InvestmentsPage() {
       setEditor({ kind: 'contribution', plan, initialDate });
     }
   }, [loading, loadError, plans]);
-
-  async function addSamples() {
-    if (busy || !window.confirm('เพิ่มแผนลงทุนตัวอย่าง 2 แผนและรายจ่ายตัวอย่าง 3 รายการ? ยอดตัวอย่างจะรวมในการคำนวณรายจ่ายและงบ')) return;
-    setBusy(true);
-    setSampleError('');
-    try {
-      const result = await createSampleInvestments();
-      setPlans(result.plans);
-      setTransactions(result.transactions);
-      notifySaved(true, 'เพิ่มข้อมูลตัวอย่างแล้ว');
-    } catch (error: unknown) {
-      setSampleError(error instanceof Error ? error.message : 'เพิ่มข้อมูลตัวอย่างไม่สำเร็จ กรุณารีเฟรชและตรวจสอบ');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function removeSamples() {
-    if (busy || !window.confirm('ลบแผนและรายจ่ายตัวอย่างทั้งหมด? รายจ่ายที่เพิ่มเองจะยังคงอยู่')) return;
-    setBusy(true);
-    setSampleError('');
-    try {
-      const result = await removeSampleInvestments();
-      setPlans(result.plans);
-      setTransactions(result.transactions);
-      notifySaved(true, 'ลบข้อมูลตัวอย่างแล้ว');
-    } catch (error: unknown) {
-      setSampleError(error instanceof Error ? error.message : 'ลบข้อมูลตัวอย่างไม่สำเร็จ กรุณารีเฟรชและตรวจสอบ');
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function save(plan: InvestmentPlan | undefined, amount: number | undefined, date: string) {
     if (!editor || busy) return;
@@ -295,17 +261,10 @@ export default function InvestmentsPage() {
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">แผนลงทุน</h1>
         <Button color="primary" className="min-h-11" isDisabled={loading || busy} onPress={() => setEditor({ kind: 'plan' })}>สร้างแผน</Button>
       </div>
-      <p className="text-xs text-muted">ข้อมูลจำลองเก็บในเบราว์เซอร์นี้ หลีกเลี่ยงการแก้ไขพร้อมกันหลายแท็บ</p>
-      {sampleError && <p role="alert" className="text-sm text-danger">{sampleError} กรุณารีเฟรชก่อนลองอีกครั้ง</p>}
-      {!loading && hasSampleInvestments(plans, transactions) && (
-        <Button variant="light" color="danger" className="min-h-11 self-start" isDisabled={busy || Boolean(sampleError)} onPress={removeSamples}>ลบข้อมูลตัวอย่าง</Button>
-      )}
+      <p className="text-xs text-muted">ข้อมูลเก็บในเบราว์เซอร์นี้ หลีกเลี่ยงการแก้ไขพร้อมกันหลายแท็บ</p>
       {loading ? <p role="status" className="text-sm text-muted">กำลังโหลดแผนลงทุน...</p> : plans.length === 0 && (
         <div className="flex flex-col items-start gap-2">
-          <p className="text-sm text-muted">
-            {isMockup ? 'ยังไม่มีแผนลงทุน เริ่มต้นด้วยการสร้างแผนหรือเพิ่มข้อมูลตัวอย่าง' : 'ยังไม่มีแผนลงทุน เริ่มต้นด้วยการสร้างแผน'}
-          </p>
-          {isMockup && <Button variant="flat" className="min-h-11" isDisabled={busy || Boolean(sampleError) || hasSampleInvestments(plans, transactions)} onPress={addSamples}>เพิ่มข้อมูลตัวอย่าง</Button>}
+          <p className="text-sm text-muted">ยังไม่มีแผนลงทุน เริ่มต้นด้วยการสร้างแผน</p>
         </div>
       )}
       {plans.map((plan) => {

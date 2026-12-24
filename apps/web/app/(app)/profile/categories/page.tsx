@@ -5,8 +5,8 @@ import { Card, CardBody } from '@heroui/react';
 import type { Transaction } from '@expense-planner/shared';
 import { BackLink } from '@/components/back-link';
 import { notifyLoadFailed } from '@/lib/toast';
-import { loadCategories, subCategoriesOf, type Category } from '@/mock/finance';
-import { loadTransactions } from '@/mock/transactions';
+import { loadCategories, subCategoriesOf, type Category } from '@/local/finance';
+import { loadTransactions } from '@/local/transactions';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 

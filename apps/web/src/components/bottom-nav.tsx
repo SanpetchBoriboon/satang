@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { APP_NAME } from '@expense-planner/shared';
-import { DemoSessionControl } from '@/components/demo-session-control';
+import { SessionControl } from '@/components/session-control';
 import { th } from '@/i18n/th';
 
 // "ประจำ" และ "หนี้" รวมอยู่ใต้เมนู "รายการ" (สลับด้วย SectionTabs) จึงนับเป็นเมนูเดียวกัน
@@ -67,7 +67,7 @@ export function BottomNav() {
         })}
       </ul>
       <div className="mt-8 hidden border-t border-border pt-5 lg:block">
-        <DemoSessionControl sidebar />
+        <SessionControl sidebar />
         <div className="px-3 pt-5 text-xs leading-5 text-muted">
           {th.navigation.tagline}<br />{th.navigation.taglineDetail}
         </div>

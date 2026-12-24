@@ -1,12 +1,13 @@
+'use client';
+
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { Card, CardBody } from '@heroui/react';
-import { BackLink } from '@/components/back-link';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { HealthCheck } from '@/components/health-check';
 import { MonthlyIncomeSetting } from '@/components/monthly-income-setting';
-import { DemoSessionControl } from '@/components/demo-session-control';
-import { PROFILE } from '@/mock/finance';
-import { isMockup } from '@/mock/mode';
+import { SessionControl } from '@/components/session-control';
+import { authRequest, type AuthUser } from '@/lib/auth';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
@@ -24,6 +25,12 @@ const initials = (name: string) =>
     .join('');
 
 export default function ProfilePage() {
+  const [user, setUser] = useState<AuthUser>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    authRequest('me').then(setUser).catch(() => setError('ไม่สามารถโหลดข้อมูลบัญชีได้'));
+  }, []);
+
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">โปรไฟล์</h1>
@@ -31,21 +38,12 @@ export default function ProfilePage() {
       <Card shadow="none" className={CARD}>
         <CardBody className="flex-row items-center gap-4 p-4">
           <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-black/5 text-lg font-medium dark:bg-white/10">
-            {isMockup ? initials(PROFILE.name) : '—'}
+            {user ? initials(user.name) : '—'}
           </span>
           <span className="flex flex-col">
-            {isMockup ? (
-              <>
-                <span className="font-medium">{PROFILE.name}</span>
-                <span className="text-sm text-muted">{PROFILE.email}</span>
-                <span className="text-xs text-muted">ข้อมูลโปรไฟล์ตัวอย่าง</span>
-              </>
-            ) : (
-              <>
-                <span className="font-medium">ยังไม่มีผู้ใช้</span>
-                <span className="text-sm text-muted">ระบบบัญชีจริงยังไม่พร้อมใช้งาน</span>
-              </>
-            )}
+            <span className="font-medium">{user?.name ?? 'กำลังโหลดบัญชี'}</span>
+            <span className="text-sm text-muted">{user?.email}</span>
+            {error && <span role="alert" className="text-danger">{error}</span>}
           </span>
         </CardBody>
       </Card>
@@ -85,15 +83,14 @@ export default function ProfilePage() {
             <ThemeToggle />
           </CardBody>
         </Card>
-        <DemoSessionControl />
+        <SessionControl />
       </section>
 
-      <section className="flex flex-col gap-2">
+      <section className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-medium text-muted">สถานะระบบ</h2>
         <HealthCheck />
       </section>
 
-      {isMockup && <BackLink href="/login" label="ไปหน้าเข้าสู่ระบบ (ตัวอย่าง)" />}
     </div>
   );
 }

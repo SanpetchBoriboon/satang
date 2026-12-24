@@ -16,9 +16,9 @@ import {
 } from '@heroui/react';
 import { parseTHB } from '@expense-planner/shared';
 import type { Category } from '@expense-planner/shared';
-import { loadCategories } from '@/mock/finance';
+import { loadCategories } from '@/local/finance';
 import { notifyLoadFailed } from '@/lib/toast';
-import type { Transaction } from '@/mock/transactions';
+import type { Transaction } from '@/local/transactions';
 import { th } from '@/i18n/th';
 
 type Kind = 'expense' | 'income';

@@ -1,0 +1,14 @@
+import { TransactionSchema } from '@expense-planner/shared';
+import { domainId, financeSchema } from './finance-schema';
+
+export const TransactionMongoSchema = financeSchema({
+  id: domainId,
+  name: { type: String, required: true, trim: true },
+  category: { type: String, required: true, trim: true },
+  subcategory: { type: String, trim: true },
+  date: { type: String, required: true },
+  amountSatang: { type: Number, required: true },
+  investmentPlanId: String,
+}, TransactionSchema);
+TransactionMongoSchema.index({ userId: 1, date: -1 });
+TransactionMongoSchema.index({ userId: 1, investmentPlanId: 1, date: 1 });

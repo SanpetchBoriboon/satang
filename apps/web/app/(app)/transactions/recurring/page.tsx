@@ -15,18 +15,18 @@ import {
   saveDebts,
   type Debt,
   type PaymentMethod,
-} from '@/mock/finance';
-import { recordPayment } from '@/mock/payments';
+} from '@/local/finance';
+import { recordPayment } from '@/local/payments';
 import { RecurringSheet } from '@/components/recurring-sheet';
 import { SectionTabs } from '@/components/section-tabs';
-import { loadSectionDebts, loadSectionInvestments, loadSectionRecurring, loadSectionSources, loadSectionTransactions } from '@/mock/transaction-section';
+import { loadSectionDebts, loadSectionInvestments, loadSectionRecurring, loadSectionSources, loadSectionTransactions } from '@/local/transaction-section';
 import {
   CYCLE_LABEL,
   advanceDueDate,
   saveRecurring,
   type Cycle,
   type RecurringItem,
-} from '@/mock/recurring';
+} from '@/local/recurring';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 /** รอบนี้จ่ายแล้ว — เขียวอ่อนเพื่อบอกสถานะโดยไม่ต้องอ่านตัวอักษร */

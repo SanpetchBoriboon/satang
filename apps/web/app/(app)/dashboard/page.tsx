@@ -7,16 +7,12 @@ import { formatTHB, summarizeMonthlyBudgets, summarizeMonthlyExpenses, type Budg
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { AddTransactionSheet } from '@/components/add-transaction-sheet';
 import { todayISO } from '@/lib/date';
-import { loadCategories, loadDebts, type Debt } from '@/mock/finance';
-import { loadBudgets } from '@/mock/budget';
-import { loadPayments, PAYMENT_KIND_LABEL, type PaymentRecord } from '@/mock/payments';
-import { loadRecurring, type RecurringItem } from '@/mock/recurring';
-import { loadTransactions, saveTransactions, type Transaction } from '@/mock/transactions';
-import { isMockup } from '@/mock/mode';
+import { loadCategories, loadDebts, type Debt } from '@/local/finance';
+import { loadBudgets } from '@/local/budget';
+import { loadPayments, PAYMENT_KIND_LABEL, type PaymentRecord } from '@/local/payments';
+import { loadRecurring, type RecurringItem } from '@/local/recurring';
+import { loadTransactions, saveTransactions, type Transaction } from '@/local/transactions';
 import { th } from '@/i18n/th';
-
-/** ยอดยกมาก่อนรายการทั้งหมด — mock จนกว่าจะมี API */
-const OPENING_BALANCE_SATANG = isMockup ? 4_821_350 : 0;
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 const CHART_COLORS = ['#719473', '#bd987e', '#7696ad', '#bb808b', '#c4a754', '#8e88a4'];
@@ -178,9 +174,9 @@ export default function DashboardPage() {
       <section aria-label={th.dashboard.summary} className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Card shadow="none" className={CARD}>
           <CardBody className="gap-1 p-4">
-            <span className="text-xs text-muted">{isMockup ? th.dashboard.totalBalance : th.dashboard.transactionBalance}</span>
+            <span className="text-xs text-muted">{th.dashboard.transactionBalance}</span>
             <span className="text-lg font-semibold tabular-nums">
-              {isLoading ? th.common.loading : transactionsError ? th.common.unavailable : formatTHB(OPENING_BALANCE_SATANG + income - expense)}
+              {isLoading ? th.common.loading : transactionsError ? th.common.unavailable : formatTHB(income - expense)}
             </span>
           </CardBody>
         </Card>

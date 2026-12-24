@@ -1,10 +1,10 @@
-// ponytail: ประวัติการชำระ mock -> back this with the debts / recurring APIs later.
+// ponytail: ประวัติการชำระในเบราว์เซอร์ -> back this with the debts / recurring APIs later.
 // เก็บแยกจาก transactions เพื่อรู้ว่าจ่ายให้หนี้หรือสมาชิกตัวไหน (โชว์ kind ได้)
 import { todayISO } from '@/lib/date';
 import { th } from '@/i18n/th';
 import { PaymentRecordSchema } from '@expense-planner/shared';
 import type { PaymentRecord, Transaction } from '@expense-planner/shared';
-import { loadMockCollection, saveMockCollection } from './storage';
+import { loadLocalCollection, saveLocalCollection } from './storage';
 import { loadTransactions, saveTransactions } from './transactions';
 
 export type PaymentKind = PaymentRecord['kind'];
@@ -19,11 +19,11 @@ const STORAGE_KEY = 'expense-planner:payments';
 const SEED_PAYMENTS: PaymentRecord[] = [];
 
 export const loadPayments = () =>
-  loadMockCollection(STORAGE_KEY, 'ประวัติชำระ', PaymentRecordSchema, SEED_PAYMENTS);
+  loadLocalCollection(STORAGE_KEY, 'ประวัติชำระ', PaymentRecordSchema, SEED_PAYMENTS);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
 export const savePayments = (items: PaymentRecord[]) =>
-  saveMockCollection(STORAGE_KEY, PaymentRecordSchema, items);
+  saveLocalCollection(STORAGE_KEY, PaymentRecordSchema, items);
 
 /**
  * บันทึกประวัติชำระ + ลงเป็นรายจ่าย (ยอดบนหน้าภาพรวมจึงลดลงจริง)

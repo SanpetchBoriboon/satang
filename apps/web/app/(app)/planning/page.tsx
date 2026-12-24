@@ -13,10 +13,10 @@ import { formatMonthYear, todayISO } from '@/lib/date';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
 import { BudgetSheet } from '@/components/budget-sheet';
 import { ExpenseCategorySheet } from '@/components/expense-category-sheet';
-import { loadCategories, saveCategories, subCategoriesOf, type Category } from '@/mock/finance';
-import { loadBudgets, saveBudgets, type Budget } from '@/mock/budget';
-import { loadMonthlyIncomeSatang } from '@/mock/profile-settings';
-import { loadTransactions, type Transaction } from '@/mock/transactions';
+import { loadCategories, saveCategories, subCategoriesOf, type Category } from '@/local/finance';
+import { loadBudgets, saveBudgets, type Budget } from '@/local/budget';
+import { loadMonthlyIncomeSatang } from '@/local/profile-settings';
+import { loadTransactions, type Transaction } from '@/local/transactions';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 

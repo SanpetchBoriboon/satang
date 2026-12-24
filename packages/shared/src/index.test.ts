@@ -241,7 +241,7 @@ describe('calculateBudgetCarryoverSatang', () => {
   });
 });
 
-describe('shared mock entity schemas', () => {
+describe('shared entity schemas', () => {
   it('validates monthly budgets in integer satang', () => {
     expect(BudgetSchema.safeParse({ category: 'อาหาร', limitSatang: 500_000 }).success).toBe(true);
     expect(BudgetSchema.safeParse({ category: '', limitSatang: 500_000 }).success).toBe(false);

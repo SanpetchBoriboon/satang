@@ -27,7 +27,7 @@ import {
   savePaymentSources,
   type PaymentMethod,
   type PayTo,
-} from '@/mock/finance';
+} from '@/local/finance';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 

@@ -3,7 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "env": ["NEXT_PUBLIC_APP_ZONE", "NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_MOCKUP"],
+      "env": ["NEXT_PUBLIC_APP_ZONE", "NEXT_PUBLIC_API_URL", "API_INTERNAL_URL", "API_PORT"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
     "dev": {
@@ -15,9 +15,10 @@
         "API_PORT",
         "NEXT_PUBLIC_API_URL",
         "NEXT_PUBLIC_APP_ZONE",
-        "NEXT_PUBLIC_MOCKUP",
+        "API_INTERNAL_URL",
         "MONGODB_URI",
-        "CORS_ORIGIN"
+        "CORS_ORIGIN",
+        "SESSION_SECRET"
       ]
     },
     "typecheck": {

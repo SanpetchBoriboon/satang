@@ -1,62 +1,57 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { Button, Card, CardBody, Chip, Spinner } from '@heroui/react';
-import type { HealthStatus } from '@expense-planner/shared';
+import { useEffect, useState } from 'react';
+import { Chip } from '@heroui/react';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ??
   (process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_APP_ZONE !== 'prod'
     ? 'http://localhost:3001'
     : undefined);
 
-export function HealthCheck() {
-  const [data, setData] = useState<HealthStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+export async function checkSystemStatus(apiUrl: string | undefined): Promise<'online' | 'offline'> {
+  try {
+    if (!apiUrl) throw new Error('ยังไม่ได้ตั้งค่า NEXT_PUBLIC_API_URL');
+    const res = await fetch(`${apiUrl}/health`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data: unknown = await res.json();
+    return typeof data === 'object' && data !== null &&
+      'status' in data && data.status === 'ok' &&
+      'db' in data && data.db === 'connected' ? 'online' : 'offline';
+  } catch {
+    return 'offline';
+  }
+}
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      if (!API_URL) throw new Error('ยังไม่ได้ตั้งค่า NEXT_PUBLIC_API_URL');
-      const res = await fetch(`${API_URL}/health`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setData((await res.json()) as HealthStatus);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+export function HealthCheck() {
+  const [status, setStatus] = useState<'checking' | 'online' | 'offline'>('checking');
 
   useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+
+    async function load() {
+      const nextStatus = await checkSystemStatus(API_URL);
+      if (active) {
+        setStatus(nextStatus);
+        timer = setTimeout(load, 30_000);
+      }
+    }
+
     void load();
-  }, [load]);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, []);
 
   return (
-    <Card shadow="none" className="rounded-3xl border border-border bg-surface shadow-sm">
-      <CardBody className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium">API health</span>
-          {loading ? (
-            <Spinner size="sm" />
-          ) : error ? (
-            <Chip size="sm" color="danger" variant="flat">
-              ออฟไลน์
-            </Chip>
-          ) : (
-            <Chip size="sm" color="success" variant="flat">
-              ออนไลน์
-            </Chip>
-          )}
-        </div>
-        <pre className="overflow-x-auto rounded-md bg-canvas p-3 text-xs text-muted">
-          {error ? `error: ${error}` : JSON.stringify(data, null, 2)}
-        </pre>
-        <Button className="min-h-11" variant="flat" onPress={load} isDisabled={loading}>
-          ตรวจสอบอีกครั้ง
-        </Button>
-      </CardBody>
-    </Card>
+    <span role="status">
+      <Chip size="sm" color={status === 'online' ? 'success' : status === 'offline' ? 'danger' : 'default'} variant="flat">
+        {status === 'checking' ? 'กำลังตรวจสอบ' : status === 'online' ? 'ออนไลน์' : 'ออฟไลน์'}
+      </Chip>
+    </span>
   );
 }

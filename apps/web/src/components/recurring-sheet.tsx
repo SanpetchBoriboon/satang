@@ -15,8 +15,8 @@ import {
   Switch,
 } from '@heroui/react';
 import { bahtText, parseTHB } from '@expense-planner/shared';
-import { PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, PAY_TO_BY_CODE, loadCategories, maskDetail, type Category, type PaymentMethod } from '@/mock/finance';
-import { CYCLE_LABEL, type Cycle, type RecurringItem } from '@/mock/recurring';
+import { PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, PAY_TO_BY_CODE, loadCategories, maskDetail, type Category, type PaymentMethod } from '@/local/finance';
+import { CYCLE_LABEL, type Cycle, type RecurringItem } from '@/local/recurring';
 import { notifyLoadFailed } from '@/lib/toast';
 import { th } from '@/i18n/th';
 

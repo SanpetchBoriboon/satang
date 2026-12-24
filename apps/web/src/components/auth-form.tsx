@@ -1,27 +1,25 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { Button, Card, CardBody, Input } from '@heroui/react';
-import { isLocalAuthDemo, startDemoSession } from '@/mock/session';
+import { authRequest } from '@/lib/auth';
 
 export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
-  const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
   const registering = mode === 'register';
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => setReady(true), []);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
-    if (!isLocalAuthDemo) {
-      setError('ระบบเข้าสู่ระบบจริงยังไม่พร้อมใช้งาน');
-      return;
-    }
     if (registering && !name.trim()) {
       setError('กรอกชื่อที่ใช้แสดง');
       return;
@@ -31,12 +29,15 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
       return;
     }
     try {
-      startDemoSession();
-    } catch {
-      setError('บันทึกสถานะการเข้าสู่ระบบไม่สำเร็จ โปรดตรวจสอบการตั้งค่าเบราว์เซอร์');
-      return;
+      setBusy(true);
+      const user = await authRequest(registering ? 'register' : 'login', registering ? { name: name.trim(), email, password } : { email, password });
+      localStorage.setItem('expense-planner:active-user', user.id);
+      window.location.assign('/dashboard');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่');
+    } finally {
+      setBusy(false);
     }
-    router.push('/dashboard');
   }
 
   return (
@@ -48,18 +49,13 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
             {registering ? 'เริ่มต้นวางแผนการเงินของคุณ' : 'เข้าสู่ระบบเพื่อดูภาพรวมการเงิน'}
           </p>
         </div>
-        <p className="rounded-xl border border-border bg-canvas p-3 text-xs leading-relaxed text-muted">
-          {isLocalAuthDemo
-            ? 'ระบบยังไม่สร้างหรือตรวจสอบบัญชี และไม่เก็บรหัสผ่าน ห้ามใช้รหัสผ่านจริง ข้อมูลไม่ได้รับการป้องกัน'
-            : 'ระบบเข้าสู่ระบบจริงยังไม่พร้อมใช้งาน หน้านี้ไม่ได้ป้องกันข้อมูล โหมด mockup ใช้ pnpm dev:mockup'}
-        </p>
-        <form className="flex flex-col gap-4" onSubmit={submit} autoComplete="off">
+        <form method="post" className="flex flex-col gap-4" onSubmit={submit} autoComplete="off">
           {registering && (
             <Input
               label="ชื่อที่ใช้แสดง"
               autoComplete="off"
               isRequired
-              isDisabled={!isLocalAuthDemo}
+              isDisabled={busy}
               value={name}
               onValueChange={setName}
             />
@@ -70,16 +66,16 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
             inputMode="email"
             autoComplete="off"
             isRequired
-            isDisabled={!isLocalAuthDemo}
+            isDisabled={busy}
             value={email}
             onValueChange={setEmail}
           />
           <Input
             label="รหัสผ่าน"
             type="password"
-            autoComplete="new-password"
+            autoComplete={registering ? 'new-password' : 'current-password'}
             isRequired
-            isDisabled={!isLocalAuthDemo}
+            isDisabled={busy}
             minLength={registering ? 8 : undefined}
             value={password}
             onValueChange={setPassword}
@@ -90,13 +86,13 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
               type="password"
               autoComplete="new-password"
               isRequired
-              isDisabled={!isLocalAuthDemo}
+              isDisabled={busy}
               value={confirm}
               onValueChange={setConfirm}
             />
           )}
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-          <Button type="submit" color="primary" className="min-h-12 font-medium" isDisabled={!isLocalAuthDemo}>
+          <Button type="submit" color="primary" className="min-h-12 font-medium" isDisabled={busy || !ready}>
             {registering ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ'}
           </Button>
         </form>

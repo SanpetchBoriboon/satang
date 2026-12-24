@@ -1,0 +1,16 @@
+name: satang-transactions-test
+
+services:
+  mongo:
+    image: mongo:7.0
+    command: ["mongod", "--replSet", "satang-test", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1::27017"
+    tmpfs:
+      - /data/db
+      - /data/configdb
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 2s
+      timeout: 5s
+      retries: 20

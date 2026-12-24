@@ -153,6 +153,11 @@ const IsoDateSchema = z
     return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
   });
 
+export const ProfileSettingsSchema = z.object({
+  monthlyIncomeSatang: SatangSchema,
+});
+export type ProfileSettings = z.infer<typeof ProfileSettingsSchema>;
+
 export const BudgetSchema = z.object({
   category: z.string().trim().min(1),
   limitSatang: SatangSchema,

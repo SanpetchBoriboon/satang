@@ -1,14 +1,7 @@
 import Link from 'next/link';
 import { APP_NAME } from '@expense-planner/shared';
+import { FeatureShowcase } from '@/components/feature-showcase';
 import { ThemeToggle } from '@/components/theme-toggle';
-
-const FEATURES = [
-  { number: '01', title: 'ภาพรวมการเงิน', description: 'เห็นภาพรวมรายรับ รายจ่าย และเงินคงเหลือในที่เดียว', href: '/dashboard', color: 'from-[#365d55] to-[#152d2c]' },
-  { number: '02', title: 'รายรับรายจ่าย', description: 'บันทึกทุกความเคลื่อนไหว เพื่อเข้าใจการใช้เงินของคุณ', href: '/transactions/list', color: 'from-[#977359] to-[#473b35]' },
-  { number: '03', title: 'วางแผนงบประมาณ', description: 'จัดสรรงบในแบบของคุณ และติดตามได้ทุกเดือน', href: '/planning', color: 'from-[#9aa88a] to-[#405a4f]' },
-  { number: '04', title: 'จัดการหนี้', description: 'ติดตามยอดหนี้และวางแผนชำระอย่างเป็นขั้นตอน', href: '/transactions/debts', color: 'from-[#808b9d] to-[#354554]' },
-  { number: '05', title: 'แผนการลงทุน', description: 'เก็บทุกแผนลงทุนไว้ด้วยกัน เพื่อมองไปข้างหน้า', href: '/investments', color: 'from-[#b29a7d] to-[#584c43]' },
-];
 
 export default function LandingPage() {
   return (
@@ -80,7 +73,7 @@ export default function LandingPage() {
             เริ่มต้นใช้งาน <span aria-hidden="true" className="ml-3 text-lg">↗</span>
           </Link>
           <p className="mt-5 max-w-md text-xs leading-5 text-white/90">
-            ระบบยังไม่เชื่อมบัญชีจริงและไม่ได้ป้องกันข้อมูล ห้ามใช้รหัสผ่านจริง
+            ข้อมูลการเงินยังเก็บในเบราว์เซอร์ของอุปกรณ์นี้ และไม่ซิงก์ระหว่างอุปกรณ์
           </p>
         </div>
         <a href="#features" className="mx-auto mb-6 flex min-h-11 items-center gap-2 text-xs text-white/90 hover:text-white">
@@ -95,25 +88,7 @@ export default function LandingPage() {
             วางแผนการเงิน<br />ในแบบที่เป็นคุณ
           </h2>
         </div>
-        <div className="mx-auto mt-12 grid max-w-screen-2xl gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
-          {FEATURES.map((feature, index) => (
-            <article key={feature.number} className={`relative flex min-h-72 flex-col overflow-hidden rounded-3xl bg-gradient-to-br ${feature.color} p-6 text-white ${index === 2 ? 'lg:min-h-[23rem]' : 'lg:min-h-80'}`}>
-              <svg aria-hidden="true" className="pointer-events-none absolute right-4 top-4 h-24 w-32 text-white/25" viewBox="0 0 128 96" fill="none">
-                <path d="M8 80h112M8 52h112M8 24h112" stroke="currentColor" strokeWidth="1" />
-                <path d="m12 70 21-18 19 8 21-30 20 9 23-25" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-                <circle cx="116" cy="14" r="4" fill="currentColor" />
-              </svg>
-              <span className="relative text-xs font-medium tracking-widest text-white/80">{feature.number} / 05</span>
-              <div className="relative mt-auto pt-16">
-                <h3 className="text-xl font-semibold">{feature.title}</h3>
-                <p className="mt-2 min-h-12 text-sm leading-6 text-white/90">{feature.description}</p>
-                <Link href={feature.href} aria-label={`ดู${feature.title}`} className="mt-5 flex min-h-11 items-center justify-between rounded-full bg-white px-5 text-sm font-medium text-[#173b3b] transition-colors hover:bg-[#e6eee8]">
-                  ดูรายละเอียด <span aria-hidden="true">↗</span>
-                </Link>
-              </div>
-            </article>
-          ))}
-        </div>
+        <FeatureShowcase />
       </section>
 
       <section id="about" aria-labelledby="about-heading" className="border-t border-border px-5 py-16 sm:px-8 sm:py-24 lg:px-12">

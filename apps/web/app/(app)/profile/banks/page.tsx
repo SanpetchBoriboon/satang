@@ -1,6 +1,6 @@
 import { Card, CardBody } from '@heroui/react';
 import { BackLink } from '@/components/back-link';
-import { THAI_BANKS } from '@/mock/finance';
+import { THAI_BANKS } from '@/local/finance';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 

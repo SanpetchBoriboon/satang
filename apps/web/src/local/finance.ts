@@ -1,4 +1,4 @@
-// ponytail: mock in web -> back categories and payment methods with API later
+// ponytail: browser storage -> back categories and payment methods with API later
 
 import {
   CategorySchema,
@@ -17,8 +17,7 @@ import type {
   PaymentMethod,
   PayTo,
 } from '@expense-planner/shared';
-import { loadMockCollection, saveMockCollection } from './storage';
-import { isMockup } from './mode';
+import { loadLocalCollection, saveLocalCollection } from './storage';
 
 export { payDebtOnce, THAI_BANKS };
 export type { Bank, Category, Debt, DebtKind, InterestMethod, PaymentMethod, PayTo };
@@ -83,24 +82,16 @@ export const CATEGORIES: Category[] = CategorySchema.array().parse([
 const CATEGORIES_STORAGE_KEY = 'expense-planner:categories';
 
 export const loadCategories = () =>
-  loadMockCollection(CATEGORIES_STORAGE_KEY, 'หมวดหมู่', CategorySchema, CATEGORIES);
+  loadLocalCollection(CATEGORIES_STORAGE_KEY, 'หมวดหมู่', CategorySchema, CATEGORIES);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
 export const saveCategories = (items: Category[]) =>
-  saveMockCollection(CATEGORIES_STORAGE_KEY, CategorySchema, items);
+  saveLocalCollection(CATEGORIES_STORAGE_KEY, CategorySchema, items);
 
 /** หมวดย่อยของหมวดหลักหนึ่ง (เรียงตามลำดับใน CATEGORIES) — ว่าง = หมวดนี้เป็นใบ ตั้งงบเองได้ */
 
 export const subCategoriesOf = (parent: string, categories: Category[] = CATEGORIES): Category[] =>
   categories.filter((cat) => cat.parent === parent);
-
-/** เก็บเลขบัญชี/บัตรแบบเต็ม — ปิดเลขตอนแสดงผลด้วย maskDetail() */
-export const PAYMENT_METHODS: PaymentMethod[] = [
-  { id: 'p-cash', name: 'เงินสด', detail: 'กระเป๋าหลัก', kind: 'cash' },
-  { id: 'p-kbank', name: 'บัตรเครดิต KBank', detail: '4026123456784455', kind: 'card', bankCode: 'KBANK' },
-  { id: 'p-scb', name: 'บัตรเดบิต SCB', detail: '4026987654321122', kind: 'card', bankCode: 'SCB' },
-  { id: 'p-promptpay', name: 'พร้อมเพย์', detail: '0812341234', kind: 'transfer' },
-];
 
 /**
  * ปิดเลขบัญชี/บัตรสำหรับแสดงผล — เหลือ 4 ตัวท้าย เช่น `•••• 4455`
@@ -122,101 +113,14 @@ export const PAYMENT_KIND_LABEL: Record<PaymentMethod['kind'], string> = {
   paylater: 'Pay Later',
 };
 
-const INSTALLMENT_SEEDS = [
-  {
-    id: 'd-kbank',
-    name: 'ผ่อน KBank',
-    loanAmountSatang: 15_600_000,
-    remainingBalanceSatang: 13_793_350,
-    monthlyPaymentSatang: 440_000,
-    annualInterestRateBps: 2_300,
-    months: 60,
-    bankCode: 'KBANK',
-  },
-  {
-    id: 'd-ttb',
-    name: 'ผ่อน TTB',
-    loanAmountSatang: 23_000_000,
-    remainingBalanceSatang: 16_098_624,
-    monthlyPaymentSatang: 500_000,
-    annualInterestRateBps: 2_500,
-    months: 60,
-    bankCode: 'TTB',
-  },
-  {
-    id: 'd-umeplus',
-    name: 'ผ่อน Umeplus',
-    loanAmountSatang: 21_280_000,
-    remainingBalanceSatang: 19_258_091,
-    monthlyPaymentSatang: 600_000,
-    annualInterestRateBps: 2_500,
-    months: 60,
-    bankCode: 'UMEPLUS',
-  },
-  {
-    id: 'd-iphone-air',
-    name: 'ผ่อน iPhoneAir',
-    loanAmountSatang: 3_240_000,
-    remainingBalanceSatang: 3_240_000,
-    monthlyPaymentSatang: 90_000,
-    annualInterestRateBps: 0,
-    months: 36,
-    bankCode: 'UNKNOWN',
-  },
-  {
-    id: 'd-uob-express',
-    name: 'ผ่อน UOB Express',
-    loanAmountSatang: 14_100_000,
-    remainingBalanceSatang: 14_100_000,
-    monthlyPaymentSatang: 398_000,
-    annualInterestRateBps: 2_200,
-    months: 60,
-    bankCode: 'UOB',
-  },
-  {
-    id: 'd-linkbk',
-    name: 'ผ่อน LinkBK',
-    loanAmountSatang: 9_713_924,
-    remainingBalanceSatang: 9_713_924,
-    monthlyPaymentSatang: 250_000,
-    annualInterestRateBps: 2_500,
-    months: 39,
-    bankCode: 'LINKBK',
-  },
-] as const;
-
-export const DEBTS: Debt[] = INSTALLMENT_SEEDS.map(({
-  id,
-  name,
-  loanAmountSatang,
-  remainingBalanceSatang,
-  monthlyPaymentSatang,
-  annualInterestRateBps,
-  months,
-  bankCode,
-}) => ({
-  id,
-  name,
-  kind: 'installment',
-  outstandingSatang: remainingBalanceSatang,
-  totalSatang: loanAmountSatang,
-  minPaymentSatang: monthlyPaymentSatang,
-  dueDate: '2026-12-23',
-  category: 'ผ่อนชำระ',
-  bankCode,
-  annualInterestRateBps,
-  interestMethod: 'reducing',
-  installmentsTotal: months,
-}));
-
 export const DEBTS_STORAGE_KEY = 'expense-planner:debts';
 
 export const loadDebts = () =>
-  loadMockCollection(DEBTS_STORAGE_KEY, 'หนี้', DebtSchema, isMockup ? DEBTS : []);
+  loadLocalCollection(DEBTS_STORAGE_KEY, 'หนี้', DebtSchema, []);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
 export const saveDebts = (items: Debt[]) =>
-  saveMockCollection(DEBTS_STORAGE_KEY, DebtSchema, items);
+  saveLocalCollection(DEBTS_STORAGE_KEY, DebtSchema, items);
 
 export const DEBT_KIND_LABEL: Record<DebtKind, string> = {
   'credit-card': 'บัตรเครดิต',
@@ -246,33 +150,11 @@ export const PAY_TO_BY_CODE = new Map<string, PayTo>(
   [...THAI_BANKS, ...PAY_LATER, ...INSTALLMENT_PROVIDERS].map((p) => [p.code, { code: p.code, name: p.name, color: p.color }] as const),
 );
 
-// ponytail: บัญชีตัดเงินรายเดือน mock -> ผูกกับบัญชีจริงของผู้ใช้ตอนทำ Phase 2
-export const BANK_ACCOUNTS: PaymentMethod[] = THAI_BANKS.map((bank, i) => ({
-  id: `acc-${bank.code.toLowerCase()}`,
-  name: `ออมทรัพย์ ${bank.code}`,
-  detail: `200000${String(4000 + i * 137)}`,
-  kind: 'account',
-  bankCode: bank.code,
-}));
-
-/** ตัวเลือก "ตัดจาก" เริ่มต้น — บัตร/เงินสด/พร้อมเพย์ + บัญชีธนาคารของผู้ใช้ */
-export const SEED_PAYMENT_SOURCES: PaymentMethod[] = [...PAYMENT_METHODS, ...BANK_ACCOUNTS];
-
 export const SOURCES_STORAGE_KEY = 'expense-planner:payment-sources';
 
 export const loadPaymentSources = () =>
-  loadMockCollection(SOURCES_STORAGE_KEY, 'วิธีจ่าย', PaymentMethodSchema, isMockup ? SEED_PAYMENT_SOURCES : []);
+  loadLocalCollection(SOURCES_STORAGE_KEY, 'วิธีจ่าย', PaymentMethodSchema, []);
 
 /** false = บันทึกลงเครื่องไม่สำเร็จ (ให้ผู้เรียกแจ้งผู้ใช้) */
 export const savePaymentSources = (items: PaymentMethod[]) =>
-  saveMockCollection(SOURCES_STORAGE_KEY, PaymentMethodSchema, items);
-
-export interface UserProfile {
-  name: string;
-  email: string;
-}
-
-export const PROFILE: UserProfile = {
-  name: 'Test User',
-  email: 'test@example.com',
-};
+  saveLocalCollection(SOURCES_STORAGE_KEY, PaymentMethodSchema, items);

@@ -23,7 +23,7 @@ import {
   type Debt,
   type DebtKind,
   type InterestMethod,
-} from '@/mock/finance';
+} from '@/local/finance';
 
 const KINDS: DebtKind[] = ['credit-card', 'loan', 'installment'];
 

@@ -9,8 +9,8 @@ import { BackLink } from '@/components/back-link';
 import { StatementSheet } from '@/components/statement-sheet';
 import { formatDay, todayISO } from '@/lib/date';
 import { notifyLoadFailed, notifySaved } from '@/lib/toast';
-import { loadDebts, type Debt } from '@/mock/finance';
-import { loadStatements, saveStatements } from '@/mock/statements';
+import { loadDebts, type Debt } from '@/local/finance';
+import { loadStatements, saveStatements } from '@/local/statements';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 

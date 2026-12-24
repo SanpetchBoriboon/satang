@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@heroui/react';
 import { bahtText, formatTHB, parseTHB } from '@expense-planner/shared';
-import type { Budget } from '@/mock/budget';
+import type { Budget } from '@/local/budget';
 
 interface Props {
   isOpen: boolean;
