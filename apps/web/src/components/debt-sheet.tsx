@@ -13,17 +13,14 @@ import {
   SelectItem,
   SelectSection,
 } from '@heroui/react';
-import { formatPercentBps, parsePercentBps, parseTHB } from '@expense-planner/shared';
+import { formatPercentBps, parsePercentBps, parseTHB, THAI_BANKS } from '@expense-planner/shared';
+import type { Debt, DebtKind, InterestMethod } from '@expense-planner/shared';
 import {
   DEBT_KIND_LABEL,
   INSTALLMENT_PROVIDERS,
   PAY_LATER,
   PAY_TO_BY_CODE,
-  THAI_BANKS,
-  type Debt,
-  type DebtKind,
-  type InterestMethod,
-} from '@/local/finance';
+} from '@/lib/finance';
 
 const KINDS: DebtKind[] = ['credit-card', 'loan', 'installment'];
 
@@ -41,7 +38,8 @@ function bahtText(satang: number): string {
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (debt: Debt) => void;
+  /** true = บันทึกสำเร็จ จึงปิดฟอร์ม */
+  onSubmit: (debt: Debt) => Promise<boolean>;
   /** ส่งมาเมื่อเป็นการแก้ไขหนี้เดิม */
   initial?: Debt | null;
 }
@@ -71,6 +69,7 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? todayISO());
   const [bankCode, setBankCode] = useState(initial?.bankCode ?? THAI_BANKS[0].code);
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const outstandingSatang = parseTHB(outstanding);
   const limitSatang = parseTHB(limit);
@@ -126,7 +125,7 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
     onClose();
   }
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
     if (
@@ -142,10 +141,12 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
       outstandingSatang === null ||
       limitSatang === null ||
       installmentSatang === null ||
-      annualInterestRateBps === null
+      annualInterestRateBps === null ||
+      saving
     ) return;
 
-    onSubmit({
+    setSaving(true);
+    const saved = await onSubmit({
       id: initial?.id ?? crypto.randomUUID(),
       name: name.trim(),
       kind,
@@ -165,11 +166,12 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
       dueDate,
       bankCode,
     });
-    close();
+    setSaving(false);
+    if (saved) close();
   }
 
   return (
-    <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()} size="lg" scrollBehavior="inside">
+    <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg" scrollBehavior="inside">
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader className="text-lg">{initial ? 'แก้ไขหนี้' : 'เพิ่มหนี้'}</ModalHeader>
@@ -350,10 +352,10 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
             </Select>
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" className="min-h-11" onPress={close}>
+            <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
               ยกเลิก
             </Button>
-            <Button type="submit" color="primary" className="min-h-11">
+            <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
               บันทึก
             </Button>
           </ModalFooter>

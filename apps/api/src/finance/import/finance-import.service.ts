@@ -140,13 +140,11 @@ export class FinanceImportService {
   async status(userId: string) {
     const user = await this.users.findById(userId);
     if (!user) throw new NotFoundException();
-    return { imported: user.financeImported === true };
+    const imported = user.financeImported === true;
+    return { imported, needsSetup: !imported && !await this.hasData(userId, null) };
   }
 
-  private async ensureEmpty(userId: string, session: ClientSession | null) {
-    const user = await this.users.findById(userId).session(session);
-    if (!user) throw new NotFoundException();
-    if (user.financeImported) throw new ConflictException('Finance data was already imported');
+  private async hasData(userId: string, session: ClientSession | null) {
     const checks = [
       () => this.categories.exists({ userId }).session(session), () => this.methods.exists({ userId }).session(session),
       () => this.transactions.exists({ userId }).session(session), () => this.budgets.exists({ userId }).session(session),
@@ -155,8 +153,16 @@ export class FinanceImportService {
       () => this.plans.exists({ userId }).session(session), () => this.payments.exists({ userId }).session(session),
     ];
     for (const check of checks) {
-      if (await check()) throw new ConflictException('Finance data already exists; import stopped');
+      if (await check()) return true;
     }
+    return false;
+  }
+
+  private async ensureEmpty(userId: string, session: ClientSession | null) {
+    const user = await this.users.findById(userId).session(session);
+    if (!user) throw new NotFoundException();
+    if (user.financeImported) throw new ConflictException('Finance data was already imported');
+    if (await this.hasData(userId, session)) throw new ConflictException('Finance data already exists; import stopped');
   }
 
   async preview(userId: string, body: unknown) {

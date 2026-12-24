@@ -15,11 +15,13 @@ import {
   Switch,
 } from '@heroui/react';
 import { bahtText, parseTHB } from '@expense-planner/shared';
-import { PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, PAY_TO_BY_CODE, loadCategories, maskDetail, type Category, type PaymentMethod } from '@/local/finance';
-import { CYCLE_LABEL, type Cycle, type RecurringItem } from '@/local/recurring';
+import type { Category, PaymentMethod, RecurringItem } from '@expense-planner/shared';
+import { CYCLE_LABEL, PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, PAY_TO_BY_CODE, maskDetail } from '@/lib/finance';
+import { fetchCategories } from '@/lib/finance-api';
 import { notifyLoadFailed } from '@/lib/toast';
 import { th } from '@/i18n/th';
 
+type Cycle = RecurringItem['cycle'];
 const CYCLES: Cycle[] = ['monthly', 'yearly'];
 
 /** `<input type="date">` needs YYYY-MM-DD, and the app runs on Bangkok time. */
@@ -28,7 +30,8 @@ const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangko
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (item: RecurringItem) => void;
+  /** true = บันทึกสำเร็จ จึงปิดฟอร์ม */
+  onSubmit: (item: RecurringItem) => Promise<boolean>;
   /** ส่งมาเมื่อเป็นการแก้ไขรายการเดิม */
   initial?: RecurringItem | null;
   /** ส่งมาเมื่อแก้ไขอยู่ — แสดงปุ่มลบพร้อมขั้นยืนยัน */
@@ -49,6 +52,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
   const [paymentMethodId, setPaymentMethodId] = useState(initial?.paymentMethodId ?? sources[1]?.id ?? '');
   const [autoPay, setAutoPay] = useState(initial?.autoPay ?? false);
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
   /** true = กำลังโชว์ขั้นยืนยันลบ */
   const [confirming, setConfirming] = useState(false);
 
@@ -57,7 +61,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
     let active = true;
     setCategoriesLoading(true);
     setCategoriesError(false);
-    loadCategories()
+    fetchCategories()
       .then((loaded) => {
         if (!active) return;
         const expenseCategories = loaded.filter((item) => item.kind === 'expense' && !item.parent);
@@ -102,12 +106,13 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
     onDelete?.();
   }
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (amountError || nameError || dateError || !amountSatang || !category || categoriesLoading || categoriesError) return;
+    if (amountError || nameError || dateError || !amountSatang || !category || categoriesLoading || categoriesError || saving) return;
 
-    onSubmit({
+    setSaving(true);
+    const saved = await onSubmit({
       id: initial?.id ?? crypto.randomUUID(),
       name: name.trim(),
       amountSatang,
@@ -115,16 +120,17 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
       category,
       nextDueDate,
       // ไม่ตัดอัตโนมัติ = ไม่มีบัญชีให้ตัด
-      paymentMethodId: autoPay ? paymentMethodId : undefined,
+      paymentMethodId: autoPay && paymentMethodId ? paymentMethodId : undefined,
       autoPay,
     });
-    close();
+    setSaving(false);
+    if (saved) close();
   }
 
   // ขั้นยืนยันลบ: แทนที่ฟอร์มทั้งใบเพื่อไม่ให้ซ้อน Modal
   if (confirming && initial && onDelete) {
     return (
-      <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()} size="lg">
+      <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg">
         <ModalContent>
           <ModalHeader className="flex-col gap-1 text-lg">
             ลบรายการนี้?
@@ -147,7 +153,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
   }
 
   return (
-    <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()} size="lg" scrollBehavior="inside">
+    <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg" scrollBehavior="inside">
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader className="text-lg">{initial ? 'แก้ไขรายการประจำ' : 'เพิ่มรายการประจำ'}</ModalHeader>
@@ -283,10 +289,10 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                 ลบ
               </Button>
             ) : null}
-            <Button variant="light" className="min-h-11" onPress={close}>
+            <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
               ยกเลิก
             </Button>
-            <Button type="submit" color="primary" className="min-h-11">
+            <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
               บันทึก
             </Button>
           </ModalFooter>

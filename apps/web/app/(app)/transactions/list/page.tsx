@@ -3,15 +3,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, CardBody, Input, Pagination } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
+import type { Transaction } from '@expense-planner/shared';
 import { formatFullDate, formatMonthYear, isoFromParts, monthMatrix, todayISO } from '@/lib/date';
-import { notifyLoadFailed, notifySaved } from '@/lib/toast';
+import { createTransaction, fetchTransactions } from '@/lib/finance-api';
+import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { AddTransactionSheet } from '@/components/add-transaction-sheet';
 import { SectionTabs } from '@/components/section-tabs';
-import {
-  saveTransactions,
-  type Transaction,
-} from '@/local/transactions';
-import { loadSectionTransactions } from '@/local/transaction-section';
 
 type Filter = 'all' | 'expense' | 'income';
 
@@ -38,21 +35,25 @@ export default function TransactionsPage() {
   /** ปฏิทินพับไว้ก่อน — กดที่แถบจึงขยายออกมาเลือกวัน */
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
-  useEffect(() => {
-    loadSectionTransactions()
+  const load = () =>
+    fetchTransactions()
       .then(setItems)
-      .catch((error: unknown) => notifyLoadFailed('รายการ', error))
-      .finally(() => setIsLoading(false));
+      .catch((error: unknown) => notifyLoadFailed('รายการ', error));
+
+  useEffect(() => {
+    void load().finally(() => setIsLoading(false));
   }, []);
 
   async function addTransaction(tx: Transaction) {
     try {
-      const next = [tx, ...await loadSectionTransactions()];
-      const saved = await saveTransactions(next);
-      if (saved) setItems(next);
-      notifySaved(saved, 'เพิ่มรายการแล้ว', `${tx.name} ${formatTHB(tx.amountSatang)}`);
+      const created = await createTransaction(tx);
+      setItems((current) => [created, ...current]);
+      notifySaved('เพิ่มรายการแล้ว', `${created.name} ${formatTHB(created.amountSatang)}`);
+      return true;
     } catch (error: unknown) {
-      notifyLoadFailed('รายการ', error);
+      notifySaveFailed(error);
+      void load();
+      return false;
     }
   }
 

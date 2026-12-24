@@ -3,22 +3,35 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button, Card, CardBody, Input } from '@heroui/react';
 import { bahtText, parseTHB } from '@expense-planner/shared';
-import { notifyLoadFailed, notifySaved } from '@/lib/toast';
-import { loadMonthlyIncomeSatang, saveMonthlyIncomeSatang } from '@/local/profile-settings';
+import { fetchMonthlyIncome, saveMonthlyIncome } from '@/lib/finance-api';
+import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
 export function MonthlyIncomeSetting() {
   const [amount, setAmount] = useState('');
+  /** undefined = ยังไม่เคยตั้งรายรับ */
+  const [version, setVersion] = useState<number>();
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
+  function load() {
+    return fetchMonthlyIncome()
+      .then((income) => {
+        setAmount(income ? bahtText(income.monthlyIncomeSatang) : '');
+        setVersion(income?.version);
+        setLoadFailed(false);
+      })
+      .catch((error: unknown) => {
+        setLoadFailed(true);
+        notifyLoadFailed('รายรับในโปรไฟล์', error);
+      });
+  }
+
   useEffect(() => {
-    loadMonthlyIncomeSatang()
-      .then((income) => setAmount(income === null ? '' : bahtText(income)))
-      .catch((error: unknown) => notifyLoadFailed('รายรับในโปรไฟล์', error))
-      .finally(() => setIsLoading(false));
+    void load().finally(() => setIsLoading(false));
   }, []);
 
   const amountSatang = parseTHB(amount);
@@ -34,9 +47,15 @@ export function MonthlyIncomeSetting() {
     if (amountError || amountSatang === null || isSaving) return;
 
     setIsSaving(true);
-    const saved = await saveMonthlyIncomeSatang(amountSatang);
-    notifySaved(saved, 'บันทึกรายรับแล้ว', 'Planning จะใช้รายรับนี้เป็นงบรวมรายเดือน');
-    setIsSaving(false);
+    try {
+      setVersion((await saveMonthlyIncome(amountSatang, version)).version);
+      notifySaved('บันทึกรายรับแล้ว', 'Planning จะใช้รายรับนี้เป็นงบรวมรายเดือน');
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      await load();
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -51,7 +70,7 @@ export function MonthlyIncomeSetting() {
             startContent={<span className="text-muted">฿</span>}
             value={amount}
             onValueChange={setAmount}
-            isDisabled={isLoading || isSaving}
+            isDisabled={isLoading || isSaving || loadFailed}
             isInvalid={submitted && Boolean(amountError)}
             errorMessage={submitted ? amountError : undefined}
           />
@@ -62,7 +81,7 @@ export function MonthlyIncomeSetting() {
             type="submit"
             color="primary"
             className="min-h-11"
-            isDisabled={isLoading || isSaving}
+            isDisabled={isLoading || isSaving || loadFailed}
             isLoading={isSaving}
           >
             บันทึกรายรับ

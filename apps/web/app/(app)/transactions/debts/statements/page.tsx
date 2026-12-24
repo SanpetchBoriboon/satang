@@ -4,33 +4,35 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Button, Card, CardBody, Chip } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
-import type { Statement } from '@expense-planner/shared';
+import type { Debt, Statement } from '@expense-planner/shared';
 import { BackLink } from '@/components/back-link';
 import { StatementSheet } from '@/components/statement-sheet';
 import { formatDay, todayISO } from '@/lib/date';
-import { notifyLoadFailed, notifySaved } from '@/lib/toast';
-import { loadDebts, type Debt } from '@/local/finance';
-import { loadStatements, saveStatements } from '@/local/statements';
+import { deleteStatement, fetchDebts, fetchStatements, saveStatement, type Stored } from '@/lib/finance-api';
+import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
 export default function StatementsPage() {
   const [debts, setDebts] = useState<Debt[]>([]);
-  const [statements, setStatements] = useState<Statement[]>([]);
+  const [statements, setStatements] = useState<Stored<Statement>[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [editing, setEditing] = useState<Statement | null>(null);
+  const [editing, setEditing] = useState<Stored<Statement> | null>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [formId, setFormId] = useState(0);
   const today = todayISO();
 
+  const loadStatements = () =>
+    fetchStatements()
+      .then(setStatements)
+      .catch((error: unknown) => notifyLoadFailed('ใบแจ้งยอด', error));
+
   useEffect(() => {
     Promise.all([
-      loadDebts()
+      fetchDebts()
         .then(setDebts)
         .catch((error: unknown) => notifyLoadFailed('หนี้', error)),
-      loadStatements()
-        .then(setStatements)
-        .catch((error: unknown) => notifyLoadFailed('ใบแจ้งยอด', error)),
+      loadStatements(),
     ]).finally(() => setIsLoading(false));
   }, []);
 
@@ -50,7 +52,7 @@ export default function StatementsPage() {
     setIsOpen(true);
   }
 
-  function openEdit(statement: Statement) {
+  function openEdit(statement: Stored<Statement>) {
     setEditing(statement);
     setFormId((id) => id + 1);
     setIsOpen(true);
@@ -64,28 +66,35 @@ export default function StatementsPage() {
         item.cycleMonth === statement.cycleMonth,
     );
     if (duplicate) {
-      notifySaved(false, 'บันทึกใบแจ้งยอดไม่สำเร็จ', 'มีใบแจ้งยอดของหนี้นี้ในรอบบิลเดียวกันแล้ว');
-      return;
+      notifySaveFailed(new Error('มีใบแจ้งยอดของหนี้นี้ในรอบบิลเดียวกันแล้ว'));
+      return false;
     }
 
-    const isEdit = statements.some((item) => item.id === statement.id);
-    const next = isEdit
-      ? statements.map((item) => (item.id === statement.id ? statement : item))
-      : [statement, ...statements];
-    setStatements(next);
-    notifySaved(
-      await saveStatements(next),
-      isEdit ? 'บันทึกใบแจ้งยอดแล้ว' : 'เพิ่มใบแจ้งยอดแล้ว',
-      `${debtById.get(statement.debtId)?.name ?? 'หนี้'} · ${statement.cycleMonth}`,
-    );
-    setIsOpen(false);
+    try {
+      const saved = await saveStatement(statement, editing?.version);
+      setStatements((current) => editing ? current.map((item) => (item.id === saved.id ? saved : item)) : [saved, ...current]);
+      notifySaved(
+        editing ? 'บันทึกใบแจ้งยอดแล้ว' : 'เพิ่มใบแจ้งยอดแล้ว',
+        `${debtById.get(saved.debtId)?.name ?? 'หนี้'} · ${saved.cycleMonth}`,
+      );
+      return true;
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      void loadStatements();
+      return false;
+    }
   }
 
-  async function remove(statement: Statement) {
-    const next = statements.filter((item) => item.id !== statement.id);
-    setStatements(next);
-    notifySaved(await saveStatements(next), 'ลบใบแจ้งยอดแล้ว', statement.cycleMonth);
-    setIsOpen(false);
+  async function remove(statement: Stored<Statement>) {
+    try {
+      await deleteStatement(statement);
+      setStatements((current) => current.filter((item) => item.id !== statement.id));
+      notifySaved('ลบใบแจ้งยอดแล้ว', statement.cycleMonth);
+      setIsOpen(false);
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      void loadStatements();
+    }
   }
 
   return (

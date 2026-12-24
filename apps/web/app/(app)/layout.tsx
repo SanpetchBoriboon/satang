@@ -3,27 +3,30 @@
 import { APP_NAME } from '@expense-planner/shared';
 import { usePathname } from 'next/navigation';
 import { BottomNav } from '@/components/bottom-nav';
+import { FinanceSetup } from '@/components/finance-setup';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { useEffect, useState } from 'react';
 import { authRequest } from '@/lib/auth';
+import { fetchNeedsSetup } from '@/lib/finance-api';
 import { setStorageUser } from '@/local/mode';
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isDashboard = usePathname() === '/dashboard';
-  const [ready, setReady] = useState(false);
+  const [status, setStatus] = useState<'checking' | 'setup' | 'ready'>('checking');
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
-    authRequest('me').then((user) => {
+    authRequest('me').then(async (user) => {
       if (!active) return;
       setStorageUser(user.id);
       const current = localStorage.getItem('expense-planner:active-user');
       if (current && current !== user.id) throw new Error('บัญชีเปลี่ยนไป');
       localStorage.setItem('expense-planner:active-user', user.id);
-      setReady(true);
+      const needsSetup = await fetchNeedsSetup();
+      if (active) setStatus(needsSetup ? 'setup' : 'ready');
     }).catch(() => {
-      if (active) setError('ไม่สามารถตรวจสอบบัญชีได้ กรุณาเข้าสู่ระบบใหม่หรือตรวจสอบการเชื่อมต่อ');
+      if (active) setError('ไม่สามารถโหลดบัญชีได้ กรุณาเข้าสู่ระบบใหม่หรือตรวจสอบการเชื่อมต่อ');
     });
     const changed = (event: StorageEvent) => {
       if (event.key === 'expense-planner:active-user') window.location.assign('/login');
@@ -32,7 +35,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return () => { active = false; window.removeEventListener('storage', changed); };
   }, []);
 
-  if (!ready) return <main className="app-theme min-h-dvh bg-canvas p-6">{error ? <p role="alert">{error} <a className="underline" href="/login">เข้าสู่ระบบ</a></p> : 'กำลังตรวจสอบบัญชี…'}</main>;
+  if (status === 'setup') return <FinanceSetup onDone={() => setStatus('ready')} />;
+  if (status !== 'ready') return <main className="app-theme min-h-dvh bg-canvas p-6">{error ? <p role="alert">{error} <a className="underline" href="/login">เข้าสู่ระบบ</a></p> : 'กำลังตรวจสอบบัญชี…'}</main>;
 
   return (
     <div className="app-theme mx-auto flex min-h-dvh w-full max-w-md flex-col bg-canvas [background-image:radial-gradient(#dce5d8_0.8px,transparent_0.8px)] [background-size:16px_16px] dark:[background-image:none] lg:max-w-none lg:pl-60">

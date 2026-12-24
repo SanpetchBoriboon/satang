@@ -716,7 +716,7 @@ test('finance API enforces account isolation, validation, origin and version che
   assert.equal((await write('import/start-fresh', importing.cookie, { expectedUserId: first.user.id, confirm: true })).status, 409);
   assert.equal((await write('import/start-fresh', importing.cookie, { expectedUserId: importing.user.id, confirm: true, extra: true })).status, 400);
   assert.equal((await request('finance/import/preview', { method: 'POST', body: { expectedUserId: importing.user.id, data: snapshot } })).status, 401);
-  assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: false });
+  assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: false, needsSetup: true });
   assert.equal((await previewImport(first, snapshot)).status, 409);
   assert.equal((await importFinance(importing, snapshot, false)).status, 400);
   assert.equal((await write('import/preview', importing.cookie, { expectedUserId: first.user.id, data: snapshot })).status, 409);
@@ -749,7 +749,7 @@ test('finance API enforces account isolation, validation, origin and version che
   assert.equal((await write('import', importing.cookie, atLimit)).status, 413);
   assert.equal((await write('categories', importing.cookie, { name: 'x'.repeat(101 * 1024), kind: 'expense' })).status, 413);
   assert.deepEqual(await (await request('finance/categories', { cookie: importing.cookie })).json(), []);
-  assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: false });
+  assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: false, needsSetup: true });
 
   if (supportsTransactions) {
     const failing = await register('import-rollback@example.com');
@@ -763,7 +763,7 @@ test('finance API enforces account isolation, validation, origin and version che
       }
       assert.deepEqual(await (await request('finance/categories', { cookie: failing.cookie })).json(), []);
       assert.deepEqual(await (await request('finance/transactions', { cookie: failing.cookie })).json(), []);
-      assert.deepEqual(await (await request('finance/import/status', { cookie: failing.cookie })).json(), { imported: false });
+      assert.deepEqual(await (await request('finance/import/status', { cookie: failing.cookie })).json(), { imported: false, needsSetup: true });
       await importDb.db.command({ collMod: 'categories', validator: { $jsonSchema: { properties: { kind: { enum: ['expense'] } } } } });
       try {
         assert.equal((await startFresh(failing)).status, 500);
@@ -774,6 +774,7 @@ test('finance API enforces account isolation, validation, origin and version che
       assert.equal((await startFresh(failing)).status, 201);
       assert.deepEqual(await (await request('finance/categories', { cookie: failing.cookie })).json(), DEFAULT_CATEGORIES);
       assert.equal((await startFresh(failing)).status, 409);
+      assert.deepEqual(await (await request('finance/import/status', { cookie: failing.cookie })).json(), { imported: false, needsSetup: false });
       assert.equal((await importFinance(failing, snapshot)).status, 409);
       assert.equal((await startFresh(first)).status, 409);
       const race = await register('start-fresh-race@example.com');
@@ -784,7 +785,7 @@ test('finance API enforces account isolation, validation, origin and version che
       assert.deepEqual(raceCategories, raceStatus.imported ? snapshot.categories : DEFAULT_CATEGORIES);
       const attempts = await Promise.all([0, 1].map(() => importFinance(importing, snapshot)));
       assert.deepEqual(attempts.map((response) => response.status).sort(), [201, 409]);
-      assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: true });
+      assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: true, needsSetup: false });
       const imported = importDb.model('Transaction', TransactionMongoSchema);
       assert.equal((await imported.findOne({ userId: importing.user.id, id: 'payment-tx' })).sourceKind, 'payment');
       assert.equal((await imported.findOne({ userId: importing.user.id, id: 'invest-tx' })).sourceKind, 'investment');
@@ -798,7 +799,7 @@ test('finance API enforces account isolation, validation, origin and version che
   } else {
     assert.equal((await startFresh(importing)).status, 503);
     assert.equal((await importFinance(importing, snapshot)).status, 503);
-    assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: false });
+    assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: false, needsSetup: true });
     assert.deepEqual(await (await request('finance/categories', { cookie: importing.cookie })).json(), []);
   }
 

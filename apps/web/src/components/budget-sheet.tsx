@@ -3,12 +3,13 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@heroui/react';
 import { bahtText, formatTHB, parseTHB } from '@expense-planner/shared';
-import type { Budget } from '@/local/budget';
+import type { Budget } from '@expense-planner/shared';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (budget: Budget) => void;
+  /** true = บันทึกสำเร็จ จึงปิดฟอร์ม */
+  onSubmit: (budget: Budget) => Promise<boolean>;
   /** ลบงบของหมวดนี้ออก — ส่งมาเฉพาะเมื่อหมวดนี้มีงบอยู่แล้ว */
   onDelete?: () => void;
   /** ชื่อหมวดย่อยหรือหมวด (ใบสุดท้าย) ที่กำลังตั้งงบ — หมวดถูกเลือกมาจากแถวที่แตะแล้ว */
@@ -40,6 +41,7 @@ export function BudgetSheet({
 }: Props) {
   const [amount, setAmount] = useState(initial ? bahtText(initial.limitSatang) : '');
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
   /** true = กำลังโชว์ขั้นยืนยันลบ */
   const [confirming, setConfirming] = useState(false);
 
@@ -71,18 +73,20 @@ export function BudgetSheet({
     onClose();
   }
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (amountError || !amountSatang) return;
-    onSubmit({ category, limitSatang: amountSatang });
-    close();
+    if (amountError || !amountSatang || saving) return;
+    setSaving(true);
+    const saved = await onSubmit({ category, limitSatang: amountSatang });
+    setSaving(false);
+    if (saved) close();
   }
 
   // ขั้นยืนยันลบ: แทนที่ฟอร์มทั้งใบเพื่อไม่ให้ซ้อน Modal
   if (confirming && onDelete) {
     return (
-      <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()} size="lg">
+      <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg">
         <ModalContent>
           <ModalHeader className="flex-col gap-1 text-lg">
             ลบงบหมวดนี้?
@@ -112,7 +116,7 @@ export function BudgetSheet({
   }
 
   return (
-    <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()} size="lg">
+    <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg">
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader className="flex-col gap-1 text-lg">
@@ -140,10 +144,10 @@ export function BudgetSheet({
                 ลบงบ
               </Button>
             )}
-            <Button variant="light" className="min-h-11" onPress={close}>
+            <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
               ยกเลิก
             </Button>
-            <Button type="submit" color="primary" className="min-h-11">
+            <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
               บันทึก
             </Button>
           </ModalFooter>

@@ -73,7 +73,7 @@ export default function LandingPage() {
             เริ่มต้นใช้งาน <span aria-hidden="true" className="ml-3 text-lg">↗</span>
           </Link>
           <p className="mt-5 max-w-md text-xs leading-5 text-white/90">
-            ข้อมูลการเงินยังเก็บในเบราว์เซอร์ของอุปกรณ์นี้ และไม่ซิงก์ระหว่างอุปกรณ์
+            ข้อมูลการเงินเก็บไว้กับบัญชีของคุณ เปิดดูได้จากทุกอุปกรณ์ที่เข้าสู่ระบบ
           </p>
         </div>
         <a href="#features" className="mx-auto mb-6 flex min-h-11 items-center gap-2 text-xs text-white/90 hover:text-white">

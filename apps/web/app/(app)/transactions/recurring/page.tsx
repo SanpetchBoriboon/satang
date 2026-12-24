@@ -3,30 +3,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Button, Card, CardBody, Checkbox, Chip } from '@heroui/react';
-import { calculateInvestmentSummary, formatTHB } from '@expense-planner/shared';
-import type { InvestmentPlan, Transaction } from '@expense-planner/shared';
+import { calculateDebtInterestSatang, calculateInvestmentSummary, formatTHB } from '@expense-planner/shared';
+import type { Debt, InvestmentPlan, PaymentMethod, RecurringItem, Transaction } from '@expense-planner/shared';
 import { formatDay, formatFullDate, formatMonthYear, isoFromParts, monthMatrix, todayISO } from '@/lib/date';
-import { notifyLoadFailed, notifySaved } from '@/lib/toast';
+import { CYCLE_LABEL, DEBT_KIND_LABEL, PAY_TO_BY_CODE, maskDetail } from '@/lib/finance';
 import {
-  DEBT_KIND_LABEL,
-  PAY_TO_BY_CODE,
-  maskDetail,
-  payDebtOnce,
-  saveDebts,
-  type Debt,
-  type PaymentMethod,
-} from '@/local/finance';
-import { recordPayment } from '@/local/payments';
+  deleteRecurring, fetchDebts, fetchInvestmentPlans, fetchPaymentMethods, fetchRecurring, fetchTransactions,
+  payDebt as payDebtInstallment, payRecurring, saveRecurring, type Stored,
+} from '@/lib/finance-api';
+import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { RecurringSheet } from '@/components/recurring-sheet';
 import { SectionTabs } from '@/components/section-tabs';
-import { loadSectionDebts, loadSectionInvestments, loadSectionRecurring, loadSectionSources, loadSectionTransactions } from '@/local/transaction-section';
-import {
-  CYCLE_LABEL,
-  advanceDueDate,
-  saveRecurring,
-  type Cycle,
-  type RecurringItem,
-} from '@/local/recurring';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 /** รอบนี้จ่ายแล้ว — เขียวอ่อนเพื่อบอกสถานะโดยไม่ต้องอ่านตัวอักษร */
@@ -61,7 +48,7 @@ const paidIn = (lastPaidDate: string | undefined, monthPrefix: string) =>
  * รายเดือน: มีทุกรอบเดือน (วันเดิมของเดือนนั้น, ถ้าเดือนสั้นกว่า clamp ไปวันสุดท้าย)
  * รายปี: มีเฉพาะเดือนครบรอบ เดือนอื่นคืน null -> รายการนั้นไม่ถูกแสดงในเดือนนี้
  */
-function occurrenceIn(dueDate: string, cycle: Cycle, year: number, month: number): string | null {
+function occurrenceIn(dueDate: string, cycle: RecurringItem['cycle'], year: number, month: number): string | null {
   const day = Number(dueDate.slice(8, 10));
   if (cycle === 'yearly' && Number(dueDate.slice(5, 7)) !== month) return null;
   return monthlyOccurrence(day, year, month);
@@ -73,8 +60,8 @@ const debtOccurrenceIn = (debt: Debt, year: number, month: number) =>
 
 /** แถวในลิสต์: รายการประจำ หรือ หนี้ที่ยังไม่ผ่อนครบ */
 type Row =
-  | { type: 'recurring'; item: RecurringItem; due: string }
-  | { type: 'debt'; debt: Debt; due: string };
+  | { type: 'recurring'; item: Stored<RecurringItem>; due: string }
+  | { type: 'debt'; debt: Stored<Debt>; due: string };
 type DisplayRow = Row | { type: 'investment'; plan: InvestmentPlan; due: string };
 
 const rowLastPaid = (row: Row) => (row.type === 'recurring' ? row.item.lastPaidDate : row.debt.lastPaidDate);
@@ -135,17 +122,19 @@ function InvestmentCard({ plan, contributions, due, isFuture }: {
 
 export default function RecurringPage() {
   const today = todayISO();
-  const [items, setItems] = useState<RecurringItem[]>([]);
+  const [items, setItems] = useState<Stored<RecurringItem>[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
-  const [editing, setEditing] = useState<RecurringItem | null>(null);
+  const [editing, setEditing] = useState<Stored<RecurringItem> | null>(null);
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   /** ตัวเลือกเดือน/ปีพับไว้ก่อน — กดที่แถบจึงขยาย */
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [sources, setSources] = useState<PaymentMethod[]>([]);
-  const [debts, setDebts] = useState<Debt[]>([]);
+  const [debts, setDebts] = useState<Stored<Debt>[]>([]);
+  /** รหัสรายการที่กำลังบันทึกการชำระ */
+  const [paying, setPaying] = useState<string | null>(null);
   const [investments, setInvestments] = useState<InvestmentPlan[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [investmentError, setInvestmentError] = useState(false);
@@ -161,18 +150,23 @@ export default function RecurringPage() {
     setMonth(Number(selectedMonth.slice(5, 7)));
   }, []);
 
+  const loadRecurring = () =>
+    fetchRecurring()
+      .then(setItems)
+      .catch((error: unknown) => notifyLoadFailed('รายการประจำ', error));
+  const loadDebts = () =>
+    fetchDebts()
+      .then(setDebts)
+      .catch((error: unknown) => notifyLoadFailed('หนี้', error));
+
   useEffect(() => {
     Promise.all([
-      loadSectionRecurring()
-        .then(setItems)
-        .catch((error: unknown) => notifyLoadFailed('รายการประจำ', error)),
-      loadSectionSources()
+      loadRecurring(),
+      fetchPaymentMethods()
         .then(setSources)
         .catch((error: unknown) => notifyLoadFailed('วิธีจ่าย', error)),
-      loadSectionDebts()
-        .then(setDebts)
-        .catch((error: unknown) => notifyLoadFailed('หนี้', error)),
-      Promise.all([loadSectionInvestments(), loadSectionTransactions()])
+      loadDebts(),
+      Promise.all([fetchInvestmentPlans(), fetchTransactions()])
         .then(([plans, loadedTransactions]) => {
           for (const plan of plans) {
             calculateInvestmentSummary(loadedTransactions.filter((tx) => tx.investmentPlanId === plan.id));
@@ -265,96 +259,75 @@ export default function RecurringPage() {
     setIsOpen(true);
   }
 
-  function openEdit(item: RecurringItem) {
+  function openEdit(item: Stored<RecurringItem>) {
     setEditing(item);
     setIsOpen(true);
   }
 
   async function upsert(item: RecurringItem) {
-    const isEdit = items.some((i) => i.id === item.id);
-    // ฟอร์มไม่แก้สถานะที่จ่ายแล้ว -> คงค่าเดิมไว้
-    const next = isEdit
-      ? items.map((i) => (i.id === item.id ? { ...item, lastPaidDate: i.lastPaidDate } : i))
-      : [item, ...items];
-    setItems(next);
-    // ให้การ์ดที่เพิ่งบันทึกโผล่ในเดือนของวันครบกำหนดเสมอ
-    setYear(Number(item.nextDueDate.slice(0, 4)));
-    setMonth(Number(item.nextDueDate.slice(5, 7)));
-    setSelectedDate(null);
-    notifySaved(await saveRecurring(next), isEdit ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มรายการประจำแล้ว', item.name);
-    setIsOpen(false);
+    try {
+      const saved = await saveRecurring(item, editing?.version);
+      setItems((current) => editing ? current.map((i) => (i.id === saved.id ? saved : i)) : [saved, ...current]);
+      // ให้การ์ดที่เพิ่งบันทึกโผล่ในเดือนของวันครบกำหนดเสมอ
+      setYear(Number(saved.nextDueDate.slice(0, 4)));
+      setMonth(Number(saved.nextDueDate.slice(5, 7)));
+      setSelectedDate(null);
+      notifySaved(editing ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มรายการประจำแล้ว', saved.name);
+      return true;
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      void loadRecurring();
+      return false;
+    }
   }
 
   /** ลบรายการออกจาก list (กู้คืนไม่ได้) */
-  async function remove(item: RecurringItem) {
-    const next = items.filter((i) => i.id !== item.id);
-    setItems(next);
-    notifySaved(await saveRecurring(next), 'ลบรายการแล้ว', item.name);
-    setIsOpen(false);
+  async function remove(item: Stored<RecurringItem>) {
+    try {
+      await deleteRecurring(item);
+      setItems((current) => current.filter((i) => i.id !== item.id));
+      notifySaved('ลบรายการแล้ว', item.name);
+      setIsOpen(false);
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      void loadRecurring();
+    }
   }
 
   /**
-   * กด "ชำระแล้ว": จ่ายรอบของเดือนที่เลือก จำรอบนั้นไว้เป็น lastPaidDate (การ์ดเปลี่ยนเป็นสีเขียว)
-   * แล้วเลื่อนวันครบกำหนดไปรอบถัดไป — เดือนที่ไม่มีรอบ (การ์ดเทา) จ่ายไม่ได้ จึงเรียกไม่ถึง
+   * กด "ชำระแล้ว": จ่ายรอบของเดือนที่เลือก ระบบจำรอบนั้นเป็น lastPaidDate (การ์ดเปลี่ยนเป็นสีเขียว)
+   * เลื่อนวันครบกำหนดไปรอบถัดไป และบันทึกประวัติกับรายจ่ายพร้อมกัน
    */
-  async function pay(item: RecurringItem) {
-    const due = occurrenceIn(item.nextDueDate, item.cycle, year, month);
-    if (!due) return;
-    const savedPayment = recordPayment({
-      sourceId: item.id,
-      name: item.name,
-      kind: 'subscription',
-      amountSatang: item.amountSatang,
-      category: item.category,
-    });
-    const next = items.map((i) =>
-      i.id === item.id
-        ? { ...i, lastPaidDate: due, nextDueDate: advanceDueDate(due, i.cycle) }
-        : i,
-    );
-    setItems(next);
-    const [savedRecurring, saved] = await Promise.all([saveRecurring(next), savedPayment]);
-    notifySaved(savedRecurring && saved, `ชำระ ${item.name} แล้ว`, formatTHB(item.amountSatang));
+  async function pay(item: Stored<RecurringItem>, due: string) {
+    const saved = await payRecurring(item, due);
+    setItems((current) => current.map((i) => (i.id === saved.id ? saved : i)));
+    notifySaved(`ชำระ ${item.name} แล้ว`, formatTHB(item.amountSatang));
   }
 
-  /** ชำระหนี้หนึ่งงวดจากลิสต์นี้ — สูตรเดียวกับหน้า "หนี้" (ตัดยอดคงเหลือ + เลื่อนงวดถัดไป) */
-  async function payDebt(debt: Debt, due: string) {
-    const {
-      paidSatang,
-      interestSatang,
-      principalSatang,
-      remainingBalanceSatang,
-      cleared,
-      next,
-    } = payDebtOnce(debt);
-    const nextDebts = debts.map((d) => (d.id === debt.id ? { ...next, lastPaidDate: due } : d));
-    setDebts(nextDebts);
-    const [savedDebts, saved] = await Promise.all([
-      saveDebts(nextDebts),
-      recordPayment({
-        sourceId: debt.id,
-        name: debt.name,
-        kind: 'debt',
-        amountSatang: paidSatang,
-        category: debt.category,
-        balanceBeforeSatang: debt.outstandingSatang,
-        interestSatang,
-        principalSatang,
-        balanceAfterSatang: remainingBalanceSatang,
-        manuallyAdjusted: false,
-      }),
-    ]);
+  /** ชำระหนี้หนึ่งงวดจากลิสต์นี้ — ยอดขั้นต่ำ หรือยอดปิดหนี้หากน้อยกว่า */
+  async function payDebt(debt: Stored<Debt>) {
+    const amountSatang = Math.min(debt.minPaymentSatang, debt.outstandingSatang + calculateDebtInterestSatang(debt));
+    const { debt: saved, payment } = await payDebtInstallment(debt, { amountSatang });
+    setDebts((current) => current.map((d) => (d.id === saved.id ? saved : d)));
     notifySaved(
-      savedDebts && saved,
       `ชำระ ${debt.name} แล้ว`,
-      `${formatTHB(paidSatang)} · ดอกเบี้ย ${formatTHB(interestSatang)} · ตัดต้น ${formatTHB(principalSatang)}${cleared ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
+      `${formatTHB(payment.amountSatang)} · ดอกเบี้ย ${formatTHB(payment.interestSatang ?? 0)} · ตัดต้น ${formatTHB(payment.principalSatang ?? 0)}${saved.outstandingSatang === 0 ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
     );
   }
 
   /** แถวไหนถูกกด "ชำระแล้ว" ก็แยกไปตามชนิด */
   async function payRow(row: Row) {
-    if (row.type === 'debt') await payDebt(row.debt, row.due);
-    else await pay(row.item);
+    if (paying) return;
+    setPaying(row.type === 'debt' ? row.debt.id : row.item.id);
+    try {
+      if (row.type === 'debt') await payDebt(row.debt);
+      else await pay(row.item, row.due);
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      await (row.type === 'debt' ? loadDebts() : loadRecurring());
+    } finally {
+      setPaying(null);
+    }
   }
 
   return (
@@ -534,8 +507,12 @@ export default function RecurringPage() {
             }
             /** รอบนี้จ่ายไปแล้วหรือยัง — จ่ายแล้ว = การ์ดเขียว กดซ้ำไม่ได้ */
             const paid = isPaid(row);
-            /** เทา = จ่ายไม่ได้: เดือนที่ยังมาไม่ถึง (จ่ายล่วงหน้าไม่ได้) */
-            const locked = isFuture;
+            /** หนี้จ่ายได้เฉพาะงวดที่ค้างอยู่ และรายการประจำย้อนไปจ่ายรอบก่อนรอบล่าสุดไม่ได้ */
+            const skipped = !paid && !isFuture && (row.type === 'debt'
+              ? row.due !== row.debt.dueDate
+              : Boolean(row.item.lastPaidDate && row.due <= row.item.lastPaidDate));
+            /** เทา = จ่ายไม่ได้: เดือนที่ยังมาไม่ถึง หรือไม่ใช่รอบที่ต้องจ่าย */
+            const locked = isFuture || skipped;
             // ค่าที่ต่างกันระหว่างรายการประจำกับหนี้ — รวมไว้ตรงนี้เพื่อใช้ markup การ์ดเดียวกัน
             const isDebt = row.type === 'debt';
             const edit = isDebt ? undefined : row.item;
@@ -607,7 +584,8 @@ export default function RecurringPage() {
 
                     <span className="text-muted">
                       ครบกำหนด {formatDay(due)}
-                      {!paid && ` · ${dueLabel(daysUntil(due, today))}`}
+                      {!paid && !skipped && ` · ${dueLabel(daysUntil(due, today))}`}
+                      {skipped && ` · ${row.type === 'debt' ? `งวดที่ต้องชำระคือ ${formatFullDate(row.debt.dueDate)}` : 'ผ่านรอบนี้ไปแล้ว'}`}
                     </span>
 
                     {/* กดแล้วเลื่อนไปรอบถัดไปทันที — กัน event ไม่ให้ทะลุไปเปิดฟอร์มแก้ไขของการ์ด */}
@@ -623,12 +601,8 @@ export default function RecurringPage() {
                         lineThrough
                         // จ่ายแล้ว หรือเดือนอนาคต (เทา) -> ปิดการใช้งาน, ยังไม่จ่าย: กดแล้วบันทึกทันที
                         isSelected={paid}
-                        isDisabled={paid || locked}
-                        onValueChange={() => {
-                          void payRow(row).catch((error: unknown) =>
-                            notifyLoadFailed('ประวัติชำระ', error),
-                          );
-                        }}
+                        isDisabled={paid || locked || paying !== null}
+                        onValueChange={() => void payRow(row)}
                         classNames={{ label: 'text-xs text-ink' }}
                       >
                         {paid ? 'จ่ายแล้ว' : 'ชำระแล้ว'}

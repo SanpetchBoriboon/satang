@@ -37,11 +37,6 @@ export function SessionControl({ sidebar = false }: { sidebar?: boolean }) {
         )}
         {th.navigation.signOut}
       </Button>
-      {!sidebar && (
-        <p className="text-xs text-muted">
-          ข้อมูลการเงินยังเก็บในเบราว์เซอร์ของอุปกรณ์นี้
-        </p>
-      )}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </>
   );

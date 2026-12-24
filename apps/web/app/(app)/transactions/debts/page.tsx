@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button, Card, CardBody, Progress } from '@heroui/react';
 import { formatPercentBps, formatTHB } from '@expense-planner/shared';
+import type { Debt } from '@expense-planner/shared';
 import { formatDay } from '@/lib/date';
-import { notifyLoadFailed, notifySaved } from '@/lib/toast';
-import { DEBT_KIND_LABEL, payDebtOnce, saveDebts, type Debt } from '@/local/finance';
-import { loadSectionDebts } from '@/local/transaction-section';
-import { recordPayment } from '@/local/payments';
+import { DEBT_KIND_LABEL } from '@/lib/finance';
+import { fetchDebts, payDebt, saveDebt, type Stored } from '@/lib/finance-api';
+import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { DebtSheet } from '@/components/debt-sheet';
 import { DebtPaymentModal } from '@/components/debt-payment-modal';
 import { SectionTabs } from '@/components/section-tabs';
@@ -16,20 +16,22 @@ import { SectionTabs } from '@/components/section-tabs';
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
 export default function DebtsPage() {
-  const [debts, setDebts] = useState<Debt[]>([]);
+  const [debts, setDebts] = useState<Stored<Debt>[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
-  const [editing, setEditing] = useState<Debt | null>(null);
+  const [editing, setEditing] = useState<Stored<Debt> | null>(null);
   // เปลี่ยน key ทุกครั้งที่เปิด เพื่อให้ฟอร์ม remount และไม่ค้างค่าเดิม
   const [formId, setFormId] = useState(0);
   /** หนี้ที่กำลังชำระ (ยอดเริ่มต้นในฟอร์มคือค่างวดขั้นต่ำ) */
-  const [payFor, setPayFor] = useState<Debt | null>(null);
+  const [payFor, setPayFor] = useState<Stored<Debt> | null>(null);
+
+  const load = () =>
+    fetchDebts()
+      .then(setDebts)
+      .catch((error: unknown) => notifyLoadFailed('หนี้', error));
 
   useEffect(() => {
-    loadSectionDebts()
-      .then(setDebts)
-      .catch((error: unknown) => notifyLoadFailed('หนี้', error))
-      .finally(() => setIsLoading(false));
+    void load().finally(() => setIsLoading(false));
   }, []);
 
   const total = debts.reduce((s, d) => s + d.outstandingSatang, 0);
@@ -41,29 +43,32 @@ export default function DebtsPage() {
     setIsOpen(true);
   }
 
-  function openEdit(debt: Debt) {
+  function openEdit(debt: Stored<Debt>) {
     setEditing(debt);
     setFormId((n) => n + 1);
     setIsOpen(true);
   }
 
   async function upsert(debt: Debt) {
-    const isEdit = debts.some((d) => d.id === debt.id);
-    const next = isEdit
-      ? debts.map((d) => (d.id === debt.id ? { ...debt, category: d.category } : d))
-      : [debt, ...debts];
-    setDebts(next);
-    notifySaved(await saveDebts(next), isEdit ? 'บันทึกการแก้ไขหนี้แล้ว' : 'เพิ่มหนี้แล้ว', debt.name);
-    setIsOpen(false);
+    try {
+      const saved = await saveDebt(editing ? { ...debt, category: editing.category } : debt, editing?.version);
+      setDebts((current) => editing ? current.map((item) => (item.id === saved.id ? saved : item)) : [saved, ...current]);
+      notifySaved(editing ? 'บันทึกการแก้ไขหนี้แล้ว' : 'เพิ่มหนี้แล้ว', saved.name);
+      return true;
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      void load();
+      return false;
+    }
   }
 
   /**
-   * ชำระหนึ่งงวด (ค่าเริ่มต้น = ยอดขั้นต่ำ) หรือโป๊ะ (ส่งยอดที่จ่ายจริงมา): ตัดยอดคงเหลือตามที่จ่าย
-   * แล้วเลื่อนวันครบกำหนดไปเดือนถัดไปหนึ่งเดือน — จ่ายจนเหลือ 0 = ผ่อนครบ หยุดที่วันเดิม
+   * ชำระหนึ่งงวด (ค่าเริ่มต้น = ยอดขั้นต่ำ) หรือโป๊ะ (ส่งยอดที่จ่ายจริงมา): ระบบตัดยอดคงเหลือ
+   * เลื่อนวันครบกำหนด และบันทึกประวัติกับรายจ่ายพร้อมกัน — จ่ายจนเหลือ 0 = ผ่อนครบ หยุดที่วันเดิม
    */
   async function pay(
-    debt: Debt,
-    payment: {
+    debt: Stored<Debt>,
+    { paidSatang, manuallyAdjusted, ...adjustment }: {
       paidSatang: number;
       interestSatang: number;
       principalSatang: number;
@@ -71,39 +76,20 @@ export default function DebtsPage() {
       manuallyAdjusted: boolean;
     },
   ) {
-    const { paidSatang, interestSatang, principalSatang, remainingBalanceSatang, cleared, next } = payDebtOnce(
-      debt,
-      payment.paidSatang,
-      payment.manuallyAdjusted
-        ? {
-            interestSatang: payment.interestSatang,
-            principalSatang: payment.principalSatang,
-            remainingBalanceSatang: payment.remainingBalanceSatang,
-          }
-        : undefined,
-    );
-    const nextDebts = debts.map((d) => (d.id === debt.id ? { ...next, lastPaidDate: debt.dueDate } : d));
-    setDebts(nextDebts);
-    const [savedPayment, savedDebts] = await Promise.all([
-      recordPayment({
-        sourceId: debt.id,
-        name: debt.name,
-        kind: 'debt',
-        amountSatang: paidSatang,
-        category: debt.category,
-        balanceBeforeSatang: debt.outstandingSatang,
-        interestSatang,
-        principalSatang,
-        balanceAfterSatang: remainingBalanceSatang,
-        manuallyAdjusted: payment.manuallyAdjusted,
-      }),
-      saveDebts(nextDebts),
-    ]);
-    notifySaved(
-      savedDebts && savedPayment,
-      `ชำระ ${debt.name} แล้ว`,
-      `${formatTHB(paidSatang)} · ดอกเบี้ย ${formatTHB(interestSatang)} · ตัดต้น ${formatTHB(principalSatang)}${cleared ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
-    );
+    try {
+      const result = await payDebt(debt, { amountSatang: paidSatang, ...(manuallyAdjusted ? { adjustment } : {}) });
+      setDebts((current) => current.map((item) => (item.id === result.debt.id ? result.debt : item)));
+      const { interestSatang = 0, principalSatang = 0 } = result.payment;
+      notifySaved(
+        `ชำระ ${debt.name} แล้ว`,
+        `${formatTHB(result.payment.amountSatang)} · ดอกเบี้ย ${formatTHB(interestSatang)} · ตัดต้น ${formatTHB(principalSatang)}${result.debt.outstandingSatang === 0 ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
+      );
+      return true;
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      void load();
+      return false;
+    }
   }
 
   return (
@@ -239,11 +225,7 @@ export default function DebtsPage() {
           isOpen
           onClose={() => setPayFor(null)}
           debt={payFor}
-          onConfirm={(payment) => {
-            void pay(payFor, payment).catch((error: unknown) =>
-              notifyLoadFailed('การชำระหนี้', error),
-            );
-          }}
+          onConfirm={(payment) => pay(payFor, payment)}
         />
       )}
 

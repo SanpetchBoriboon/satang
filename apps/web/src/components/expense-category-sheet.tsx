@@ -6,7 +6,8 @@ import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (name: string) => void;
+  /** true = บันทึกสำเร็จ จึงปิดฟอร์ม */
+  onSubmit: (name: string) => Promise<boolean>;
   existingNames: string[];
 }
 
@@ -15,6 +16,7 @@ const normalizeName = (name: string) => name.trim().normalize('NFC').toLocaleLow
 export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames }: Props) {
   const [name, setName] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const trimmedName = name.trim();
   const nameError = !trimmedName
@@ -29,16 +31,18 @@ export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames 
     onClose();
   }
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (nameError) return;
-    onSubmit(trimmedName);
-    close();
+    if (nameError || saving) return;
+    setSaving(true);
+    const saved = await onSubmit(trimmedName);
+    setSaving(false);
+    if (saved) close();
   }
 
   return (
-    <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()} size="lg">
+    <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg">
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader className="flex-col gap-1 text-lg">
@@ -58,10 +62,10 @@ export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames 
             />
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" className="min-h-11" onPress={close}>
+            <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
               ยกเลิก
             </Button>
-            <Button type="submit" color="primary" className="min-h-11">
+            <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
               เพิ่มหมวด
             </Button>
           </ModalFooter>

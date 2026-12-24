@@ -1,17 +1,12 @@
 'use client';
 
 import { useEffect } from 'react';
-import { notifyLoadFailed } from '@/lib/toast';
-import { sectionCollections } from '@/local/transaction-section';
+import { fetchDebts, fetchInvestmentPlans, fetchPaymentMethods, fetchRecurring, fetchTransactions } from '@/lib/finance-api';
 
 export default function TransactionsLayout({ children }: { children: React.ReactNode }) {
+  // โหลดข้อมูลของทุกแท็บล่วงหน้า — แต่ละหน้าแจ้งข้อผิดพลาดเองเมื่อเปิด
   useEffect(() => {
-    for (const collection of sectionCollections) {
-      void collection.load().catch((error: unknown) => notifyLoadFailed(collection.label, error));
-    }
-    return () => {
-      for (const collection of sectionCollections) collection.clear();
-    };
+    void Promise.allSettled([fetchTransactions(), fetchRecurring(), fetchDebts(), fetchPaymentMethods(), fetchInvestmentPlans()]);
   }, []);
 
   return children;

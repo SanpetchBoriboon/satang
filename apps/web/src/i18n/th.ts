@@ -22,9 +22,8 @@ export const th = {
   },
   toast: {
     saveFailed: 'บันทึกไม่สำเร็จ',
-    saveFailedDetail: 'เบราว์เซอร์ไม่ยอมให้เก็บข้อมูล ข้อมูลนี้จะหายเมื่อปิดหน้า',
     loadFailed: (entity: string) => `โหลด${entity}ไม่สำเร็จ`,
-    invalidData: 'ข้อมูลที่บันทึกไว้ไม่ถูกต้อง',
+    tryAgain: 'กรุณาลองใหม่อีกครั้ง',
   },
   transaction: {
     add: 'เพิ่มรายการ',

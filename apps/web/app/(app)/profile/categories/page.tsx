@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { Card, CardBody } from '@heroui/react';
-import type { Transaction } from '@expense-planner/shared';
+import type { Category, Transaction } from '@expense-planner/shared';
 import { BackLink } from '@/components/back-link';
 import { notifyLoadFailed } from '@/lib/toast';
-import { loadCategories, subCategoriesOf, type Category } from '@/local/finance';
-import { loadTransactions } from '@/local/transactions';
+import { subCategoriesOf } from '@/lib/finance';
+import { fetchCategories, fetchTransactions } from '@/lib/finance-api';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
@@ -70,10 +70,10 @@ export default function CategoriesPage() {
 
   useEffect(() => {
     Promise.all([
-      loadCategories()
+      fetchCategories()
         .then(setCategories)
         .catch((error: unknown) => notifyLoadFailed('หมวดหมู่', error)),
-      loadTransactions()
+      fetchTransactions()
         .then(setTransactions)
         .catch((error: unknown) => notifyLoadFailed('รายการ', error)),
     ]).finally(() => setIsLoading(false));

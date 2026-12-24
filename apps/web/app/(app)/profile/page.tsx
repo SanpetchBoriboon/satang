@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react';
 import { Card, CardBody } from '@heroui/react';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { HealthCheck } from '@/components/health-check';
-import { LocalFinanceInspection } from '@/components/local-finance-inspection';
 import { MonthlyIncomeSetting } from '@/components/monthly-income-setting';
 import { SessionControl } from '@/components/session-control';
 import { authRequest, type AuthUser } from '@/lib/auth';
@@ -74,7 +73,6 @@ export default function ProfilePage() {
             ))}
           </CardBody>
         </Card>
-        <LocalFinanceInspection />
       </section>
 
       <section className="flex flex-col gap-2">

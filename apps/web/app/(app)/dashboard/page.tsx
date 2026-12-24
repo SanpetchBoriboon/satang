@@ -3,15 +3,13 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button, Card, CardBody } from '@heroui/react';
-import { formatTHB, summarizeMonthlyBudgets, summarizeMonthlyExpenses, type Budget, type Category } from '@expense-planner/shared';
-import { notifyLoadFailed, notifySaved } from '@/lib/toast';
+import { formatTHB, summarizeMonthlyBudgets, summarizeMonthlyExpenses } from '@expense-planner/shared';
+import type { Budget, Category, Debt, PaymentRecord, RecurringItem, Transaction } from '@expense-planner/shared';
+import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { AddTransactionSheet } from '@/components/add-transaction-sheet';
 import { todayISO } from '@/lib/date';
-import { loadCategories, loadDebts, type Debt } from '@/local/finance';
-import { loadBudgets } from '@/local/budget';
-import { loadPayments, PAYMENT_KIND_LABEL, type PaymentRecord } from '@/local/payments';
-import { loadRecurring, type RecurringItem } from '@/local/recurring';
-import { loadTransactions, saveTransactions, type Transaction } from '@/local/transactions';
+import { PAYMENT_RECORD_LABEL } from '@/lib/finance';
+import { createTransaction, fetchBudgets, fetchCategories, fetchDebts, fetchPayments, fetchRecurring, fetchTransactions } from '@/lib/finance-api';
 import { th } from '@/i18n/th';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
@@ -72,21 +70,27 @@ export default function DashboardPage() {
     return () => clearTimeout(timer);
   }, [today]);
 
+  const loadTransactions = () =>
+    fetchTransactions()
+      .then((loaded) => {
+        setItems(loaded);
+        setTransactionsError(false);
+      })
+      .catch((error: unknown) => {
+        setTransactionsError(true);
+        notifyLoadFailed(th.dashboard.transactionsEntity, error);
+      });
+
   useEffect(() => {
     Promise.all([
-      loadTransactions()
-        .then(setItems)
-        .catch((error: unknown) => {
-          setTransactionsError(true);
-          notifyLoadFailed(th.dashboard.transactionsEntity, error);
-        }),
-      loadPayments()
+      loadTransactions(),
+      fetchPayments()
         .then(setPayments)
         .catch((error: unknown) => {
           setPaymentsError(true);
           notifyLoadFailed(th.dashboard.paymentHistoryEntity, error);
         }),
-      Promise.all([loadCategories(), loadBudgets()])
+      Promise.all([fetchCategories(), fetchBudgets()])
         .then(([loadedCategories, loadedBudgets]) => {
           setCategories(loadedCategories);
           setBudgets(loadedBudgets);
@@ -95,7 +99,7 @@ export default function DashboardPage() {
           setBudgetError(true);
           notifyLoadFailed(th.dashboard.budgetEntity, error);
         }),
-      Promise.all([loadDebts(), loadRecurring()])
+      Promise.all([fetchDebts(), fetchRecurring()])
         .then(([loadedDebts, loadedRecurring]) => {
           setDebts(loadedDebts);
           setRecurring(loadedRecurring);
@@ -148,12 +152,14 @@ export default function DashboardPage() {
 
   async function addTransaction(tx: Transaction) {
     try {
-      const next = [tx, ...await loadTransactions()];
-      const saved = await saveTransactions(next);
-      if (saved) setItems(next);
-      notifySaved(saved, th.transaction.added, `${tx.name} ${formatTHB(tx.amountSatang)}`);
+      const created = await createTransaction(tx);
+      setItems((current) => [created, ...current].sort((a, b) => b.date.localeCompare(a.date)));
+      notifySaved(th.transaction.added, `${created.name} ${formatTHB(created.amountSatang)}`);
+      return true;
     } catch (error: unknown) {
-      notifyLoadFailed(th.dashboard.transactionsEntity, error);
+      notifySaveFailed(error);
+      void loadTransactions();
+      return false;
     }
   }
 
@@ -300,7 +306,7 @@ export default function DashboardPage() {
                       <span className="flex flex-col">
                         <span className="font-medium">{payment.name}</span>
                         <span className="text-xs text-muted">
-                          {PAYMENT_KIND_LABEL[payment.kind]} · {formatDay(payment.paidAt)}
+                          {PAYMENT_RECORD_LABEL[payment.kind]} · {formatDay(payment.paidAt)}
                         </span>
                         {payment.interestSatang !== undefined &&
                           payment.principalSatang !== undefined &&

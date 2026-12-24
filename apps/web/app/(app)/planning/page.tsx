@@ -9,14 +9,15 @@ import {
   parentBudgetLimit,
   subBudgetCap,
 } from '@expense-planner/shared';
+import type { Budget, Category, Transaction } from '@expense-planner/shared';
 import { formatMonthYear, todayISO } from '@/lib/date';
-import { notifyLoadFailed, notifySaved } from '@/lib/toast';
+import { subCategoriesOf } from '@/lib/finance';
+import {
+  createExpenseCategory, deleteBudget, fetchBudgets, fetchCategories, fetchMonthlyIncome, fetchTransactions, saveBudget, type Stored,
+} from '@/lib/finance-api';
+import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { BudgetSheet } from '@/components/budget-sheet';
 import { ExpenseCategorySheet } from '@/components/expense-category-sheet';
-import { loadCategories, saveCategories, subCategoriesOf, type Category } from '@/local/finance';
-import { loadBudgets, saveBudgets, type Budget } from '@/local/budget';
-import { loadMonthlyIncomeSatang } from '@/local/profile-settings';
-import { loadTransactions, type Transaction } from '@/local/transactions';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
@@ -120,7 +121,7 @@ export default function PlanningPage() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [budgets, setBudgets] = useState<Stored<Budget>[]>([]);
   const [monthlyIncomeSatang, setMonthlyIncomeSatang] = useState<number | null>(null);
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
@@ -131,12 +132,12 @@ export default function PlanningPage() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    Promise.all([loadCategories(), loadTransactions(), loadBudgets(), loadMonthlyIncomeSatang()])
+    Promise.all([fetchCategories(), fetchTransactions(), fetchBudgets(), fetchMonthlyIncome()])
       .then(([loadedCategories, loadedTransactions, loadedBudgets, loadedMonthlyIncome]) => {
         setCategories(loadedCategories);
         setTransactions(loadedTransactions);
         setBudgets(loadedBudgets);
-        setMonthlyIncomeSatang(loadedMonthlyIncome);
+        setMonthlyIncomeSatang(loadedMonthlyIncome?.monthlyIncomeSatang ?? null);
       })
       .catch((error: unknown) => {
         setLoadError(true);
@@ -217,30 +218,51 @@ export default function PlanningPage() {
     });
   }
 
+  const reloadBudgets = () =>
+    fetchBudgets()
+      .then(setBudgets)
+      .catch((error: unknown) => notifyLoadFailed('งบประมาณ', error));
+
   async function upsert(budget: Budget) {
-    const isEdit = budgets.some((b) => b.category === budget.category);
-    const next = isEdit
-      ? budgets.map((b) => (b.category === budget.category ? budget : b))
-      : [...budgets, budget];
-    setBudgets(next);
-    notifySaved(await saveBudgets(next), isEdit ? 'บันทึกงบแล้ว' : 'ตั้งงบแล้ว', budget.category);
-    setEditing(null);
+    const version = budgets.find((item) => item.category === budget.category)?.version;
+    try {
+      const saved = await saveBudget(budget, version);
+      setBudgets((current) => version === undefined
+        ? [...current, saved]
+        : current.map((item) => (item.category === saved.category ? saved : item)));
+      notifySaved(version === undefined ? 'ตั้งงบแล้ว' : 'บันทึกงบแล้ว', saved.category);
+      return true;
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      void reloadBudgets();
+      return false;
+    }
   }
 
-  async function remove(category: string) {
-    const next = budgets.filter((b) => b.category !== category);
-    setBudgets(next);
-    notifySaved(await saveBudgets(next), 'ลบงบแล้ว', category);
-    setEditing(null);
+  async function remove(budget: Stored<Budget>) {
+    try {
+      await deleteBudget(budget);
+      setBudgets((current) => current.filter((item) => item.category !== budget.category));
+      notifySaved('ลบงบแล้ว', budget.category);
+      setEditing(null);
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      void reloadBudgets();
+    }
   }
 
   async function addCategory(name: string) {
-    const next = [...categories, { id: `c-${crypto.randomUUID()}`, name, kind: 'expense' as const }];
-    const saved = await saveCategories(next);
-    notifySaved(saved, 'เพิ่มหมวดแล้ว', name);
-    if (saved) {
-      setCategories(next);
-      setIsAddingCategory(false);
+    try {
+      const created = await createExpenseCategory(name);
+      setCategories((current) => [...current, created]);
+      notifySaved('เพิ่มหมวดแล้ว', created.name);
+      return true;
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      void fetchCategories()
+        .then(setCategories)
+        .catch((reason: unknown) => notifyLoadFailed('หมวดหมู่', reason));
+      return false;
     }
   }
 
@@ -479,7 +501,7 @@ export default function PlanningPage() {
         minSatang={editingMin}
         initial={editingBudget}
         onSubmit={upsert}
-        onDelete={editing ? () => remove(editing) : undefined}
+        onDelete={editingBudget ? () => remove(editingBudget) : undefined}
       />
       <ExpenseCategorySheet
         key={isAddingCategory ? 'category:open' : 'category:closed'}

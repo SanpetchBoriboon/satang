@@ -15,10 +15,9 @@ import {
   SelectItem,
 } from '@heroui/react';
 import { parseTHB } from '@expense-planner/shared';
-import type { Category } from '@expense-planner/shared';
-import { loadCategories } from '@/local/finance';
+import type { Category, Transaction } from '@expense-planner/shared';
+import { fetchCategories } from '@/lib/finance-api';
 import { notifyLoadFailed } from '@/lib/toast';
-import type { Transaction } from '@/local/transactions';
 import { th } from '@/i18n/th';
 
 type Kind = 'expense' | 'income';
@@ -32,7 +31,8 @@ const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangko
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (tx: Transaction) => void;
+  /** true = บันทึกสำเร็จ จึงปิดฟอร์ม */
+  onSubmit: (tx: Transaction) => Promise<boolean>;
 }
 
 export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
@@ -44,6 +44,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
   const [subcategory, setSubcategory] = useState(NO_SUB);
   const [date, setDate] = useState(todayISO);
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const topLevel = useMemo(
     () => ({
@@ -54,7 +55,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
   );
 
   useEffect(() => {
-    loadCategories()
+    fetchCategories()
       .then(setCategories)
       .catch((error: unknown) => notifyLoadFailed(th.transaction.category, error));
   }, []);
@@ -87,12 +88,13 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
     onClose();
   }
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (amountError || nameError || !amountSatang || !category) return;
+    if (amountError || nameError || !amountSatang || !category || saving) return;
 
-    onSubmit({
+    setSaving(true);
+    const saved = await onSubmit({
       id: crypto.randomUUID(),
       name: name.trim(),
       category,
@@ -101,14 +103,15 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
       date,
       amountSatang: kind === 'expense' ? -amountSatang : amountSatang,
     });
-    close();
+    setSaving(false);
+    if (saved) close();
   }
 
   return (
-    <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()} size="lg" scrollBehavior="inside" hideCloseButton>
+    <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg" scrollBehavior="inside" hideCloseButton>
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
-          <Button isIconOnly type="button" variant="light" className="absolute right-2 top-2 z-10 min-h-11 min-w-11" aria-label={th.common.close} onPress={close}>
+          <Button isIconOnly type="button" variant="light" className="absolute right-2 top-2 z-10 min-h-11 min-w-11" aria-label={th.common.close} isDisabled={saving} onPress={close}>
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
               <path d="M6 6l12 12M18 6 6 18" strokeLinecap="round" />
             </svg>
@@ -186,10 +189,10 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
             <Input label={th.transaction.date} isRequired type="date" value={date} onValueChange={setDate} />
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" className="min-h-11" onPress={close}>
+            <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
               {th.common.cancel}
             </Button>
-            <Button type="submit" color="primary" className="min-h-11">
+            <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
               {th.common.save}
             </Button>
           </ModalFooter>

@@ -15,19 +15,17 @@ import {
   SelectItem,
 } from '@heroui/react';
 import { BackLink } from '@/components/back-link';
-import { notifyLoadFailed, notifySaved } from '@/lib/toast';
+import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
+import { THAI_BANKS } from '@expense-planner/shared';
+import type { PaymentMethod, PayTo } from '@expense-planner/shared';
 import {
   PAYMENT_KIND_LABEL,
   PAYMENT_KIND_ORDER,
   PAY_LATER,
   PAY_TO_BY_CODE,
-  THAI_BANKS,
-  loadPaymentSources,
   maskDetail,
-  savePaymentSources,
-  type PaymentMethod,
-  type PayTo,
-} from '@/local/finance';
+} from '@/lib/finance';
+import { deletePaymentMethod, fetchPaymentMethods, savePaymentMethod, type Stored } from '@/lib/finance-api';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
@@ -41,36 +39,48 @@ const PROVIDERS: Record<PaymentMethod['kind'], PayTo[]> = {
 };
 
 export default function PaymentMethodsPage() {
-  const [sources, setSources] = useState<PaymentMethod[]>([]);
+  const [sources, setSources] = useState<Stored<PaymentMethod>[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
-  const [editing, setEditing] = useState<PaymentMethod | null>(null);
+  const [editing, setEditing] = useState<Stored<PaymentMethod> | null>(null);
+
+  const load = () =>
+    fetchPaymentMethods()
+      .then(setSources)
+      .catch((error: unknown) => notifyLoadFailed('วิธีจ่าย', error));
 
   useEffect(() => {
-    loadPaymentSources()
-      .then(setSources)
-      .catch((error: unknown) => notifyLoadFailed('วิธีจ่าย', error))
-      .finally(() => setIsLoading(false));
+    void load().finally(() => setIsLoading(false));
   }, []);
 
-  function open(sources: PaymentMethod | null) {
-    setEditing(sources);
+  function open(method: Stored<PaymentMethod> | null) {
+    setEditing(method);
     setIsOpen(true);
   }
 
   async function upsert(method: PaymentMethod) {
-    const isEdit = sources.some((s) => s.id === method.id);
-    const next = isEdit ? sources.map((s) => (s.id === method.id ? method : s)) : [...sources, method];
-    setSources(next);
-    notifySaved(await savePaymentSources(next), isEdit ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มวิธีจ่ายแล้ว', method.name);
-    setIsOpen(false);
+    try {
+      const saved = await savePaymentMethod(method, editing?.version);
+      setSources((current) => editing ? current.map((item) => (item.id === saved.id ? saved : item)) : [...current, saved]);
+      notifySaved(editing ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มวิธีจ่ายแล้ว', saved.name);
+      return true;
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      void load();
+      return false;
+    }
   }
 
-  async function remove(method: PaymentMethod) {
-    const next = sources.filter((s) => s.id !== method.id);
-    setSources(next);
-    notifySaved(await savePaymentSources(next), 'ลบวิธีจ่ายแล้ว', method.name);
-    setIsOpen(false);
+  async function remove(method: Stored<PaymentMethod>) {
+    try {
+      await deletePaymentMethod(method);
+      setSources((current) => current.filter((item) => item.id !== method.id));
+      notifySaved('ลบวิธีจ่ายแล้ว', method.name);
+      setIsOpen(false);
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      void load();
+    }
   }
 
   return (
@@ -133,7 +143,8 @@ export default function PaymentMethodsPage() {
 interface SheetProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (method: PaymentMethod) => void;
+  /** true = บันทึกสำเร็จ จึงปิดฟอร์ม */
+  onSubmit: (method: PaymentMethod) => Promise<boolean>;
   /** ส่งมาเมื่อเป็นการแก้ไขรายการเดิม */
   initial?: PaymentMethod | null;
   /** ส่งมาเมื่อแก้ไขอยู่ — แสดงปุ่มลบพร้อมขั้นยืนยัน */
@@ -146,6 +157,7 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
   const [kind, setKind] = useState<PaymentMethod['kind']>(initial?.kind ?? 'card');
   const [bankCode, setBankCode] = useState(initial?.bankCode ?? THAI_BANKS[0].code);
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
   /** true = กำลังโชว์ขั้นยืนยันลบ */
   const [confirming, setConfirming] = useState(false);
 
@@ -159,25 +171,27 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
     onClose();
   }
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (nameError || detailError) return;
+    if (nameError || detailError || saving) return;
 
-    onSubmit({
+    setSaving(true);
+    const saved = await onSubmit({
       id: initial?.id ?? crypto.randomUUID(),
       name: name.trim(),
       detail: detail.trim(),
       kind,
       bankCode: providers.length > 0 ? bankCode : undefined,
     });
-    close();
+    setSaving(false);
+    if (saved) close();
   }
 
   // ขั้นยืนยันลบ: แทนที่ฟอร์มทั้งใบเพื่อไม่ให้ซ้อน Modal
   if (confirming && initial && onDelete) {
     return (
-      <Modal isOpen={isOpen} onOpenChange={(o) => !o && close()} size="lg">
+      <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg">
         <ModalContent>
           <ModalHeader className="flex-col gap-1 text-lg">
             ลบวิธีจ่ายนี้?
@@ -185,7 +199,7 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
           </ModalHeader>
           <ModalBody>
             <p className="text-sm text-muted">
-              รายการประจำที่ตัดจากบัญชีนี้จะไม่แสดงบัญชีให้แล้ว — ประวัติการชำระยังอยู่
+              หากมีรายการประจำใช้วิธีจ่ายนี้อยู่ ต้องเปลี่ยนวิธีจ่ายของรายการนั้นก่อน — ประวัติการชำระยังอยู่
             </p>
           </ModalBody>
           <ModalFooter>
@@ -209,7 +223,7 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
   }
 
   return (
-    <Modal isOpen={isOpen} onOpenChange={(o) => !o && close()} size="lg" scrollBehavior="inside">
+    <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg" scrollBehavior="inside">
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader className="text-lg">{initial ? 'แก้ไขวิธีจ่าย' : 'เพิ่มวิธีจ่าย'}</ModalHeader>
@@ -230,6 +244,7 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
               autoComplete="off"
               value={detail}
               onValueChange={setDetail}
+              description="เลขบัญชีหรือบัตรจะเก็บเฉพาะ 4 ตัวท้าย ห้ามใส่ CVV"
               isInvalid={submitted && Boolean(detailError)}
               errorMessage={submitted ? detailError : undefined}
             />
@@ -289,10 +304,10 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
                 ลบ
               </Button>
             ) : null}
-            <Button variant="light" className="min-h-11" onPress={close}>
+            <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
               ยกเลิก
             </Button>
-            <Button type="submit" color="primary" className="min-h-11">
+            <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
               บันทึก
             </Button>
           </ModalFooter>

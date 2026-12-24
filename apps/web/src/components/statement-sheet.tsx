@@ -19,7 +19,8 @@ import { addMonths, todayISO } from '@/lib/date';
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (statement: Statement) => void;
+  /** true = บันทึกสำเร็จ จึงปิดฟอร์ม */
+  onSubmit: (statement: Statement) => Promise<boolean>;
   onDelete?: () => void;
   debts: Debt[];
   initial?: Statement | null;
@@ -48,6 +49,7 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
   const [minimum, setMinimum] = useState(initial ? bahtText(initial.minimumPaymentSatang) : '');
   const [paid, setPaid] = useState(initial ? bahtText(initial.paidSatang) : '0');
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
   const balanceSatang = parseTHB(balance);
@@ -79,7 +81,7 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
     onClose();
   }
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
     if (
@@ -104,14 +106,16 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
       minimumPaymentSatang,
       paidSatang,
     });
-    if (!parsed.success) return;
-    onSubmit(parsed.data);
-    close();
+    if (!parsed.success || saving) return;
+    setSaving(true);
+    const saved = await onSubmit(parsed.data);
+    setSaving(false);
+    if (saved) close();
   }
 
   if (confirming && initial && onDelete) {
     return (
-      <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()}>
+      <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()}>
         <ModalContent>
           <ModalHeader>ลบใบแจ้งยอดนี้?</ModalHeader>
           <ModalBody>
@@ -140,7 +144,7 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
   }
 
   return (
-    <Modal isOpen={isOpen} onOpenChange={(open) => !open && close()} size="lg" scrollBehavior="inside">
+    <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg" scrollBehavior="inside">
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader>{initial ? 'แก้ไขใบแจ้งยอด' : 'เพิ่มใบแจ้งยอด'}</ModalHeader>
@@ -217,10 +221,10 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
                 ลบ
               </Button>
             )}
-            <Button variant="light" className="min-h-11" onPress={close}>
+            <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
               ยกเลิก
             </Button>
-            <Button type="submit" color="primary" className="min-h-11">
+            <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
               บันทึก
             </Button>
           </ModalFooter>

@@ -13,14 +13,13 @@ import {
 import type { InvestmentPlan, Transaction } from '@expense-planner/shared';
 import { BackLink } from '@/components/back-link';
 import { formatFullDate, todayISO } from '@/lib/date';
-import { notifyLoadFailed, notifySaved } from '@/lib/toast';
-import { loadInvestmentPlans, saveInvestmentPlans } from '@/local/investments';
-import { loadTransactions, saveTransactions } from '@/local/transactions';
+import { contributeToPlan, deleteInvestmentPlan, fetchInvestmentPlans, fetchTransactions, saveInvestmentPlan, type Stored } from '@/lib/finance-api';
+import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 
 type Editor =
-  | { kind: 'plan'; plan?: InvestmentPlan }
-  | { kind: 'contribution'; plan: InvestmentPlan; initialDate?: string }
-  | { kind: 'valuation'; plan: InvestmentPlan };
+  | { kind: 'plan'; plan?: Stored<InvestmentPlan> }
+  | { kind: 'contribution'; plan: Stored<InvestmentPlan>; initialDate?: string }
+  | { kind: 'valuation'; plan: Stored<InvestmentPlan> };
 
 function InvestmentForm({
   editor,
@@ -130,22 +129,27 @@ function InvestmentForm({
 }
 
 export default function InvestmentsPage() {
-  const [plans, setPlans] = useState<InvestmentPlan[]>([]);
+  const [plans, setPlans] = useState<Stored<InvestmentPlan>[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
 
-  useEffect(() => {
-    Promise.all([loadInvestmentPlans(), loadTransactions()])
+  const load = () =>
+    Promise.all([fetchInvestmentPlans(), fetchTransactions()])
       .then(([loadedPlans, loadedTransactions]) => {
         for (const plan of loadedPlans) {
           calculateInvestmentSummary(loadedTransactions.filter((tx) => tx.investmentPlanId === plan.id));
         }
         setPlans(loadedPlans);
         setTransactions(loadedTransactions);
-      })
+      });
+  /** หลังบันทึกไม่สำเร็จ: โหลดล่าสุดโดยไม่ปิดฟอร์มที่กรอกค้างไว้ */
+  const reload = () => load().catch((error: unknown) => notifyLoadFailed('แผนลงทุน', error));
+
+  useEffect(() => {
+    load()
       .catch((error: unknown) => {
         setLoadError(true);
         notifyLoadFailed('แผนลงทุน', error);
@@ -182,69 +186,44 @@ export default function InvestmentsPage() {
     if (!editor || busy) return;
     setBusy(true);
     try {
-      const currentPlans = await loadInvestmentPlans();
-      const current = editor.plan && currentPlans.find((item) => item.id === editor.plan?.id);
-      if (editor.plan && !current) throw new Error('ไม่พบแผนลงทุน อาจถูกลบจากหน้าอื่นแล้ว');
-      if (editor.kind === 'contribution' && current && amount !== undefined) {
-        const currentTransactions = await loadTransactions();
-        const transaction: Transaction = {
-          id: crypto.randomUUID(),
-          name: `ลงทุน ${current.name}`,
-          category: 'ลงทุน',
-          date,
-          amountSatang: -amount,
-          investmentPlanId: current.id,
-        };
-        calculateInvestmentSummary([...currentTransactions.filter((tx) => tx.investmentPlanId === current.id), transaction]);
-        const updated = [transaction, ...currentTransactions];
-        if (!await saveTransactions(updated)) {
-          notifySaved(false, '');
-          return;
-        }
-        setTransactions(updated);
+      if (editor.kind === 'contribution') {
+        if (amount === undefined) throw new Error('ข้อมูลที่จะบันทึกไม่ถูกต้อง');
+        const result = await contributeToPlan(editor.plan, { date, amountSatang: amount });
+        setPlans((current) => current.map((item) => (item.id === result.plan.id ? result.plan : item)));
+        setTransactions((current) => [result.transaction, ...current]);
       } else {
-        let updated: InvestmentPlan[];
-        if (editor.kind === 'plan' && plan) {
-          updated = current
-            ? currentPlans.map((item) => item.id === current.id ? { ...plan, valuations: current.valuations } : item)
-            : [...currentPlans, plan];
-        } else if (editor.kind === 'valuation' && current && amount !== undefined) {
-          updated = currentPlans.map((item) => item.id === current.id
-            ? { ...item, valuations: [...item.valuations.filter((value) => value.date !== date), { date, valueSatang: amount }] }
-            : item);
-        } else {
-          throw new Error('ข้อมูลที่จะบันทึกไม่ถูกต้อง');
-        }
-        if (!await saveInvestmentPlans(updated)) {
-          notifySaved(false, '');
-          return;
-        }
-        setPlans(updated);
+        const changed = editor.kind === 'plan'
+          ? plan
+          : amount === undefined
+            ? undefined
+            : {
+                ...editor.plan,
+                valuations: [...editor.plan.valuations.filter((value) => value.date !== date), { date, valueSatang: amount }],
+              };
+        if (!changed) throw new Error('ข้อมูลที่จะบันทึกไม่ถูกต้อง');
+        const saved = await saveInvestmentPlan(changed, editor.plan?.version);
+        setPlans((current) => editor.plan ? current.map((item) => (item.id === saved.id ? saved : item)) : [...current, saved]);
       }
       setEditor(null);
-      notifySaved(true, 'บันทึกสำเร็จ');
+      notifySaved('บันทึกสำเร็จ');
     } catch (error: unknown) {
-      notifyLoadFailed('หรือบันทึกแผนลงทุน', error);
+      notifySaveFailed(error);
+      void reload();
     } finally {
       setBusy(false);
     }
   }
 
-  async function remove(plan: InvestmentPlan) {
+  async function remove(plan: Stored<InvestmentPlan>) {
     if (busy || !window.confirm(`ลบแผน "${plan.name}" และประวัติมูลค่าประเมินทั้งหมด? รายจ่ายที่บันทึกไว้จะยังคงอยู่`)) return;
     setBusy(true);
     try {
-      const current = await loadInvestmentPlans();
-      if (!current.some((item) => item.id === plan.id)) throw new Error('ไม่พบแผนลงทุน อาจถูกลบจากหน้าอื่นแล้ว');
-      const updated = current.filter((item) => item.id !== plan.id);
-      if (!await saveInvestmentPlans(updated)) {
-        notifySaved(false, '');
-        return;
-      }
-      setPlans(updated);
-      notifySaved(true, 'ลบแผนลงทุนแล้ว', 'รายจ่ายที่บันทึกไว้ยังคงอยู่');
+      await deleteInvestmentPlan(plan);
+      setPlans((current) => current.filter((item) => item.id !== plan.id));
+      notifySaved('ลบแผนลงทุนแล้ว', 'รายจ่ายที่บันทึกไว้ยังคงอยู่');
     } catch (error: unknown) {
-      notifyLoadFailed('หรือบันทึกแผนลงทุน', error);
+      notifySaveFailed(error);
+      void reload();
     } finally {
       setBusy(false);
     }
@@ -261,7 +240,6 @@ export default function InvestmentsPage() {
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">แผนลงทุน</h1>
         <Button color="primary" className="min-h-11" isDisabled={loading || busy} onPress={() => setEditor({ kind: 'plan' })}>สร้างแผน</Button>
       </div>
-      <p className="text-xs text-muted">ข้อมูลเก็บในเบราว์เซอร์นี้ หลีกเลี่ยงการแก้ไขพร้อมกันหลายแท็บ</p>
       {loading ? <p role="status" className="text-sm text-muted">กำลังโหลดแผนลงทุน...</p> : plans.length === 0 && (
         <div className="flex flex-col items-start gap-2">
           <p className="text-sm text-muted">ยังไม่มีแผนลงทุน เริ่มต้นด้วยการสร้างแผน</p>

@@ -14,14 +14,14 @@ import type { Debt } from '@expense-planner/shared';
 interface Props {
   isOpen: boolean;
   onClose: () => void;
-  /** ยอดที่จ่ายทั้งหมด (satang) — ผ่านการตรวจแล้ว */
+  /** ยอดที่จ่ายทั้งหมด (satang) — ผ่านการตรวจแล้ว; true = บันทึกสำเร็จ จึงปิดฟอร์ม */
   onConfirm: (payment: {
     paidSatang: number;
     interestSatang: number;
     principalSatang: number;
     remainingBalanceSatang: number;
     manuallyAdjusted: boolean;
-  }) => void;
+  }) => Promise<boolean>;
   debt: Debt;
 }
 
@@ -57,6 +57,7 @@ export function DebtPaymentModal({
   );
   const [lastEdited, setLastEdited] = useState<'interest' | 'principal' | 'remaining'>('remaining');
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const paid = parseTHB(amount);
   const calculatedPayment = paid === null ? null : calculateDebtPayment(debt, paid);
@@ -106,12 +107,14 @@ export function DebtPaymentModal({
               ? `ต้องไม่เกินยอดคงเหลือรวมดอกเบี้ย ${formatTHB(maxPaymentSatang)}`
               : undefined;
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (error || paid === null || !payment) return;
-    onConfirm({ ...payment, manuallyAdjusted: manualEdit });
-    onClose();
+    if (error || paid === null || !payment || saving) return;
+    setSaving(true);
+    const saved = await onConfirm({ ...payment, manuallyAdjusted: manualEdit });
+    setSaving(false);
+    if (saved) onClose();
   }
 
   function updateBreakdown(field: 'interest' | 'principal' | 'remaining', text: string) {
@@ -149,7 +152,7 @@ export function DebtPaymentModal({
     : [];
 
   return (
-    <Modal isOpen={isOpen} onOpenChange={(open) => !open && onClose()} size="lg">
+    <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && onClose()} size="lg">
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader className="flex-col gap-1 text-lg">
@@ -253,10 +256,10 @@ export function DebtPaymentModal({
             )}
           </ModalBody>
           <ModalFooter>
-            <Button variant="light" className="min-h-11" onPress={onClose}>
+            <Button variant="light" className="min-h-11" isDisabled={saving} onPress={onClose}>
               ยกเลิก
             </Button>
-            <Button type="submit" color="primary" className="min-h-11">
+            <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
               ยืนยันชำระ
             </Button>
           </ModalFooter>
