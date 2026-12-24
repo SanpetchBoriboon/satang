@@ -1,14 +1,17 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { APP_NAME } from '@expense-planner/shared';
+import { AuthForm } from '@/components/auth-form';
 import { FeatureShowcase } from '@/components/feature-showcase';
 import { ThemeToggle } from '@/components/theme-toggle';
+import logo from '@/logo.png';
 
 export default function LandingPage() {
   return (
     <div className="app-theme relative min-h-dvh bg-canvas">
       <header className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-3 px-5 py-5 text-white sm:px-8 lg:px-12">
         <Link href="/" className="flex min-h-11 items-center gap-2 text-xs font-semibold tracking-wide sm:text-base">
-          <span aria-hidden="true" className="flex size-9 items-center justify-center rounded-full border border-white/60 text-lg">฿</span>
+          <Image src={logo} alt="" width={36} height={36} className="size-9 shrink-0 rounded-xl object-cover" />
           {APP_NAME}
         </Link>
         <nav aria-label="เมนูหน้าแนะนำ" className="hidden items-center gap-8 text-sm text-white/90 md:flex">
@@ -17,9 +20,12 @@ export default function LandingPage() {
         </nav>
         <div className="flex shrink-0 items-center gap-1 sm:gap-3 [&_button]:text-white [&_button:hover]:bg-white/10">
           <ThemeToggle />
-          <Link href="/login" className="flex min-h-11 items-center rounded-full border border-white/70 px-4 text-sm font-medium transition-colors hover:bg-white hover:text-[#173b3b]">
+          <Link href="/login" className="flex min-h-11 items-center rounded-full border border-white/70 px-4 text-sm font-medium transition-colors hover:bg-white hover:text-[#173b3b] lg:hidden">
             เข้าสู่ระบบ
           </Link>
+          <a href="#login" className="hidden min-h-11 items-center rounded-full border border-white/70 px-4 text-sm font-medium transition-colors hover:bg-white hover:text-[#173b3b] lg:flex">
+            เข้าสู่ระบบ
+          </a>
         </div>
       </header>
 
@@ -59,22 +65,30 @@ export default function LandingPage() {
           </g>
         </svg>
 
-        <div className="flex flex-1 flex-col items-center justify-center px-5 pb-20 pt-10 text-center sm:px-8">
-          <p className="text-xs font-medium tracking-[0.2em] text-white/90">YOUR PERSONAL MONEY PLANNER</p>
-          <h1 className="mt-5 max-w-4xl text-4xl font-semibold leading-[1.2] tracking-tight sm:text-6xl lg:text-7xl">
-            เรื่องเงินที่ชัดเจน<br />
-            เริ่มต้นได้ทุกวัน
-          </h1>
-          <p className="mt-6 max-w-xl text-sm leading-7 text-white/90 sm:text-base">
-            รวมรายรับ รายจ่าย งบประมาณ หนี้ และแผนลงทุนไว้ในที่เดียว
-            เพื่อให้คุณมองเห็นภาพรวมและวางแผนต่อได้ง่ายขึ้น
-          </p>
-          <Link href="/login" className="mt-8 flex min-h-12 min-w-48 items-center justify-center rounded-full bg-white px-8 text-sm font-semibold text-[#173b3b] transition-colors hover:bg-[#e6eee8]">
-            เริ่มต้นใช้งาน <span aria-hidden="true" className="ml-3 text-lg">↗</span>
-          </Link>
-          <p className="mt-5 max-w-md text-xs leading-5 text-white/90">
-            ข้อมูลการเงินเก็บไว้กับบัญชีของคุณ เปิดดูได้จากทุกอุปกรณ์ที่เข้าสู่ระบบ
-          </p>
+        <div className="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col items-center justify-center gap-12 px-5 pb-20 pt-10 sm:px-8 lg:flex-row lg:gap-16 lg:px-12">
+          <div className="flex flex-1 flex-col items-center text-center lg:items-start lg:text-left">
+            <p className="text-xs font-medium tracking-[0.2em] text-white/90">YOUR PERSONAL MONEY PLANNER</p>
+            <h1 className="mt-5 max-w-4xl text-4xl font-semibold leading-[1.2] tracking-tight sm:text-6xl xl:text-7xl">
+              เรื่องเงินที่ชัดเจน<br />
+              เริ่มต้นได้ทุกวัน
+            </h1>
+            <p className="mt-6 max-w-xl text-sm leading-7 text-white/90 sm:text-base">
+              รวมรายรับ รายจ่าย งบประมาณ หนี้ และแผนลงทุนไว้ในที่เดียว
+              เพื่อให้คุณมองเห็นภาพรวมและวางแผนต่อได้ง่ายขึ้น
+            </p>
+            <Link href="/login" className="mt-8 flex min-h-12 min-w-48 items-center justify-center rounded-full bg-white px-8 text-sm font-semibold text-[#173b3b] transition-colors hover:bg-[#e6eee8] lg:hidden">
+              เริ่มต้นใช้งาน <span aria-hidden="true" className="ml-3 text-lg">↗</span>
+            </Link>
+            <a href="#login" className="mt-8 hidden min-h-12 min-w-48 items-center justify-center rounded-full bg-white px-8 text-sm font-semibold text-[#173b3b] transition-colors hover:bg-[#e6eee8] lg:flex">
+              เริ่มต้นใช้งาน <span aria-hidden="true" className="ml-3 text-lg">↗</span>
+            </a>
+            <p className="mt-5 max-w-md text-xs leading-5 text-white/90">
+              ข้อมูลการเงินเก็บไว้กับบัญชีของคุณ เปิดดูได้จากทุกอุปกรณ์ที่เข้าสู่ระบบ
+            </p>
+          </div>
+          <section id="login" aria-label="เข้าสู่ระบบ" className="hidden w-full max-w-md shrink-0 scroll-mt-6 text-ink lg:block">
+            <AuthForm mode="login" embedded />
+          </section>
         </div>
         <a href="#features" className="mx-auto mb-6 flex min-h-11 items-center gap-2 text-xs text-white/90 hover:text-white">
           สำรวจฟีเจอร์ <span aria-hidden="true">↓</span>

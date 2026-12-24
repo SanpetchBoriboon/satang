@@ -6,7 +6,7 @@ import { Button, Card, CardBody, Input } from '@heroui/react';
 import { authRequest, googleLogin, LinkRequiredError, type AuthUser } from '@/lib/auth';
 import { getGoogleToken, googleEnabled, preloadGoogle } from '@/lib/google';
 
-export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
+export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register'; embedded?: boolean }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -17,6 +17,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   /** token ของ Google ที่รอรหัสผ่านเดิมเพื่อเชื่อมกับบัญชีที่มีอยู่ */
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const registering = mode === 'register';
+  const Heading = embedded ? 'h2' : 'h1';
 
   useEffect(() => {
     setReady(true);
@@ -96,7 +97,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
       <Card shadow="none" className="rounded-3xl border border-border bg-surface shadow-sm">
         <CardBody className="gap-6 p-6 sm:p-8">
           <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-semibold tracking-tight">เชื่อมกับบัญชีเดิม</h1>
+            <Heading className="text-2xl font-semibold tracking-tight">เชื่อมกับบัญชีเดิม</Heading>
             <p className="text-sm text-muted">อีเมล Google นี้มีบัญชีอยู่แล้ว ใส่รหัสผ่านเดิมครั้งเดียวเพื่อเชื่อมกัน ครั้งต่อไปเข้าด้วย Google ได้เลย</p>
           </div>
           <form className="flex flex-col gap-4" onSubmit={link}>
@@ -123,7 +124,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
     <Card shadow="none" className="rounded-3xl border border-border bg-surface shadow-sm">
       <CardBody className="gap-6 p-6 sm:p-8">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{registering ? 'สร้างบัญชี' : 'ยินดีต้อนรับกลับ'}</h1>
+          <Heading className="text-2xl font-semibold tracking-tight">{registering ? 'สร้างบัญชี' : 'ยินดีต้อนรับกลับ'}</Heading>
           <p className="text-sm text-muted">
             {registering ? 'เริ่มต้นวางแผนการเงินของคุณ' : 'เข้าสู่ระบบเพื่อดูภาพรวมการเงิน'}
           </p>

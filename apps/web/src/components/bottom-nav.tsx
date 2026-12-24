@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { APP_NAME } from '@expense-planner/shared';
 import { SessionControl } from '@/components/session-control';
 import { th } from '@/i18n/th';
+import logo from '@/logo.png';
 
 // "ประจำ" และ "หนี้" รวมอยู่ใต้เมนู "รายการ" (สลับด้วย SectionTabs) จึงนับเป็นเมนูเดียวกัน
 const ITEMS = [
@@ -33,9 +35,12 @@ export function BottomNav() {
       aria-label={th.navigation.main}
       className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:inset-y-0 lg:left-0 lg:right-auto lg:w-60 lg:border-r lg:border-t-0 lg:p-4"
     >
-      <div className="mb-8 hidden min-h-11 items-center gap-3 px-3 text-sm font-semibold lg:flex">
-        <span aria-hidden="true" className="flex size-10 items-center justify-center rounded-full bg-primary text-lg text-primary-foreground">฿</span>
-        {APP_NAME}
+      <div className="mb-8 hidden items-center gap-3 px-3 py-1 lg:flex">
+        <Image src={logo} alt="" width={44} height={44} className="size-11 shrink-0 rounded-2xl object-cover" />
+        <span className="flex min-w-0 flex-col">
+          <span className="text-base font-semibold leading-tight tracking-tight text-ink">{APP_NAME}</span>
+          <span className="mt-1 text-[11px] leading-tight text-muted">พื้นที่จัดการเงินของคุณ</span>
+        </span>
       </div>
       <ul className="mx-auto flex w-full max-w-md lg:flex-col lg:gap-1">
         {ITEMS.map((item) => {
