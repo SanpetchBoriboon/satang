@@ -6,11 +6,11 @@ import { t } from '@/i18n';
 
 const TABS = [
   { href: '/transactions/list', get label() { return t('รายการ', 'Transactions'); } },
-  { href: '/transactions/recurring', get label() { return t('ประจำ', 'Recurring'); } },
-  { href: '/transactions/debts', get label() { return t('หนี้', 'Debts'); } },
+  { href: '/transactions/recurring', get label() { return t('รายจ่ายประจำ', 'Recurring'); } },
+  { href: '/transactions/debts', get label() { return t('ภาระหนี้', 'Debts'); } },
 ] as const;
 
-/** ตัวสลับ "รายการ | ประจำ | หนี้" — สามแท็บนี้รวมเป็นเมนูเดียวในแถบล่าง */
+/** ตัวสลับ "รายการ | รายจ่ายประจำ | ภาระหนี้" — สามแท็บนี้รวมเป็นเมนูเดียวในแถบล่าง */
 export function SectionTabs() {
   const pathname = usePathname();
 

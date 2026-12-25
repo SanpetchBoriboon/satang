@@ -36,7 +36,7 @@ export const PAYMENT_KIND_LABEL: Record<PaymentMethod['kind'], string> = {
   get account() { return t('ธนาคาร', 'Bank'); },
   get cash() { return t('เงินสด', 'Cash'); },
   get transfer() { return t('พร้อมเพย์', 'PromptPay'); },
-  paylater: 'Pay Later',
+  get paylater() { return t('จ่ายทีหลัง', 'Pay Later'); },
 };
 
 /** ประวัติชำระเป็นของหนี้หรือรายการประจำ */

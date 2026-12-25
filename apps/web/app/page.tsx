@@ -70,7 +70,7 @@ export default function LandingPage() {
 
         <div className="mx-auto flex w-full max-w-screen-2xl flex-1 flex-col items-center justify-center gap-12 px-5 pb-20 pt-10 sm:px-8 lg:flex-row lg:gap-16 lg:px-12">
           <div className="flex flex-1 flex-col items-center text-center lg:items-start lg:text-left">
-            <p className="text-xs font-medium tracking-[0.2em] text-white/90">YOUR PERSONAL MONEY PLANNER</p>
+            <p className="text-xs font-medium tracking-[0.2em] text-white/90">{t('ผู้ช่วยวางแผนการเงินส่วนตัวของคุณ', 'YOUR PERSONAL MONEY PLANNER')}</p>
             <h1 className="mt-5 max-w-4xl text-4xl font-semibold leading-[1.2] tracking-tight sm:text-6xl xl:text-7xl">
               {t('เรื่องเงินที่ชัดเจน', 'Clear money matters,')}<br />
               {t('เริ่มต้นได้ทุกวัน', 'starting any day')}
