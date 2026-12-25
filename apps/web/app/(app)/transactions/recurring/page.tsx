@@ -355,9 +355,16 @@ export default function RecurringPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('รายการประจำ', 'Recurring')}</h1>
+      <header className="flex items-center justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('รายการประจำ', 'Recurring')}</h1>
+        <Button color="primary" radius="full" className="hidden min-h-11 px-6 font-medium lg:flex" isDisabled={isLoading} onPress={openAdd}>
+          + {t('เพิ่มรายการประจำ', 'Add recurring item')}
+        </Button>
+      </header>
       <SectionTabs />
 
+      <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[24rem_minmax(0,1fr)] xl:items-start">
+      <div className="flex min-w-0 flex-col gap-6">
       <Card shadow="none" className={CARD}>
         <CardBody className="p-0">
           <div className="flex items-center gap-1 px-2 py-1">
@@ -515,7 +522,9 @@ export default function RecurringPage() {
           </Button>
         </div>
       )}
+      </div>
 
+      <div className="flex min-w-0 flex-col gap-6">
       <section className="flex flex-col gap-3" aria-label={t('รายการครบกำหนด', 'Due items')}>
         {isLoading ? (
           <p role="status" className="text-sm text-muted">{t('กำลังโหลดรายการ...', 'Loading items...')}</p>
@@ -649,8 +658,10 @@ export default function RecurringPage() {
           ))}
         </section>
       )}
+      </div>
+      </div>
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5 lg:bottom-6 lg:left-60">
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5 lg:hidden">
         <Button
           color="primary"
           radius="full"

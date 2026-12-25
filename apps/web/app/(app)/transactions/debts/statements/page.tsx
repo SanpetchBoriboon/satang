@@ -111,7 +111,7 @@ export default function StatementsPage() {
 
       <Link
         href="/transactions/debts/calculator"
-        className="flex min-h-11 items-center justify-center rounded-full border border-border bg-surface px-4 text-sm font-medium"
+        className="flex min-h-11 items-center justify-center rounded-full border border-border bg-surface px-4 text-sm font-medium lg:self-start lg:px-8"
       >
         {t('เปิดเครื่องคำนวณสินเชื่อ', 'Open loan calculator')}
       </Link>
@@ -126,7 +126,7 @@ export default function StatementsPage() {
           </CardBody>
         </Card>
       ) : (
-        <section className="flex flex-col gap-3" aria-label={t('รายการใบแจ้งยอด', 'Statement list')}>
+        <section className="flex flex-col gap-3 xl:grid xl:grid-cols-2 xl:items-start" aria-label={t('รายการใบแจ้งยอด', 'Statement list')}>
           {sorted.map((statement) => {
             const debt = debtById.get(statement.debtId);
             const remaining = statement.balanceSatang - statement.paidSatang;
@@ -184,14 +184,14 @@ export default function StatementsPage() {
 
       <Button
         color="primary"
-        className="min-h-11"
+        className="min-h-11 lg:self-start lg:px-8"
         isDisabled={isLoading || debts.length === 0}
         onPress={openAdd}
       >
         {t('เพิ่มใบแจ้งยอด', 'Add statement')}
       </Button>
       {debts.length === 0 && (
-        <p className="text-center text-sm text-muted">{t('เพิ่มหนี้ก่อน จึงจะสร้างใบแจ้งยอดได้', 'Add a debt first to create a statement')}</p>
+        <p className="text-center text-sm text-muted lg:text-left">{t('เพิ่มหนี้ก่อน จึงจะสร้างใบแจ้งยอดได้', 'Add a debt first to create a statement')}</p>
       )}
 
       <StatementSheet

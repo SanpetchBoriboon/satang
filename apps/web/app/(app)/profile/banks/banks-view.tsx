@@ -32,9 +32,9 @@ export function BanksView({ banks }: { banks: Bank[] | null }) {
       {header}
 
       <Card shadow="none" className={CARD}>
-        <CardBody className="divide-y divide-border p-0">
+        <CardBody className="divide-y divide-border p-0 lg:grid lg:grid-cols-2 lg:divide-y-0">
           {banks.map((bank) => (
-            <div key={bank.code} className="flex items-center gap-3 px-4 py-3">
+            <div key={bank.code} className="flex items-center gap-3 px-4 py-3 lg:border-b lg:border-border">
               <ProviderBadge code={bank.code} color={bank.color} />
               <span className="flex flex-col">
                 <span className="text-sm font-medium">{t(bank.name, bank.nameEn)}</span>

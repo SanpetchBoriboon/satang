@@ -92,6 +92,7 @@ export default function LoanCalculatorPage() {
         </p>
       </header>
 
+      <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[24rem_minmax(0,1fr)] xl:items-start">
       <Card shadow="none" className={CARD}>
         <CardBody className="p-4">
           <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
@@ -145,6 +146,7 @@ export default function LoanCalculatorPage() {
         </CardBody>
       </Card>
 
+      <div className="flex min-w-0 flex-col gap-6">
       {plan && calculatedRate !== null && calculatedMethod !== null && (
         <>
           <section aria-label={t('ผลการคำนวณ', 'Calculation results')} className="flex flex-col gap-3">
@@ -229,6 +231,8 @@ export default function LoanCalculatorPage() {
         </>
       )}
       {calculationError && <p role="alert" className="text-sm text-danger">{calculationError}</p>}
+      </div>
+      </div>
     </div>
   );
 }

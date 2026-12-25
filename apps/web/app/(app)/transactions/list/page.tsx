@@ -119,6 +119,10 @@ export default function TransactionsPage() {
   const pageCount = Math.max(1, Math.ceil(groups.length / DAYS_PER_PAGE));
   const shownGroups = groups.slice((page - 1) * DAYS_PER_PAGE, page * DAYS_PER_PAGE);
 
+  const monthLabel = formatMonthYear(new Date(Date.UTC(year, month - 1, 1)));
+  const periodLabel = selected ? formatFullDate(selected) : `${t('ทั้งเดือน', 'Whole month')} · ${monthLabel}`;
+  const isFiltered = filter !== 'all' || query.trim() !== '';
+
   const weeks = monthMatrix(year, month);
   const weekdays = [
     t('อา', 'Su'), t('จ', 'Mo'), t('อ', 'Tu'), t('พ', 'We'), t('พฤ', 'Th'), t('ศ', 'Fr'), t('ส', 'Sa'),
@@ -126,9 +130,46 @@ export default function TransactionsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('รายการ', 'Transactions')}</h1>
+      <header className="flex items-center justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('รายการ', 'Transactions')}</h1>
+        <Button color="primary" radius="full" className="hidden min-h-11 px-6 font-medium lg:flex" isDisabled={isLoading} onPress={() => setIsAdding(true)}>
+          + {t('เพิ่มรายการ', 'Add transaction')}
+        </Button>
+      </header>
       <SectionTabs />
 
+      {/* ยอดของช่วงที่เลือก และเป็นตัวกรองประเภทไปในตัว */}
+      <div
+        role="group"
+        aria-label={t('กรองประเภทรายการ', 'Filter by type')}
+        className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-6 xl:grid-cols-[24rem_minmax(0,1fr)_minmax(0,1fr)]"
+      >
+        {([
+          ['all', t('คงเหลือ', 'Net'), t('ดูทั้งหมด', 'Show all'), income - expense, income < expense ? amountClass(-1) : ''],
+          ['income', t('รายรับ', 'Income'), t('ดูเฉพาะรายรับ', 'Income only'), income, amountClass(1)],
+          ['expense', t('รายจ่าย', 'Expense'), t('ดูเฉพาะรายจ่าย', 'Expenses only'), expense, amountClass(-1)],
+        ] as const).map(([key, label, hint, amount, color]) => (
+          <button
+            key={key}
+            type="button"
+            disabled={isLoading}
+            aria-pressed={filter === key}
+            onClick={() => setFilter((current) => (current === key ? 'all' : key))}
+            className={`flex min-w-0 gap-1 rounded-3xl border bg-surface px-4 py-3 text-left shadow-sm transition-colors lg:px-6 lg:py-4 ${
+              key === 'all' ? 'col-span-2 items-center justify-between lg:col-span-1 lg:flex-col lg:items-start' : 'flex-col'
+            } ${filter === key ? 'border-ink ring-1 ring-ink' : 'border-border hover:border-muted'}`}
+          >
+            <span className="text-sm text-muted">{label}</span>
+            <span className={`max-w-full truncate text-lg font-semibold tabular-nums lg:text-2xl ${color}`}>
+              {isLoading ? '–' : formatTHB(amount)}
+            </span>
+            <span className="text-xs text-muted max-lg:sr-only">{hint}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-col gap-6 xl:grid xl:grid-cols-[24rem_minmax(0,1fr)] xl:items-start">
+      <div className="flex min-w-0 flex-col gap-6 xl:sticky xl:top-6">
       <Card shadow="none" className={CARD}>
         <CardBody className="p-0">
           <button
@@ -136,7 +177,7 @@ export default function TransactionsPage() {
             aria-expanded={isCalendarOpen}
             aria-controls="tx-calendar"
             onClick={() => setIsCalendarOpen((open) => !open)}
-            className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left"
+            className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left xl:hidden"
           >
             <span className="flex items-center gap-2">
               <svg
@@ -151,9 +192,7 @@ export default function TransactionsPage() {
                 <path d="M8 3v4M16 3v4M3 10h18" strokeLinecap="round" />
               </svg>
               <span className="text-sm font-medium">
-                {selected
-                  ? formatFullDate(selected)
-                  : `${t('ทั้งเดือน', 'Whole month')} · ${formatMonthYear(new Date(Date.UTC(year, month - 1, 1)))}`}
+                {periodLabel}
               </span>
             </span>
             <svg
@@ -168,8 +207,8 @@ export default function TransactionsPage() {
             </svg>
           </button>
 
-          {isCalendarOpen && (
-            <div id="tx-calendar" className="flex flex-col gap-4 border-t border-border p-4">
+          {/* จอกว้างกางปฏิทินตลอด จอเล็กพับได้ */}
+            <div id="tx-calendar" className={`${isCalendarOpen ? 'flex' : 'hidden'} flex-col gap-4 border-t border-border p-4 xl:flex xl:border-t-0`}>
               <div className="flex items-center justify-between">
                 <Button
                   isIconOnly
@@ -182,7 +221,7 @@ export default function TransactionsPage() {
                     <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </Button>
-                <span className="font-medium">{formatMonthYear(new Date(Date.UTC(year, month - 1, 1)))}</span>
+                <span className="font-medium">{monthLabel}</span>
                 <Button
                   isIconOnly
                   variant="light"
@@ -238,58 +277,12 @@ export default function TransactionsPage() {
                 })}
               </div>
             </div>
-          )}
         </CardBody>
       </Card>
 
-      {selected && (
-        <div className="flex min-h-11 items-center justify-end">
-          <Button size="sm" variant="light" className="min-h-11" onPress={() => setSelected(null)}>
-            {t('แสดงทั้งเดือน', 'Show whole month')}
-          </Button>
-        </div>
-      )}
-
-      <div
-        role="group"
-        aria-label={t('กรองประเภทรายการ', 'Filter by type')}
-        className="flex items-stretch rounded-xl border border-border bg-surface p-1"
-      >
-        <button
-          type="button"
-          disabled={isLoading}
-          aria-pressed={filter === 'income'}
-          onClick={() => setFilter((current) => (current === 'income' ? 'all' : 'income'))}
-          className={`flex min-h-16 min-w-0 flex-1 flex-col items-start justify-center rounded-lg px-3 py-2 text-left transition-colors ${
-            filter === 'income'
-              ? 'bg-emerald-50 dark:bg-emerald-950/30'
-              : 'hover:bg-black/5 dark:hover:bg-white/10'
-          }`}
-        >
-          <span className="shrink-0 text-xs text-muted">{t('รายรับ', 'Income')}</span>
-          <span className="min-w-0 max-w-full truncate tabular-nums text-emerald-600 dark:text-emerald-400">
-            {formatTHB(income)}
-          </span>
-        </button>
-        <span aria-hidden="true" className="my-2 w-px shrink-0 bg-border" />
-        <button
-          type="button"
-          disabled={isLoading}
-          aria-pressed={filter === 'expense'}
-          onClick={() => setFilter((current) => (current === 'expense' ? 'all' : 'expense'))}
-          className={`flex min-h-16 min-w-0 flex-1 flex-col items-end justify-center rounded-lg px-3 py-2 text-right transition-colors ${
-            filter === 'expense'
-              ? 'bg-rose-50 dark:bg-rose-950/30'
-              : 'hover:bg-black/5 dark:hover:bg-white/10'
-          }`}
-        >
-          <span className="shrink-0 text-xs text-muted">{t('รายจ่าย', 'Expense')}</span>
-          <span className="min-w-0 max-w-full truncate tabular-nums text-rose-600 dark:text-rose-400">
-            {formatTHB(expense)}
-          </span>
-        </button>
       </div>
 
+      <div className="flex min-w-0 flex-col gap-4">
       <Input
         aria-label={t('ค้นหารายการ', 'Search transactions')}
         placeholder={t('ค้นหาชื่อหรือหมวดหมู่', 'Search name or category')}
@@ -297,26 +290,52 @@ export default function TransactionsPage() {
         onValueChange={setQuery}
         isClearable
         onClear={() => setQuery('')}
+        size="lg"
+        classNames={{ inputWrapper: 'border border-border bg-surface shadow-sm' }}
       />
-
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <p aria-live="polite" className="text-sm text-muted">
+          <span className="font-medium text-ink max-xl:sr-only">{periodLabel} · </span>
+          {!isLoading && t(`${visible.length} รายการ`, `${visible.length} ${visible.length === 1 ? 'item' : 'items'}`)}
+        </p>
+        {selected && (
+          <Button size="sm" variant="flat" radius="full" className="min-h-11 px-4" onPress={() => setSelected(null)}>
+            {t('แสดงทั้งเดือน', 'Show whole month')}
+          </Button>
+        )}
+      </div>
       {isLoading ? (
         <p role="status" className="text-sm text-muted">{t('กำลังโหลดรายการ...', 'Loading transactions...')}</p>
       ) : groups.length === 0 ? (
-        <p className="text-sm text-muted">{t('ไม่พบรายการที่ตรงกับเงื่อนไข', 'No matching transactions')}</p>
+        <div className={`flex flex-col items-center gap-3 px-4 py-12 text-center ${CARD}`}>
+          <p className="text-sm text-muted">
+            {isFiltered
+              ? t('ไม่พบรายการที่ตรงกับเงื่อนไข', 'No matching transactions')
+              : t('ยังไม่มีรายการในช่วงนี้', 'No transactions in this period')}
+          </p>
+          {isFiltered && (
+            <Button variant="flat" radius="full" className="min-h-11" onPress={() => { setQuery(''); setFilter('all'); }}>
+              {t('ล้างตัวกรอง', 'Clear filters')}
+            </Button>
+          )}
+        </div>
       ) : (
         <>
           {shownGroups.map(([date, list]) => (
-            <section key={date} className="flex flex-col gap-2">
-              <h2 className="text-sm font-medium text-muted">{formatFullDate(date)}</h2>
+            <section key={date}>
               <Card shadow="none" className={CARD}>
                 <CardBody className="divide-y divide-border p-0">
+                  <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-muted lg:px-6">
+                    <h2 className="font-medium">{formatFullDate(date)}</h2>
+                    <span className="tabular-nums">{t('รวม', 'Total')} {formatTHB(list.reduce((sum, tx) => sum + tx.amountSatang, 0))}</span>
+                  </div>
                   {list.map((tx) => (
-                    <button key={tx.id} type="button" onClick={() => setEditing(tx)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10">
-                      <span className="flex flex-col">
-                        <span className="font-medium">{tx.name}</span>
+                    <button key={tx.id} type="button" onClick={() => setEditing(tx)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10 lg:px-6">
+                      <span className="flex min-w-0 flex-col">
+                        <span className="break-words font-medium">{tx.name}</span>
                         <span className="text-xs text-muted">{displayName(tx.category)}{tx.subcategory && ` / ${displayName(tx.subcategory)}`}</span>
                       </span>
-                      <span className={`tabular-nums ${amountClass(tx.amountSatang)}`}>
+                      <span className={`shrink-0 font-medium tabular-nums ${amountClass(tx.amountSatang)}`}>
                         {formatTHB(tx.amountSatang)}
                       </span>
                     </button>
@@ -339,8 +358,10 @@ export default function TransactionsPage() {
           )}
         </>
       )}
+      </div>
+      </div>
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5 lg:bottom-6 lg:left-60">
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5 lg:hidden">
         <Button
           color="primary"
           radius="full"

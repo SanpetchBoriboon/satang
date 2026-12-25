@@ -95,9 +95,15 @@ export default function DebtsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('หนี้', 'Debts')}</h1>
+      <header className="flex items-center justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('หนี้', 'Debts')}</h1>
+        <Button color="primary" radius="full" className="hidden min-h-11 px-6 font-medium lg:flex" isDisabled={isLoading} onPress={openAdd}>
+          + {t('เพิ่มหนี้', 'Add debt')}
+        </Button>
+      </header>
       <SectionTabs />
 
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-center">
       <Card shadow="none" className={CARD}>
         <CardBody className="gap-1 p-4">
           <span className="text-xs text-muted">{t('ยอดค้างชำระรวม', 'Total outstanding')}</span>
@@ -126,8 +132,9 @@ export default function DebtsPage() {
           {t('คำนวณสินเชื่อ', 'Loan calculator')}
         </Link>
       </nav>
+      </div>
 
-      <section className="flex flex-col gap-3">
+      <section className="flex flex-col gap-3 xl:grid xl:grid-cols-2 xl:items-start">
         {isLoading ? (
           <p role="status" className="text-sm text-muted">{t('กำลังโหลดหนี้...', 'Loading debts...')}</p>
         ) : [...debts].sort((a, b) => compareDueDay({ date: a.dueDate, name: a.name }, { date: b.dueDate, name: b.name })).map((debt) => {
@@ -210,7 +217,7 @@ export default function DebtsPage() {
         })}
       </section>
 
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5 lg:bottom-6 lg:left-60">
+      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5 lg:hidden">
         <Button
           color="primary"
           radius="full"

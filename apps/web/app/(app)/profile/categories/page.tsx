@@ -85,8 +85,10 @@ export default function CategoriesPage() {
       <BackLink href="/profile" label={t('โปรไฟล์', 'Profile')} />
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('หมวดหมู่', 'Categories')}</h1>
       {isLoading && <p role="status" className="text-sm text-muted">{t('กำลังโหลดหมวดหมู่...', 'Loading categories...')}</p>}
-      <CategoryList title={t('รายจ่าย', 'Expenses')} items={expense} transactions={transactions} />
-      <CategoryList title={t('รายรับ', 'Income')} items={income} transactions={transactions} />
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start">
+        <CategoryList title={t('รายจ่าย', 'Expenses')} items={expense} transactions={transactions} />
+        <CategoryList title={t('รายรับ', 'Income')} items={income} transactions={transactions} />
+      </div>
     </div>
   );
 }

@@ -101,16 +101,28 @@ export default function PaymentMethodsPage() {
   return (
     <div className="flex flex-col gap-6">
       <BackLink href="/profile" label={t('โปรไฟล์', 'Profile')} />
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('วิธีจ่าย', 'Payment methods')}</h1>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('วิธีจ่าย', 'Payment methods')}</h1>
+        <Button color="primary" radius="full" className="min-h-11 px-6 font-medium" isDisabled={isLoading} onPress={() => open(null)}>
+          + {t('เพิ่มวิธีจ่าย', 'Add payment method')}
+        </Button>
+      </header>
       {isLoading && <p role="status" className="text-sm text-muted">{t('กำลังโหลดวิธีจ่าย...', 'Loading payment methods...')}</p>}
 
+      {!isLoading && sources.length === 0 && (
+        <p className={`px-4 py-12 text-center text-sm text-muted ${CARD}`}>
+          {t('ยังไม่มีวิธีจ่าย เพิ่มบัตรหรือบัญชีที่ใช้บ่อยไว้เลือกตอนบันทึกรายการ', 'No payment methods yet. Add the cards or accounts you use often')}
+        </p>
+      )}
+
       {/* แยกกลุ่มตามชนิด — ชนิดที่ไม่มีรายการไม่ต้องแสดงหัวข้อ */}
+      <div className="gap-6 lg:columns-2">
       {PAYMENT_KIND_ORDER.map((kind) => {
         const group = sources.filter((s) => s.kind === kind);
         if (group.length === 0) return null;
         return (
-          <section key={kind} className="flex flex-col gap-2">
-            <h2 className="text-sm font-medium text-muted">{PAYMENT_KIND_LABEL[kind]}</h2>
+          <section key={kind} className="mb-6 flex break-inside-avoid flex-col gap-2">
+            <h2 className="text-sm font-medium text-muted">{PAYMENT_KIND_LABEL[kind]} · {group.length}</h2>
             <Card shadow="none" className={CARD}>
               <CardBody className="divide-y divide-border p-0">
                 {group.map((method) => (
@@ -119,14 +131,15 @@ export default function PaymentMethodsPage() {
                     type="button"
                     onClick={() => open(method)}
                     aria-label={`${t('แก้ไข', 'Edit')} ${methodName(method)}${method.bankCode ? `, ${paymentProviderName(method.bankCode)}` : ''}${method.detail ? `, ${maskDetail(method.detail)}` : ''}`}
-                    className="flex min-h-11 items-center gap-2 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10"
+                    className="flex min-h-16 items-center gap-3 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10"
                   >
                     {method.bankCode && <ProviderBadge code={method.bankCode} />}
-                    <span className="flex flex-col">
-                      <span className="text-sm font-medium">{methodName(method)}</span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="break-words font-medium">{methodName(method)}</span>
                       {method.bankCode && <span className="text-xs text-muted">{paymentProviderName(method.bankCode)}</span>}
                       {method.detail && <span className="text-xs text-muted">{maskDetail(method.detail)}</span>}
                     </span>
+                    <span aria-hidden="true" className="shrink-0 text-xl leading-none text-muted">›</span>
                   </button>
                 ))}
               </CardBody>
@@ -134,10 +147,7 @@ export default function PaymentMethodsPage() {
           </section>
         );
       })}
-
-      <Button color="primary" className="min-h-11" isDisabled={isLoading} onPress={() => open(null)}>
-        {t('เพิ่มวิธีจ่าย', 'Add payment method')}
-      </Button>
+      </div>
 
       <MethodSheet
         key={editing?.id ?? 'new'}

@@ -54,9 +54,9 @@ export function BudgetCycleSetting() {
   const latest = cycle?.changes[cycle.changes.length - 1];
 
   return (
-    <Card shadow="none" className={CARD}>
-      <CardBody className="gap-3 p-4">
-        <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
+    <Card shadow="none" className={`flex-1 ${CARD}`}>
+      <CardBody className="p-4 lg:p-6">
+        <form className="flex flex-1 flex-col gap-3" onSubmit={handleSubmit}>
           <Select
             label={t('วันเงินเดือนเข้า', 'Payday')}
             placeholder={t('เลือกวันที่', 'Choose a day')}
@@ -85,7 +85,8 @@ export function BudgetCycleSetting() {
           <Button
             type="submit"
             color="primary"
-            className="min-h-11"
+            radius="full"
+            className="min-h-11 lg:mt-auto lg:self-start lg:px-8"
             isDisabled={!day || isLoading || isSaving || loadFailed}
             isLoading={isSaving}
           >

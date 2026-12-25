@@ -249,6 +249,7 @@ export default function InvestmentsPage() {
           <p className="text-sm text-muted">{t('ยังไม่มีแผนลงทุน เริ่มต้นด้วยการสร้างแผน', 'No investment plans yet. Create one to start.')}</p>
         </div>
       )}
+      <div className="flex flex-col gap-5 xl:grid xl:grid-cols-2 xl:items-start">
       {plans.map((plan) => {
         const contributions = transactions.filter((tx) => tx.investmentPlanId === plan.id);
         const valuations = [...plan.valuations].sort((a, b) => b.date.localeCompare(a.date));
@@ -304,6 +305,7 @@ export default function InvestmentsPage() {
           </Card>
         );
       })}
+      </div>
       {editor && <InvestmentForm key={`${editor.kind}-${editor.plan?.id ?? 'new'}`} editor={editor} busy={busy} onClose={() => setEditor(null)} onSave={save} />}
     </div>
   );

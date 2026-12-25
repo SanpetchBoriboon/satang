@@ -48,6 +48,22 @@ function subBudgetsSum(category: string, limitBy: Map<string, number>, categorie
   return subCategoriesOf(category, categories).reduce((sum, child) => sum + (limitBy.get(child.name) ?? 0), 0);
 }
 
+/** แถบสัดส่วนงบ พร้อมบอกว่าเหลือหรือเกินเท่าไร */
+function BudgetUsage({ name, spent, limit }: { name: string; spent: number; limit: number }) {
+  const isOver = spent > limit;
+  const pct = limit ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
+  return (
+    <span className="flex w-full flex-col gap-1.5">
+      <Progress aria-label={t(`สัดส่วนงบ ${name}`, `${name} budget usage`)} value={pct} color={isOver ? 'danger' : 'success'} size="sm" />
+      <span className={`text-xs tabular-nums ${isOver ? 'text-rose-600 dark:text-rose-400' : 'text-muted'}`}>
+        {isOver
+          ? t(`เกินงบ ${formatTHB(spent - limit)}`, `${formatTHB(spent - limit)} over budget`)
+          : t(`เหลือ ${formatTHB(limit - spent)}`, `${formatTHB(limit - spent)} left`)}
+      </span>
+    </span>
+  );
+}
+
 /** แถวหมวดที่ตั้งงบได้เอง — แสดงยอดใช้จริง/เพดาน + แถบสัดส่วน (มีแถบเมื่อตั้งงบแล้วเท่านั้น) */
 function BudgetRow({
   name,
@@ -71,7 +87,6 @@ function BudgetRow({
   onPress?: () => void;
 }) {
   const isOver = limit !== undefined && spent > limit;
-  const pct = limit ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
   const Row = onPress ? 'button' : 'div';
   return (
     <Row
@@ -80,18 +95,21 @@ function BudgetRow({
         onClick: onPress,
         'aria-label': ariaLabel ?? (limit === undefined ? t(`ตั้งงบ ${name}`, `Set budget for ${name}`) : t(`แก้งบ ${name}`, `Edit budget for ${name}`)),
       })}
-      className={`flex min-h-11 w-full flex-col gap-2 py-3 text-left ${onPress ? 'hover:bg-black/5 dark:hover:bg-white/10' : ''} ${
+      className={`flex min-h-14 w-full flex-col justify-center gap-2 py-3 text-left ${onPress ? 'hover:bg-black/5 dark:hover:bg-white/10' : ''} ${
         indent ? 'pl-8 pr-4' : 'px-4'
       }`}
     >
       <span className="flex w-full items-center justify-between gap-3">
-        <span className={`text-sm ${emphasis ? 'font-medium' : ''}`}>{name}</span>
+        <span className={indent && !emphasis ? 'text-sm' : 'font-medium'}>{name}</span>
         <span className="flex items-center gap-1.5">
           {limit === undefined ? (
             // บอกตรง ๆ ว่ายังไม่มีงบและแตะเพื่อสร้าง
-            <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted">{onPress ? t('+ ตั้งงบ', '+ Set budget') : t('ไม่ได้ตั้งงบ', 'No budget')}</span>
+            <>
+              {spent > 0 && <span className="text-sm tabular-nums">{formatTHB(spent)}</span>}
+              <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted">{onPress ? t('+ ตั้งงบ', '+ Set budget') : t('ไม่ได้ตั้งงบ', 'No budget')}</span>
+            </>
           ) : (
-            <span className="text-xs tabular-nums">
+            <span className="text-sm tabular-nums">
               <span className={isOver ? 'text-rose-600 dark:text-rose-400' : ''}>{formatTHB(spent)}</span>
               <span className="text-muted"> / {formatTHB(limit)}</span>
             </span>
@@ -110,9 +128,7 @@ function BudgetRow({
           )}
         </span>
       </span>
-      {limit !== undefined && (
-        <Progress aria-label={t(`สัดส่วนงบ ${name}`, `${name} budget usage`)} value={pct} color={isOver ? 'danger' : 'success'} size="sm" />
-      )}
+      {limit !== undefined && <BudgetUsage name={name} spent={spent} limit={limit} />}
     </Row>
   );
 }
@@ -287,21 +303,27 @@ export default function PlanningPage() {
   const editingMin =
     editing && editingChildren.length > 0 ? subBudgetsSum(editing, limitByCategory, categories) : undefined;
 
+  const hasBudget = (cat: Category) => parentLimitOf(cat.name, limitByCategory, categories) !== undefined;
+  const categoryGroups = [
+    { title: t('ตั้งงบแล้ว', 'With a budget'), items: expenseCategories.filter(hasBudget) },
+    { title: t('ยังไม่ได้ตั้งงบ', 'No budget yet'), items: expenseCategories.filter((cat) => !hasBudget(cat)) },
+  ];
+
   if (loadError) {
     return <p role="alert" className="text-sm text-danger">{t('โหลดข้อมูลวางแผนไม่สำเร็จ กรุณารีเฟรชเพื่อลองอีกครั้ง', 'Could not load planning data. Refresh to try again.')}</p>;
   }
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('วางแผนการเงิน', 'Money planning')}</h1>
-      {isLoading && <p role="status" className="text-sm text-muted">{t('กำลังโหลดข้อมูล...', 'Loading data...')}</p>}
-
-      <Link href="/investments" className="flex min-h-11 items-center justify-between rounded-xl border border-border bg-surface px-4 py-3 font-medium">
-        {t('แผนลงทุน', 'Investment plans')} <span aria-hidden="true">›</span>
-      </Link>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('วางแผนการเงิน', 'Money planning')}</h1>
+        <Button as={Link} href="/investments" variant="bordered" radius="full" className="min-h-11 border border-border bg-surface px-6 font-medium">
+          {t('แผนลงทุน', 'Investment plans')} <span aria-hidden="true">›</span>
+        </Button>
+      </header>
 
       <Card shadow="none" className={CARD}>
-        <CardBody className="flex-row items-center p-1">
+        <CardBody className="flex-row items-center border-b border-border p-1 lg:px-3">
           <Button
             isIconOnly
             variant="light"
@@ -314,7 +336,7 @@ export default function PlanningPage() {
               <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </Button>
-          <span className="flex-1 text-center text-sm font-medium" aria-live="polite">
+          <span className="flex-1 text-center font-medium" aria-live="polite">
             {formatPeriod(period)}
           </span>
           <Button
@@ -330,36 +352,37 @@ export default function PlanningPage() {
             </svg>
           </Button>
         </CardBody>
-      </Card>
-
-      <Card shadow="none" className={CARD}>
-        <CardBody className="gap-3 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-muted">{t('ใช้ไปรอบนี้', 'Spent this period')}</span>
-            <span className="text-sm tabular-nums">
-              {isLoading ? t('กำลังโหลด...', 'Loading...') : (
-                <>
-                  <span className={over ? 'text-rose-600 dark:text-rose-400' : ''}>{formatTHB(spentTotal)}</span>
-                  <span className="text-muted"> / {formatTHB(limitTotal)}</span>
-                </>
-              )}
-            </span>
-          </div>
-          {!isLoading && (
+        <CardBody className="gap-5 p-4 lg:p-6">
+          {isLoading ? (
+            <p role="status" className="text-sm text-muted">{t('กำลังโหลดข้อมูล...', 'Loading data...')}</p>
+          ) : (
             <>
-              <span className="text-xs text-muted">
-                {t('รายรับรอบนี้', 'Income')} {formatTHB(incomeSatang)} · {t('ยกมา', 'Carried over')} {formatTHB(carryoverSatang)} {t('(ใช้ร่วมทุกหมวด)', '(shared by all categories)')}
-              </span>
-              <Progress aria-label={t('สัดส่วนการใช้เงินรวม', 'Total spending usage')} value={totalPct} color={over ? 'danger' : 'primary'} size="sm" />
-              <span className="text-xs text-muted">
-                {over
-                  ? t(`ใช้เกินเงินที่มี ${formatTHB(Math.abs(remainingTotal))}`, `Over available money by ${formatTHB(Math.abs(remainingTotal))}`)
-                  : limitTotal === 0
-                    ? t('ยังไม่มีรายรับในรอบนี้ — บันทึกรายรับเพื่อเริ่มวางแผน', 'No income this period. Add income to start planning.')
-                    : t(`คงเหลือ ${formatTHB(remainingTotal)}`, `${formatTHB(remainingTotal)} left`)}
-              </span>
+              <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+                <div>
+                  <p className="text-sm text-muted">{over ? t('ใช้เกินเงินที่มี', 'Over available money') : t('คงเหลือรอบนี้', 'Left this period')}</p>
+                  <p className={`text-3xl font-semibold tabular-nums lg:text-4xl ${over ? 'text-rose-600 dark:text-rose-400' : ''}`}>
+                    {formatTHB(Math.abs(remainingTotal))}
+                  </p>
+                </div>
+                <dl className="grid grid-cols-3 gap-2 sm:gap-8 lg:text-right">
+                  {([
+                    [t('รายรับ', 'Income'), incomeSatang],
+                    [t('ยกมา', 'Carried over'), carryoverSatang],
+                    [t('ใช้ไป', 'Spent'), spentTotal],
+                  ] as const).map(([label, amount]) => (
+                    <div key={label}>
+                      <dt className="text-sm text-muted">{label}</dt>
+                      <dd className="text-sm font-medium tabular-nums sm:text-base">{formatTHB(amount)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              <Progress aria-label={t('สัดส่วนการใช้เงินรวม', 'Total spending usage')} value={totalPct} color={over ? 'danger' : 'primary'} size="md" />
+              {limitTotal === 0 && !over && (
+                <p className="text-sm text-muted">{t('ยังไม่มีรายรับในรอบนี้ — บันทึกรายรับเพื่อเริ่มวางแผน', 'No income this period. Add income to start planning.')}</p>
+              )}
               {!cycle && (
-                <Link href="/profile" className="flex min-h-11 items-center text-xs text-muted underline underline-offset-2">
+                <Link href="/profile" className="flex min-h-11 items-center text-sm text-muted underline underline-offset-2">
                   {t('ตอนนี้นับตามเดือนปฏิทิน — ตั้งวันเงินเดือนเข้าได้ในโปรไฟล์', 'Using calendar months. Set your payday in Profile.')}
                 </Link>
               )}
@@ -368,46 +391,49 @@ export default function PlanningPage() {
         </CardBody>
       </Card>
 
-      <section className="flex flex-col gap-2">
+      <section className="flex min-w-0 flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-medium text-muted">{t('งบตามหมวด', 'Category budgets')}</h2>
+          <h2 className="text-xl font-semibold">{t('งบตามหมวด', 'Category budgets')}</h2>
           <Button
-            size="sm"
-            variant="flat"
-            className="min-h-11 shrink-0"
+            color="primary"
+            radius="full"
+            className="min-h-11 shrink-0 px-6 font-medium"
             isDisabled={isLoading}
             onPress={() => setIsAddingCategory(true)}
           >
-            {t('เพิ่มหมวด', 'Add category')}
+            + {t('เพิ่มหมวด', 'Add category')}
           </Button>
         </div>
         {!isLoading && !isEditable && (
           <p className="text-xs text-muted">{t('แก้ไขได้เฉพาะรอบปัจจุบัน', 'Only the current period can be edited')}</p>
         )}
-        <Card shadow="none" className={CARD}>
-          <CardBody className="divide-y divide-border p-0">
-            {!budgetsReady ? (
-              <p role="status" className="px-4 py-3 text-sm text-muted">{t('กำลังโหลดงบ...', 'Loading budgets...')}</p>
-            ) : expenseCategories.map((cat) => {
+        {!budgetsReady && (
+          <p role="status" className="text-sm text-muted">{t('กำลังโหลดงบ...', 'Loading budgets...')}</p>
+        )}
+        {budgetsReady && categoryGroups.map(({ title, items }) => items.length > 0 && (
+          <div key={title} className="flex flex-col gap-2">
+            <h3 className="text-sm font-medium text-muted">{title} · {items.length}</h3>
+            <div className="grid gap-3 lg:grid-cols-2 lg:items-start lg:gap-4">
+            {items.map((cat) => {
               const children = subCategoriesOf(cat.name, categories);
               const parentSpent = spentByCategory.get(cat.name) ?? 0;
 
               // หมวดที่ไม่มีหมวดย่อย -> ตั้งงบที่ตัวหมวดได้เลย
               if (children.length === 0) {
                 return (
-                  <BudgetRow
-                    key={cat.id}
-                    name={displayName(cat.name)}
-                    spent={parentSpent}
-                    limit={limitByCategory.get(cat.name)}
-                    onPress={isEditable ? () => setEditing(cat.name) : undefined}
-                  />
+                  <div key={cat.id} className={`overflow-hidden ${CARD}`}>
+                    <BudgetRow
+                      name={displayName(cat.name)}
+                      spent={parentSpent}
+                      limit={limitByCategory.get(cat.name)}
+                      onPress={isEditable ? () => setEditing(cat.name) : undefined}
+                    />
+                  </div>
                 );
               }
 
               const parentLimit = parentLimitOf(cat.name, limitByCategory, categories);
               const parentOver = parentLimit !== undefined && parentSpent > parentLimit;
-              const parentPct = parentLimit ? Math.min(100, Math.round((parentSpent / parentLimit) * 100)) : 0;
               const childrenSpent = children.reduce(
                 (sum, child) => sum + (spentBySub.get(subKey(cat.name, child.name)) ?? 0),
                 0,
@@ -417,7 +443,7 @@ export default function PlanningPage() {
               const isOpen = expanded.has(cat.name);
 
               return (
-                <div key={cat.id}>
+                <div key={cat.id} className={`overflow-hidden ${CARD}`}>
                   <button
                     type="button"
                     onClick={() => toggle(cat.name)}
@@ -425,22 +451,19 @@ export default function PlanningPage() {
                     aria-label={isOpen
                       ? t(`ย่อหมวดย่อยของ ${cat.name}`, `Collapse ${displayName(cat.name)} subcategories`)
                       : t(`ขยายหมวดย่อยของ ${cat.name}`, `Expand ${displayName(cat.name)} subcategories`)}
-                    className="flex min-h-11 w-full flex-col gap-2 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10"
+                    className="flex min-h-14 w-full flex-col justify-center gap-2 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10"
                   >
                     <span className="flex w-full items-center justify-between gap-3">
                       <span className="flex items-baseline gap-2">
-                        <span className="text-sm">{displayName(cat.name)}</span>
+                        <span className="font-medium">{displayName(cat.name)}</span>
                         <span className="text-xs text-muted">{t(`${children.length} หมวดย่อย`, `${children.length} sub`)}</span>
                       </span>
                       <span className="flex items-center gap-1.5">
-                        <span className="text-xs tabular-nums">
+                        <span className="text-sm tabular-nums">
                           <span className={parentOver ? 'text-rose-600 dark:text-rose-400' : ''}>
                             {formatTHB(parentSpent)}
                           </span>
-                          <span className="text-muted">
-                            {' / '}
-                            {parentLimit === undefined ? '—' : formatTHB(parentLimit)}
-                          </span>
+                          {parentLimit !== undefined && <span className="text-muted"> / {formatTHB(parentLimit)}</span>}
                         </span>
                         <svg
                           viewBox="0 0 24 24"
@@ -454,18 +477,11 @@ export default function PlanningPage() {
                         </svg>
                       </span>
                     </span>
-                    {parentLimit !== undefined && (
-                      <Progress
-                        aria-label={t(`สัดส่วนงบ ${cat.name}`, `${displayName(cat.name)} budget usage`)}
-                        value={parentPct}
-                        color={parentOver ? 'danger' : 'success'}
-                        size="sm"
-                      />
-                    )}
+                    {parentLimit !== undefined && <BudgetUsage name={displayName(cat.name)} spent={parentSpent} limit={parentLimit} />}
                   </button>
 
                   {isOpen && (
-                    <div className="bg-black/[0.02] dark:bg-white/[0.03]">
+                    <div className="divide-y divide-border border-t border-border bg-black/[0.02] dark:bg-white/[0.03]">
                       {/* งบหลักตั้งที่แถวนี้ — เป็นเพดานที่ผลรวมงบย่อยห้ามเกิน */}
                       <BudgetRow
                         emphasis
@@ -496,8 +512,9 @@ export default function PlanningPage() {
                 </div>
               );
             })}
-          </CardBody>
-        </Card>
+            </div>
+          </div>
+        ))}
       </section>
 
       <BudgetSheet
