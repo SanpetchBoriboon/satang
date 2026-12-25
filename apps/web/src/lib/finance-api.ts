@@ -6,6 +6,7 @@ import type {
   Budget, BudgetCycle, Category, Debt, DebtPaymentInput, InvestmentPlan, PaymentMethod, PaymentRecord,
   RecurringItem, Statement, Transaction,
 } from '@expense-planner/shared';
+import { t } from '../i18n';
 import { getStorageUser } from '../local/mode';
 import { maskPaymentMethod } from './finance';
 
@@ -13,48 +14,51 @@ import { maskPaymentMethod } from './finance';
 export type Stored<T> = T & { version: number };
 type Schema<T> = { safeParse(value: unknown): { success: true; data: T } | { success: false } };
 
-const MESSAGES: Record<string, string> = {
-  'Record changed; reload and try again': 'ข้อมูลนี้ถูกแก้ไขจากที่อื่นแล้ว กรุณาปิดฟอร์มแล้วเปิดใหม่เพื่อดูข้อมูลล่าสุด',
-  'Record already exists': 'มีข้อมูลนี้อยู่แล้ว',
-  'Account changed; reload and try again': 'บัญชีเปลี่ยนไป กรุณาโหลดหน้าใหม่',
-  'Payment method is used by a recurring item': 'มีรายการประจำใช้วิธีจ่ายนี้อยู่ กรุณาเปลี่ยนวิธีจ่ายของรายการนั้นก่อน',
-  'This period was already paid or superseded': 'รอบนี้ชำระแล้วหรือผ่านไปแล้ว',
-  'Date does not match the recurring cycle': 'วันที่ไม่ตรงกับรอบของรายการ',
-  'Subcategory budgets exceed the parent budget': 'งบหมวดย่อยรวมกันเกินงบหมวดหลัก',
-  'Budget is below its subcategory budgets': 'งบหมวดหลักต่ำกว่าผลรวมงบหมวดย่อย',
-  'Invalid debt payment': 'ยอดชำระไม่ถูกต้องสำหรับยอดหนี้ปัจจุบัน',
-  'Invalid investment total': 'ยอดลงทุนรวมไม่ถูกต้องหรือมากเกินช่วงที่รองรับ',
-  'Category not found': 'ไม่พบหมวดหมู่ที่เลือก',
-  'Subcategory not found': 'ไม่พบหมวดย่อยที่เลือก',
-  'Payment method not found': 'ไม่พบวิธีจ่ายที่เลือก',
-  'Debt not found': 'ไม่พบหนี้ที่เลือก',
-  'Finance data was already imported': 'บัญชีนี้นำเข้าข้อมูลแล้ว กรุณาโหลดหน้าใหม่',
-  'Finance data already exists; import stopped': 'บัญชีนี้มีข้อมูลในระบบแล้ว กรุณาโหลดหน้าใหม่',
-  'Duplicate import ID': 'ข้อมูลเดิมมีรหัสรายการซ้ำ',
-  'Duplicate category name': 'ข้อมูลเดิมมีชื่อหมวดหมู่ซ้ำ',
-  'Duplicate budget': 'ข้อมูลเดิมมีงบสำหรับหมวดเดียวกันซ้ำ',
-  'Duplicate statement period': 'ข้อมูลเดิมมีใบแจ้งยอดรอบเดียวกันซ้ำ',
-  'Invalid parent category': 'ข้อมูลเดิมมีหมวดหลักของหมวดย่อยไม่ถูกต้อง',
-  'Budget category not found': 'ข้อมูลเดิมมีงบที่ไม่พบหมวดรายจ่าย',
-  'Expense category not found': 'ข้อมูลเดิมมีหนี้หรือรายการประจำที่ไม่พบหมวดหลักรายจ่าย',
-  'Statement debt not found': 'ข้อมูลเดิมมีใบแจ้งยอดที่ไม่พบหนี้',
-  'Transaction category not found': 'ข้อมูลเดิมมีรายการที่ไม่พบหมวดหลักที่ตรงกับประเภทรายการ',
-  'Transaction subcategory not found': 'ข้อมูลเดิมมีรายการที่ไม่พบหมวดย่อย',
-  'Investment plan not found': 'ข้อมูลเดิมมีรายการลงทุนที่ไม่พบแผนลงทุน',
-  'Payment transaction does not match': 'ข้อมูลชำระและรายจ่ายที่เชื่อมกันไม่ตรงกัน',
-};
+const errorMessages = (): Record<string, string> => ({
+  'Record changed; reload and try again': t('ข้อมูลนี้ถูกแก้ไขจากที่อื่นแล้ว กรุณาปิดฟอร์มแล้วเปิดใหม่เพื่อดูข้อมูลล่าสุด', 'This record was changed elsewhere. Close and reopen the form to see the latest data'),
+  'Record already exists': t('มีข้อมูลนี้อยู่แล้ว', 'This record already exists'),
+  'Account changed; reload and try again': t('บัญชีเปลี่ยนไป กรุณาโหลดหน้าใหม่', 'The account has changed. Please reload the page'),
+  'Payment method is used by a recurring item': t('มีรายการประจำใช้วิธีจ่ายนี้อยู่ กรุณาเปลี่ยนวิธีจ่ายของรายการนั้นก่อน', 'A recurring item uses this payment method. Change that item first'),
+  'This period was already paid or superseded': t('รอบนี้ชำระแล้วหรือผ่านไปแล้ว', 'This period has already been paid or has passed'),
+  'Date does not match the recurring cycle': t('วันที่ไม่ตรงกับรอบของรายการ', 'The date does not match the recurring cycle'),
+  'Subcategory budgets exceed the parent budget': t('งบหมวดย่อยรวมกันเกินงบหมวดหลัก', 'Subcategory budgets exceed the category budget'),
+  'Budget is below its subcategory budgets': t('งบหมวดหลักต่ำกว่าผลรวมงบหมวดย่อย', 'The category budget is below the total of its subcategory budgets'),
+  'Invalid debt payment': t('ยอดชำระไม่ถูกต้องสำหรับยอดหนี้ปัจจุบัน', 'The payment amount is not valid for the current debt balance'),
+  'Invalid investment total': t('ยอดลงทุนรวมไม่ถูกต้องหรือมากเกินช่วงที่รองรับ', 'The investment total is invalid or out of the supported range'),
+  'Category not found': t('ไม่พบหมวดหมู่ที่เลือก', 'The selected category was not found'),
+  'Subcategory not found': t('ไม่พบหมวดย่อยที่เลือก', 'The selected subcategory was not found'),
+  'Payment method not found': t('ไม่พบวิธีจ่ายที่เลือก', 'The selected payment method was not found'),
+  'Debt not found': t('ไม่พบหนี้ที่เลือก', 'The selected debt was not found'),
+  'Finance data was already imported': t('บัญชีนี้นำเข้าข้อมูลแล้ว กรุณาโหลดหน้าใหม่', 'This account has already imported data. Please reload the page'),
+  'Finance data already exists; import stopped': t('บัญชีนี้มีข้อมูลในระบบแล้ว กรุณาโหลดหน้าใหม่', 'This account already has data. Please reload the page'),
+  'Duplicate import ID': t('ข้อมูลเดิมมีรหัสรายการซ้ำ', 'The old data has duplicate record IDs'),
+  'Duplicate category name': t('ข้อมูลเดิมมีชื่อหมวดหมู่ซ้ำ', 'The old data has duplicate category names'),
+  'Duplicate budget': t('ข้อมูลเดิมมีงบสำหรับหมวดเดียวกันซ้ำ', 'The old data has duplicate budgets for one category'),
+  'Duplicate statement period': t('ข้อมูลเดิมมีใบแจ้งยอดรอบเดียวกันซ้ำ', 'The old data has duplicate statements for one period'),
+  'Invalid parent category': t('ข้อมูลเดิมมีหมวดหลักของหมวดย่อยไม่ถูกต้อง', 'The old data has a subcategory with an invalid parent category'),
+  'Budget category not found': t('ข้อมูลเดิมมีงบที่ไม่พบหมวดรายจ่าย', 'The old data has a budget with no matching expense category'),
+  'Expense category not found': t('ข้อมูลเดิมมีหนี้หรือรายการประจำที่ไม่พบหมวดหลักรายจ่าย', 'The old data has a debt or recurring item with no matching expense category'),
+  'Statement debt not found': t('ข้อมูลเดิมมีใบแจ้งยอดที่ไม่พบหนี้', 'The old data has a statement with no matching debt'),
+  'Transaction category not found': t('ข้อมูลเดิมมีรายการที่ไม่พบหมวดหลักที่ตรงกับประเภทรายการ', 'The old data has a transaction with no category matching its type'),
+  'Transaction subcategory not found': t('ข้อมูลเดิมมีรายการที่ไม่พบหมวดย่อย', 'The old data has a transaction with a missing subcategory'),
+  'Investment plan not found': t('ข้อมูลเดิมมีรายการลงทุนที่ไม่พบแผนลงทุน', 'The old data has an investment with no matching plan'),
+  'Payment transaction does not match': t('ข้อมูลชำระและรายจ่ายที่เชื่อมกันไม่ตรงกัน', 'A payment does not match its linked expense'),
+});
 
 function failureMessage(status: number, body: unknown) {
   const message = body && typeof body === 'object' && 'message' in body ? body.message : undefined;
-  if (typeof message === 'string' && Object.hasOwn(MESSAGES, message)) return MESSAGES[message];
-  if (status === 401) return 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่';
-  if (status === 404) return 'ไม่พบข้อมูลนี้แล้ว อาจถูกลบจากที่อื่น';
-  if (status === 409) return 'ข้อมูลขัดแย้งกับข้อมูลในระบบ กรุณาโหลดหน้าใหม่';
-  if (status === 413) return 'ข้อมูลมีขนาดใหญ่เกินที่ระบบรองรับ';
-  if (status === 503) return 'ฐานข้อมูลยังไม่รองรับการบันทึกส่วนนี้ (ต้องเป็น MongoDB replica set)';
-  if (status === 400) return 'ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง';
-  return `ระบบขัดข้อง (HTTP ${status}) กรุณาตรวจสอบรายการก่อนลองใหม่`;
+  const known = errorMessages();
+  if (typeof message === 'string' && Object.hasOwn(known, message)) return known[message];
+  if (status === 401) return t('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่', 'Your session has expired. Please sign in again');
+  if (status === 404) return t('ไม่พบข้อมูลนี้แล้ว อาจถูกลบจากที่อื่น', 'This record was not found. It may have been deleted elsewhere');
+  if (status === 409) return t('ข้อมูลขัดแย้งกับข้อมูลในระบบ กรุณาโหลดหน้าใหม่', 'This conflicts with saved data. Please reload the page');
+  if (status === 413) return t('ข้อมูลมีขนาดใหญ่เกินที่ระบบรองรับ', 'The data is too large');
+  if (status === 503) return t('ฐานข้อมูลยังไม่รองรับการบันทึกส่วนนี้ (ต้องเป็น MongoDB replica set)', 'The database cannot save this yet (a MongoDB replica set is required)');
+  if (status === 400) return t('ข้อมูลไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง', 'Invalid data. Please check and try again');
+  return t(`ระบบขัดข้อง (HTTP ${status}) กรุณาตรวจสอบรายการก่อนลองใหม่`, `Something went wrong (HTTP ${status}). Check your records before trying again`);
 }
+
+const invalidResponse = () => new Error(t('ข้อมูลที่ได้รับจากระบบไม่ถูกต้อง', 'The server returned invalid data'));
 
 // ponytail: 30s in-memory GET cache shared by tabs and pages -> query library if live sync across devices is needed.
 const CACHE_MS = 30_000;
@@ -78,8 +82,8 @@ export async function financeRequest(
     });
   } catch {
     throw new Error(method === 'GET'
-      ? 'เชื่อมต่อระบบไม่ได้ กรุณาลองใหม่'
-      : 'การเชื่อมต่อขาดระหว่างบันทึก กรุณาตรวจสอบรายการก่อนลองใหม่');
+      ? t('เชื่อมต่อระบบไม่ได้ กรุณาลองใหม่', 'Could not connect. Please try again')
+      : t('การเชื่อมต่อขาดระหว่างบันทึก กรุณาตรวจสอบรายการก่อนลองใหม่', 'The connection dropped while saving. Check your records before trying again'));
   } finally {
     // A failed write may still have reached the server, so never keep earlier reads.
     if (method !== 'GET') cache.clear();
@@ -100,19 +104,19 @@ function read(path: string): Promise<unknown> {
 
 function parse<T>(schema: Schema<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
-  if (!parsed.success) throw new Error('ข้อมูลที่ได้รับจากระบบไม่ถูกต้อง');
+  if (!parsed.success) throw invalidResponse();
   return parsed.data;
 }
 
 function stored<T>(schema: Schema<T>, value: unknown): Stored<T> {
   const { data, version } = (value ?? {}) as { data?: unknown; version?: unknown };
-  if (typeof version !== 'number' || !Number.isSafeInteger(version)) throw new Error('ข้อมูลที่ได้รับจากระบบไม่ถูกต้อง');
+  if (typeof version !== 'number' || !Number.isSafeInteger(version)) throw invalidResponse();
   return { ...parse(schema, data), version };
 }
 
 async function list<T>(path: string, item: (value: unknown) => T): Promise<T[]> {
   const values = await read(path);
-  if (!Array.isArray(values)) throw new Error('ข้อมูลที่ได้รับจากระบบไม่ถูกต้อง');
+  if (!Array.isArray(values)) throw invalidResponse();
   return values.map(item);
 }
 
@@ -225,7 +229,7 @@ export const fetchPayments = () => list('payments', (value) => parse<PaymentReco
 
 export async function fetchNeedsSetup(): Promise<boolean> {
   const status = await financeRequest('import/status') as { needsSetup?: unknown };
-  if (typeof status?.needsSetup !== 'boolean') throw new Error('ข้อมูลที่ได้รับจากระบบไม่ถูกต้อง');
+  if (typeof status?.needsSetup !== 'boolean') throw invalidResponse();
   return status.needsSetup;
 }
 export const startFresh = () =>

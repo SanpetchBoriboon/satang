@@ -10,6 +10,7 @@ import {
   parseTHB,
 } from '@expense-planner/shared';
 import type { Debt } from '@expense-planner/shared';
+import { t } from '@/i18n';
 
 interface Props {
   isOpen: boolean;
@@ -82,29 +83,29 @@ export function DebtPaymentModal({
     : calculatedPayment;
 
   const error = !amount.trim()
-    ? 'กรอกจำนวนเงินที่ชำระ'
+    ? t('กรอกจำนวนเงินที่ชำระ', 'Enter the payment amount')
     : paid === null
-      ? 'ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง'
+      ? t('ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง', 'Numbers only, up to 2 decimal places')
       : manualEdit
         ? editedInterest === null || editedPrincipal === null || editedRemaining === null
-          ? 'กรอกดอกเบี้ย เงินต้น และยอดคงเหลือเป็นตัวเลขไม่เกิน 2 ตำแหน่ง'
+          ? t('กรอกดอกเบี้ย เงินต้น และยอดคงเหลือเป็นตัวเลขไม่เกิน 2 ตำแหน่ง', 'Enter interest, principal and balance with up to 2 decimals')
           : paid < editedInterest
-            ? 'ยอดชำระต้องครอบคลุมดอกเบี้ยที่กรอก'
+            ? t('ยอดชำระต้องครอบคลุมดอกเบี้ยที่กรอก', 'Payment must cover the entered interest')
             : paid < due
-              ? `ต้องไม่น้อยกว่าค่างวด ${formatTHB(due)}`
+              ? t(`ต้องไม่น้อยกว่าค่างวด ${formatTHB(due)}`, `Must be at least the installment ${formatTHB(due)}`)
               : editedPrincipal > debt.outstandingSatang
-                ? 'เงินต้นที่ตัดต้องไม่เกินยอดหนี้ก่อนชำระ'
+                ? t('เงินต้นที่ตัดต้องไม่เกินยอดหนี้ก่อนชำระ', 'Principal cannot exceed the current balance')
                 : editedRemaining !== debt.outstandingSatang - editedPrincipal
-                  ? 'ยอดคงเหลือหลังชำระต้องเท่ากับยอดก่อนชำระหักเงินต้น'
+                  ? t('ยอดคงเหลือหลังชำระต้องเท่ากับยอดก่อนชำระหักเงินต้น', 'New balance must equal current balance minus principal')
                   : BigInt(editedInterest) + BigInt(editedPrincipal) !== BigInt(paid)
-                    ? 'ยอดชำระต้องเท่ากับดอกเบี้ยรวมเงินต้น'
+                    ? t('ยอดชำระต้องเท่ากับดอกเบี้ยรวมเงินต้น', 'Payment must equal interest plus principal')
                     : undefined
         : paid < interestSatang
-          ? `ยอดชำระต้องครอบคลุมดอกเบี้ยงวดนี้ ${formatTHB(interestSatang)}`
+          ? t(`ยอดชำระต้องครอบคลุมดอกเบี้ยงวดนี้ ${formatTHB(interestSatang)}`, `Payment must cover this period’s interest ${formatTHB(interestSatang)}`)
           : paid < due
-            ? `ต้องไม่น้อยกว่าค่างวด ${formatTHB(due)}`
+            ? t(`ต้องไม่น้อยกว่าค่างวด ${formatTHB(due)}`, `Must be at least the installment ${formatTHB(due)}`)
             : paid > maxPaymentSatang
-              ? `ต้องไม่เกินยอดคงเหลือรวมดอกเบี้ย ${formatTHB(maxPaymentSatang)}`
+              ? t(`ต้องไม่เกินยอดคงเหลือรวมดอกเบี้ย ${formatTHB(maxPaymentSatang)}`, `Cannot exceed balance plus interest ${formatTHB(maxPaymentSatang)}`)
               : undefined;
 
   async function handleSubmit(event: FormEvent) {
@@ -144,10 +145,10 @@ export function DebtPaymentModal({
 
   const rows: [string, number][] = payment && !error
     ? [
-        ['ดอกเบี้ยงวดนี้', payment.interestSatang],
-        ['ตัดเงินต้น', payment.principalSatang],
-        ['ยอดชำระรวม', payment.paidSatang],
-        ['ยอดคงเหลือหลังชำระ', payment.remainingBalanceSatang],
+        [t('ดอกเบี้ยงวดนี้', 'Interest this period'), payment.interestSatang],
+        [t('ตัดเงินต้น', 'Principal paid'), payment.principalSatang],
+        [t('ยอดชำระรวม', 'Total payment'), payment.paidSatang],
+        [t('ยอดคงเหลือหลังชำระ', 'Balance after payment'), payment.remainingBalanceSatang],
       ]
     : [];
 
@@ -156,24 +157,24 @@ export function DebtPaymentModal({
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader className="flex-col gap-1 text-lg">
-            ชำระหนี้
+            {t('ชำระหนี้', 'Pay debt')}
             <span className="text-sm font-normal text-muted">{debt.name}</span>
           </ModalHeader>
           <ModalBody className="gap-5">
             <dl className="grid grid-cols-2 gap-2 text-sm">
-              <dt className="text-muted">ค่างวด</dt>
+              <dt className="text-muted">{t('ค่างวด', 'Installment')}</dt>
               <dd className="text-right tabular-nums">{formatTHB(debt.minPaymentSatang)}</dd>
-              <dt className="text-muted">ยอดคงเหลือ</dt>
+              <dt className="text-muted">{t('ยอดคงเหลือ', 'Balance')}</dt>
               <dd className="text-right tabular-nums">{formatTHB(debt.outstandingSatang)}</dd>
             </dl>
             {debt.interestCalibration && (
               <p className="text-xs text-muted">
-                ประมาณดอกเบี้ยจากข้อมูลจริงที่แก้ไว้ในการชำระครั้งก่อน
+                {t('ประมาณดอกเบี้ยจากข้อมูลจริงที่แก้ไว้ในการชำระครั้งก่อน', 'Interest is estimated from your last manual correction')}
               </p>
             )}
 
             <Input
-              label="จำนวนเงินที่ชำระ"
+              label={t('จำนวนเงินที่ชำระ', 'Payment amount')}
               isRequired
               autoFocus
               inputMode="decimal"
@@ -197,21 +198,27 @@ export function DebtPaymentModal({
                 }
               }}
             >
-              แก้ไขยอดดอกเบี้ยและเงินต้น
+              {t('แก้ไขยอดดอกเบี้ยและเงินต้น', 'Edit interest and principal')}
             </Switch>
 
             {manualEdit ? (
-              <section aria-label="ปรับยอดการชำระ" className="flex flex-col gap-3 rounded-lg border border-border p-4">
+              <section aria-label={t('ปรับยอดการชำระ', 'Adjust payment')} className="flex flex-col gap-3 rounded-lg border border-border p-4">
                 <Switch isSelected={autoCalculate} onValueChange={setAutoCalculate}>
-                  คำนวณช่องอื่นอัตโนมัติ
+                  {t('คำนวณช่องอื่นอัตโนมัติ', 'Auto-fill other fields')}
                 </Switch>
                 <p className="text-xs text-muted">
                   {autoCalculate
-                    ? 'แก้ไขช่องใดช่องหนึ่งเพื่อคำนวณช่องอื่น โดยสมมติว่าไม่มีค่าธรรมเนียมรวมในยอดจ่าย'
-                    : 'กรอกทุกช่องเอง โดยดอกเบี้ยรวมเงินต้นต้องเท่ากับยอดจ่าย และยอดคงเหลือต้องตรงกับเงินต้นที่ตัด'}
+                    ? t(
+                        'แก้ไขช่องใดช่องหนึ่งเพื่อคำนวณช่องอื่น โดยสมมติว่าไม่มีค่าธรรมเนียมรวมในยอดจ่าย',
+                        'Edit one field to calculate the others, assuming the payment includes no fees',
+                      )
+                    : t(
+                        'กรอกทุกช่องเอง โดยดอกเบี้ยรวมเงินต้นต้องเท่ากับยอดจ่าย และยอดคงเหลือต้องตรงกับเงินต้นที่ตัด',
+                        'Fill in every field: interest plus principal must equal the payment, and the balance must match the principal paid',
+                      )}
                 </p>
                 <Input
-                  label="ดอกเบี้ยงวดนี้"
+                  label={t('ดอกเบี้ยงวดนี้', 'Interest this period')}
                   inputMode="decimal"
                   startContent={<span className="text-muted">฿</span>}
                   value={manualInterest}
@@ -219,7 +226,7 @@ export function DebtPaymentModal({
                   isInvalid={submitted && (editedInterest === null || editedInterest > (paid ?? 0))}
                 />
                 <Input
-                  label="เงินต้นที่ตัด"
+                  label={t('เงินต้นที่ตัด', 'Principal paid')}
                   inputMode="decimal"
                   startContent={<span className="text-muted">฿</span>}
                   value={manualPrincipal}
@@ -227,7 +234,7 @@ export function DebtPaymentModal({
                   isInvalid={submitted && (editedPrincipal === null || editedPrincipal > debt.outstandingSatang)}
                 />
                 <Input
-                  label="ยอดคงเหลือหลังชำระ"
+                  label={t('ยอดคงเหลือหลังชำระ', 'Balance after payment')}
                   inputMode="decimal"
                   startContent={<span className="text-muted">฿</span>}
                   value={manualRemaining}
@@ -237,13 +244,13 @@ export function DebtPaymentModal({
                 {submitted && error && (
                   <p role="alert" className="text-sm text-danger">
                     {(autoCalculate && lastEdited === 'remaining' && editedRemaining !== null && !payment)
-                      ? 'ยอดหลังชำระต้องไม่เกินยอดก่อนชำระ และเงินต้นที่ลดลงต้องไม่เกินยอดจ่าย'
+                      ? t('ยอดหลังชำระต้องไม่เกินยอดก่อนชำระ และเงินต้นที่ลดลงต้องไม่เกินยอดจ่าย', 'New balance cannot exceed the current one, and the reduction cannot exceed the payment')
                       : error}
                   </p>
                 )}
               </section>
             ) : rows.length > 0 && (
-              <section aria-label="สรุปการชำระ" aria-live="polite" className="rounded-lg border border-border p-4">
+              <section aria-label={t('สรุปการชำระ', 'Payment summary')} aria-live="polite" className="rounded-lg border border-border p-4">
                 <dl className="grid grid-cols-2 gap-2 text-sm">
                   {rows.map(([label, satang]) => (
                     <div key={label} className="contents">
@@ -257,10 +264,10 @@ export function DebtPaymentModal({
           </ModalBody>
           <ModalFooter>
             <Button variant="light" className="min-h-11" isDisabled={saving} onPress={onClose}>
-              ยกเลิก
+              {t('ยกเลิก', 'Cancel')}
             </Button>
             <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
-              ยืนยันชำระ
+              {t('ยืนยันชำระ', 'Confirm payment')}
             </Button>
           </ModalFooter>
         </form>

@@ -1,13 +1,9 @@
 // All app dates are plain `YYYY-MM-DD` strings interpreted as Asia/Bangkok days.
 
-const DAY_MONTH = new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' });
-const FULL = new Intl.DateTimeFormat('th-TH', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'Asia/Bangkok',
-});
-const MONTH_YEAR = new Intl.DateTimeFormat('th-TH', { month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' });
+import { locale } from '../i18n';
+
+const format = (date: Date, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(locale(), { ...options, timeZone: 'Asia/Bangkok' }).format(date);
 
 /** `YYYY-MM-DD` -> Date at Bangkok midnight (offset is fixed, no DST in TH). */
 export function toBangkokDate(iso: string): Date {
@@ -15,13 +11,14 @@ export function toBangkokDate(iso: string): Date {
 }
 
 /** e.g. 21 ธ.ค. */
-export const formatDay = (iso: string) => DAY_MONTH.format(toBangkokDate(iso));
+export const formatDay = (iso: string) => format(toBangkokDate(iso), { day: 'numeric', month: 'short' });
 
 /** e.g. 21 ธันวาคม 2569 */
-export const formatFullDate = (iso: string) => FULL.format(toBangkokDate(iso));
+export const formatFullDate = (iso: string) =>
+  format(toBangkokDate(iso), { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** e.g. ธันวาคม 2569 — pass a Date pointing anywhere inside the month. */
-export const formatMonthYear = (date: Date) => MONTH_YEAR.format(date);
+export const formatMonthYear = (date: Date) => format(date, { month: 'long', year: 'numeric' });
 
 export function addDays(iso: string, days: number): string {
   const date = new Date(`${iso}T00:00:00Z`);

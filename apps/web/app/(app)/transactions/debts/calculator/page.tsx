@@ -11,6 +11,7 @@ import {
 } from '@expense-planner/shared';
 import type { InterestMethod, LoanPlan } from '@expense-planner/shared';
 import { BackLink } from '@/components/back-link';
+import { t } from '@/i18n';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
@@ -30,21 +31,21 @@ export default function LoanCalculatorPage() {
   const termMonths = /^\d+$/.test(term) ? Number(term) : null;
   const principalError =
     !principal.trim()
-      ? 'กรอกยอดเงินต้น'
+      ? t('กรอกยอดเงินต้น', 'Enter the principal')
       : principalSatang === null || principalSatang <= 0
-        ? 'ใส่จำนวนเงินที่มากกว่า 0 และทศนิยมไม่เกิน 2 ตำแหน่ง'
+        ? t('ใส่จำนวนเงินที่มากกว่า 0 และทศนิยมไม่เกิน 2 ตำแหน่ง', 'Enter an amount above 0, up to 2 decimal places')
         : principalSatang > 1_000_000_000_000
-          ? 'ยอดเงินต้นสูงเกินขอบเขตการคำนวณ'
+          ? t('ยอดเงินต้นสูงเกินขอบเขตการคำนวณ', 'Principal is too large to calculate')
           : undefined;
   const rateError =
     annualInterestRateBps === null
-      ? 'ใส่เปอร์เซ็นต์ไม่เกิน 2 ตำแหน่ง'
+      ? t('ใส่เปอร์เซ็นต์ไม่เกิน 2 ตำแหน่ง', 'Percentage with up to 2 decimal places')
       : annualInterestRateBps > 100_000
-        ? 'อัตราดอกเบี้ยต้องไม่เกิน 1,000%'
+        ? t('อัตราดอกเบี้ยต้องไม่เกิน 1,000%', 'Interest rate cannot exceed 1,000%')
         : undefined;
   const termError =
     termMonths === null || termMonths < 1 || termMonths > 600
-      ? 'ระยะเวลาต้องอยู่ระหว่าง 1 ถึง 600 เดือน'
+      ? t('ระยะเวลาต้องอยู่ระหว่าง 1 ถึง 600 เดือน', 'Term must be 1 to 600 months')
       : undefined;
 
   function handleSubmit(event: FormEvent) {
@@ -70,7 +71,7 @@ export default function LoanCalculatorPage() {
       termMonths,
     });
     if (!result) {
-      setCalculationError('คำนวณไม่สำเร็จ กรุณาตรวจสอบข้อมูลที่กรอก');
+      setCalculationError(t('คำนวณไม่สำเร็จ กรุณาตรวจสอบข้อมูลที่กรอก', 'Could not calculate. Please check your inputs'));
       return;
     }
     setPlan(result);
@@ -80,11 +81,14 @@ export default function LoanCalculatorPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <BackLink href="/transactions/debts" label="หนี้" />
+      <BackLink href="/transactions/debts" label={t('หนี้', 'Debts')} />
       <header className="flex flex-col gap-1">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">เครื่องคำนวณสินเชื่อ</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('เครื่องคำนวณสินเชื่อ', 'Loan calculator')}</h1>
         <p className="text-sm text-muted">
-          ประมาณค่างวดรายเดือนจากเงินต้น ดอกเบี้ยต่อปี วิธีคิดดอกเบี้ย และระยะเวลาที่ต้องการปิดหนี้
+          {t(
+            'ประมาณค่างวดรายเดือนจากเงินต้น ดอกเบี้ยต่อปี วิธีคิดดอกเบี้ย และระยะเวลาที่ต้องการปิดหนี้',
+            'Estimate monthly payments from principal, annual rate, interest method and payoff term',
+          )}
         </p>
       </header>
 
@@ -92,7 +96,7 @@ export default function LoanCalculatorPage() {
         <CardBody className="p-4">
           <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
             <Input
-              label="ยอดเงินต้น"
+              label={t('ยอดเงินต้น', 'Principal')}
               isRequired
               inputMode="decimal"
               autoComplete="off"
@@ -103,7 +107,7 @@ export default function LoanCalculatorPage() {
               errorMessage={submitted ? principalError : undefined}
             />
             <Input
-              label="ดอกเบี้ยต่อปี"
+              label={t('ดอกเบี้ยต่อปี', 'Annual interest')}
               isRequired
               inputMode="decimal"
               autoComplete="off"
@@ -114,28 +118,28 @@ export default function LoanCalculatorPage() {
               errorMessage={submitted ? rateError : undefined}
             />
             <Select
-              label="วิธีคิดดอกเบี้ย"
+              label={t('วิธีคิดดอกเบี้ย', 'Interest method')}
               selectedKeys={[interestMethod]}
               onSelectionChange={(keys) =>
                 setInterestMethod(String(Array.from(keys)[0]) as InterestMethod)
               }
             >
-              <SelectItem key="flat">อัตราคงที่ (Flat rate)</SelectItem>
-              <SelectItem key="reducing">ลดต้นลดดอก</SelectItem>
+              <SelectItem key="flat">{t('อัตราคงที่ (Flat rate)', 'Flat rate')}</SelectItem>
+              <SelectItem key="reducing">{t('ลดต้นลดดอก', 'Reducing balance')}</SelectItem>
             </Select>
             <Input
-              label="ระยะเวลาผ่อน"
+              label={t('ระยะเวลาผ่อน', 'Loan term')}
               isRequired
               inputMode="numeric"
               autoComplete="off"
-              endContent={<span className="text-muted">เดือน</span>}
+              endContent={<span className="text-muted">{t('เดือน', 'months')}</span>}
               value={term}
               onValueChange={setTerm}
               isInvalid={submitted && Boolean(termError)}
               errorMessage={submitted ? termError : undefined}
             />
             <Button type="submit" color="primary" className="min-h-11">
-              คำนวณค่างวด
+              {t('คำนวณค่างวด', 'Calculate payment')}
             </Button>
           </form>
         </CardBody>
@@ -143,47 +147,49 @@ export default function LoanCalculatorPage() {
 
       {plan && calculatedRate !== null && calculatedMethod !== null && (
         <>
-          <section aria-label="ผลการคำนวณ" className="flex flex-col gap-3">
+          <section aria-label={t('ผลการคำนวณ', 'Calculation results')} className="flex flex-col gap-3">
             <Card shadow="none" className={CARD}>
               <CardBody className="gap-3 p-4">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-sm text-muted">ค่างวดต่อเดือน</span>
+                  <span className="text-sm text-muted">{t('ค่างวดต่อเดือน', 'Monthly payment')}</span>
                   <span className="text-lg font-semibold tabular-nums">
                     {formatTHB(plan.monthlyPaymentSatang)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-muted">จ่ายทั้งหมด</span>
+                  <span className="text-muted">{t('จ่ายทั้งหมด', 'Total paid')}</span>
                   <span className="tabular-nums">{formatTHB(plan.totalPaidSatang)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-muted">ดอกเบี้ยรวมโดยประมาณ</span>
+                  <span className="text-muted">{t('ดอกเบี้ยรวมโดยประมาณ', 'Estimated total interest')}</span>
                   <span className="tabular-nums text-rose-600 dark:text-rose-400">
                     {formatTHB(plan.totalInterestSatang)}
                   </span>
                 </div>
                 <p className="border-t border-border pt-3 text-xs text-muted">
-                  {calculatedMethod === 'flat' ? 'อัตราคงที่ (Flat rate)' : 'ลดต้นลดดอก'} ·{' '}
-                  {formatPercentBps(calculatedRate)}% ต่อปี · ปิดหนี้ใน{' '}
-                  {plan.schedule.length} เดือน (งวดสุดท้ายอาจน้อยกว่าค่างวดปกติ)
+                  {calculatedMethod === 'flat' ? t('อัตราคงที่ (Flat rate)', 'Flat rate') : t('ลดต้นลดดอก', 'Reducing balance')} ·{' '}
+                  {t(
+                    `${formatPercentBps(calculatedRate)}% ต่อปี · ปิดหนี้ใน ${plan.schedule.length} เดือน (งวดสุดท้ายอาจน้อยกว่าค่างวดปกติ)`,
+                    `${formatPercentBps(calculatedRate)}% a year · paid off in ${plan.schedule.length} months (the last payment may be smaller)`,
+                  )}
                 </p>
               </CardBody>
             </Card>
           </section>
 
           <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-medium text-muted">ตารางผ่อนชำระ</h2>
+            <h2 className="text-sm font-medium text-muted">{t('ตารางผ่อนชำระ', 'Payment schedule')}</h2>
             <Card shadow="none" className={CARD}>
               <CardBody className="overflow-x-auto p-0">
                 <table className="w-full min-w-[28rem] text-right text-xs">
-                  <caption className="sr-only">ประมาณการเงินต้น ดอกเบี้ย และยอดคงเหลือรายงวด</caption>
+                  <caption className="sr-only">{t('ประมาณการเงินต้น ดอกเบี้ย และยอดคงเหลือรายงวด', 'Estimated principal, interest and balance per payment')}</caption>
                   <thead>
                     <tr className="border-b border-border text-muted">
-                      <th scope="col" className="px-3 py-3 text-left font-normal">งวด</th>
-                      <th scope="col" className="px-3 py-3 font-normal">เงินต้น</th>
-                      <th scope="col" className="px-3 py-3 font-normal">ดอกเบี้ย</th>
-                      <th scope="col" className="px-3 py-3 font-normal">ค่างวด</th>
-                      <th scope="col" className="px-3 py-3 font-normal">คงเหลือ</th>
+                      <th scope="col" className="px-3 py-3 text-left font-normal">{t('งวด', 'No.')}</th>
+                      <th scope="col" className="px-3 py-3 font-normal">{t('เงินต้น', 'Principal')}</th>
+                      <th scope="col" className="px-3 py-3 font-normal">{t('ดอกเบี้ย', 'Interest')}</th>
+                      <th scope="col" className="px-3 py-3 font-normal">{t('ค่างวด', 'Payment')}</th>
+                      <th scope="col" className="px-3 py-3 font-normal">{t('คงเหลือ', 'Balance')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -202,7 +208,7 @@ export default function LoanCalculatorPage() {
                 </table>
                 {plan.schedule.length > 12 && (
                   <p className="px-3 py-3 text-xs text-muted">
-                    แสดง 12 งวดแรกจากทั้งหมด {plan.schedule.length} งวด
+                    {t(`แสดง 12 งวดแรกจากทั้งหมด ${plan.schedule.length} งวด`, `Showing the first 12 of ${plan.schedule.length} payments`)}
                   </p>
                 )}
               </CardBody>
@@ -210,9 +216,15 @@ export default function LoanCalculatorPage() {
           </section>
           <p className="text-xs text-muted">
             {calculatedMethod === 'flat'
-              ? 'Flat rate คิดดอกเบี้ยจากเงินต้นตั้งต้นตามระยะเวลาผ่อน แล้วแบ่งยอดชำระเป็นรายเดือน.'
-              : 'ลดต้นลดดอกคิดดอกเบี้ยรายเดือนจากยอดเงินต้นคงเหลือ (อัตราต่อปี ÷ 12).'}{' '}
-            ปัดเป็นสตางค์ เงื่อนไขจริงอาจต่างตามวิธีคิดของผู้ให้กู้
+              ? t(
+                  'Flat rate คิดดอกเบี้ยจากเงินต้นตั้งต้นตามระยะเวลาผ่อน แล้วแบ่งยอดชำระเป็นรายเดือน.',
+                  'Flat rate charges interest on the original principal for the whole term, split into monthly payments.',
+                )
+              : t(
+                  'ลดต้นลดดอกคิดดอกเบี้ยรายเดือนจากยอดเงินต้นคงเหลือ (อัตราต่อปี ÷ 12).',
+                  'Reducing balance charges monthly interest on the remaining principal (annual rate ÷ 12).',
+                )}{' '}
+            {t('ปัดเป็นสตางค์ เงื่อนไขจริงอาจต่างตามวิธีคิดของผู้ให้กู้', 'Rounded to the satang. Your lender’s actual terms may differ')}
           </p>
         </>
       )}

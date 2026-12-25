@@ -6,6 +6,7 @@ import { budgetPeriodForSchedule, type BudgetCycle } from '@expense-planner/shar
 import { formatFullDate, formatPeriod, todayISO } from '@/lib/date';
 import { fetchBudgetCycle, saveBudgetCycle, type Stored } from '@/lib/finance-api';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
+import { t } from '@/i18n';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 const DAYS = Array.from({ length: 31 }, (_, index) => String(index + 1));
@@ -26,7 +27,7 @@ export function BudgetCycleSetting() {
       })
       .catch((error: unknown) => {
         setLoadFailed(true);
-        notifyLoadFailed('วันเงินเดือนเข้า', error);
+        notifyLoadFailed(t('วันเงินเดือนเข้า', 'payday'), error);
       });
   }
 
@@ -40,7 +41,7 @@ export function BudgetCycleSetting() {
     setIsSaving(true);
     try {
       setCycle(await saveBudgetCycle(Number(day), cycle?.version));
-      notifySaved('บันทึกวันเงินเดือนเข้าแล้ว', `เริ่มรอบใหม่ทุกวันที่ ${day}`);
+      notifySaved(t('บันทึกวันเงินเดือนเข้าแล้ว', 'Payday saved'), t(`เริ่มรอบใหม่ทุกวันที่ ${day}`, `New period starts on day ${day}`));
     } catch (error: unknown) {
       notifySaveFailed(error);
       await load();
@@ -57,26 +58,28 @@ export function BudgetCycleSetting() {
       <CardBody className="gap-3 p-4">
         <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
           <Select
-            label="วันเงินเดือนเข้า"
-            placeholder="เลือกวันที่"
+            label={t('วันเงินเดือนเข้า', 'Payday')}
+            placeholder={t('เลือกวันที่', 'Choose a day')}
             selectedKeys={day ? [day] : []}
             onSelectionChange={(keys) => setDay(String(Array.from(keys)[0] ?? ''))}
             isDisabled={isLoading || isSaving || loadFailed}
           >
             {DAYS.map((value) => (
-              <SelectItem key={value} textValue={`วันที่ ${value}`} className="min-h-11">
-                วันที่ {value}
+              <SelectItem key={value} textValue={t(`วันที่ ${value}`, `Day ${value}`)} className="min-h-11">
+                {t(`วันที่ ${value}`, `Day ${value}`)}
               </SelectItem>
             ))}
           </Select>
           <p className="text-xs text-muted">
-            งบจะเริ่มรอบใหม่ทุกวันนี้ เดือนที่ไม่มีวันที่ 29–31 ใช้วันสุดท้ายของเดือน
-            การเปลี่ยนวันมีผลกับรอบถัดไป รอบปัจจุบันจะยาวไปจนถึงวันใหม่
+            {t(
+              'งบจะเริ่มรอบใหม่ทุกวันนี้ เดือนที่ไม่มีวันที่ 29–31 ใช้วันสุดท้ายของเดือน การเปลี่ยนวันมีผลกับรอบถัดไป รอบปัจจุบันจะยาวไปจนถึงวันใหม่',
+              'Budgets restart on this day, or the month’s last day if it lacks days 29–31. Changes apply from the next period; the current one runs until the new day.',
+            )}
           </p>
           {cycle && (
             <p className="text-xs text-muted">
-              รอบปัจจุบัน {formatPeriod(budgetPeriodForSchedule(today, cycle))}
-              {latest && latest.effectiveDate > today && ` · เริ่มใช้วันที่ ${latest.startDay} ตั้งแต่ ${formatFullDate(latest.effectiveDate)}`}
+              {t('รอบปัจจุบัน', 'Current period')} {formatPeriod(budgetPeriodForSchedule(today, cycle))}
+              {latest && latest.effectiveDate > today && t(` · เริ่มใช้วันที่ ${latest.startDay} ตั้งแต่ ${formatFullDate(latest.effectiveDate)}`, ` · Day ${latest.startDay} applies from ${formatFullDate(latest.effectiveDate)}`)}
             </p>
           )}
           <Button
@@ -86,7 +89,7 @@ export function BudgetCycleSetting() {
             isDisabled={!day || isLoading || isSaving || loadFailed}
             isLoading={isSaving}
           >
-            บันทึกวันเงินเดือนเข้า
+            {t('บันทึกวันเงินเดือนเข้า', 'Save payday')}
           </Button>
         </form>
       </CardBody>

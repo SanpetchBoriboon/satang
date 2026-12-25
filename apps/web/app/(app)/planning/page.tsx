@@ -19,6 +19,7 @@ import {
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { BudgetSheet } from '@/components/budget-sheet';
 import { ExpenseCategorySheet } from '@/components/expense-category-sheet';
+import { displayName, t } from '@/i18n';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
@@ -77,7 +78,7 @@ function BudgetRow({
       {...(onPress && {
         type: 'button' as const,
         onClick: onPress,
-        'aria-label': ariaLabel ?? (limit === undefined ? `ตั้งงบ ${name}` : `แก้งบ ${name}`),
+        'aria-label': ariaLabel ?? (limit === undefined ? t(`ตั้งงบ ${name}`, `Set budget for ${name}`) : t(`แก้งบ ${name}`, `Edit budget for ${name}`)),
       })}
       className={`flex min-h-11 w-full flex-col gap-2 py-3 text-left ${onPress ? 'hover:bg-black/5 dark:hover:bg-white/10' : ''} ${
         indent ? 'pl-8 pr-4' : 'px-4'
@@ -88,7 +89,7 @@ function BudgetRow({
         <span className="flex items-center gap-1.5">
           {limit === undefined ? (
             // บอกตรง ๆ ว่ายังไม่มีงบและแตะเพื่อสร้าง
-            <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted">{onPress ? '+ ตั้งงบ' : 'ไม่ได้ตั้งงบ'}</span>
+            <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted">{onPress ? t('+ ตั้งงบ', '+ Set budget') : t('ไม่ได้ตั้งงบ', 'No budget')}</span>
           ) : (
             <span className="text-xs tabular-nums">
               <span className={isOver ? 'text-rose-600 dark:text-rose-400' : ''}>{formatTHB(spent)}</span>
@@ -110,7 +111,7 @@ function BudgetRow({
         </span>
       </span>
       {limit !== undefined && (
-        <Progress aria-label={`สัดส่วนงบ ${name}`} value={pct} color={isOver ? 'danger' : 'success'} size="sm" />
+        <Progress aria-label={t(`สัดส่วนงบ ${name}`, `${name} budget usage`)} value={pct} color={isOver ? 'danger' : 'success'} size="sm" />
       )}
     </Row>
   );
@@ -152,7 +153,7 @@ export default function PlanningPage() {
       })
       .catch((error: unknown) => {
         setLoadError(true);
-        notifyLoadFailed('ข้อมูลวางแผน', error);
+        notifyLoadFailed(t('ข้อมูลวางแผน', 'planning data'), error);
       })
       .finally(() => setIsLoading(false));
   }, []);
@@ -167,7 +168,7 @@ export default function PlanningPage() {
       .catch((error: unknown) => {
         if (stale) return;
         setLoadError(true);
-        notifyLoadFailed('งบประมาณ', error);
+        notifyLoadFailed(t('งบประมาณ', 'budgets'), error);
       });
     return () => {
       stale = true;
@@ -219,7 +220,7 @@ export default function PlanningPage() {
   const reloadBudgets = () =>
     fetchBudgets()
       .then((items) => setBudgets(() => items))
-      .catch((error: unknown) => notifyLoadFailed('งบประมาณ', error));
+      .catch((error: unknown) => notifyLoadFailed(t('งบประมาณ', 'budgets'), error));
 
   async function upsert(budget: Budget) {
     const version = budgets.find((item) => item.category === budget.category)?.version;
@@ -228,7 +229,7 @@ export default function PlanningPage() {
       setBudgets((current) => version === undefined
         ? [...current, saved]
         : current.map((item) => (item.category === saved.category ? saved : item)));
-      notifySaved(version === undefined ? 'ตั้งงบแล้ว' : 'บันทึกงบแล้ว', saved.category);
+      notifySaved(version === undefined ? t('ตั้งงบแล้ว', 'Budget set') : t('บันทึกงบแล้ว', 'Budget saved'), displayName(saved.category));
       return true;
     } catch (error: unknown) {
       notifySaveFailed(error);
@@ -241,7 +242,7 @@ export default function PlanningPage() {
     try {
       await deleteBudget(budget);
       setBudgets((current) => current.filter((item) => item.category !== budget.category));
-      notifySaved('ลบงบแล้ว', budget.category);
+      notifySaved(t('ลบงบแล้ว', 'Budget deleted'), displayName(budget.category));
       setEditing(null);
     } catch (error: unknown) {
       notifySaveFailed(error);
@@ -253,13 +254,13 @@ export default function PlanningPage() {
     try {
       const created = await createExpenseCategory(name);
       setCategories((current) => [...current, created]);
-      notifySaved('เพิ่มหมวดแล้ว', created.name);
+      notifySaved(t('เพิ่มหมวดแล้ว', 'Category added'), displayName(created.name));
       return true;
     } catch (error: unknown) {
       notifySaveFailed(error);
       void fetchCategories()
         .then(setCategories)
-        .catch((reason: unknown) => notifyLoadFailed('หมวดหมู่', reason));
+        .catch((reason: unknown) => notifyLoadFailed(t('หมวดหมู่', 'categories'), reason));
       return false;
     }
   }
@@ -287,16 +288,16 @@ export default function PlanningPage() {
     editing && editingChildren.length > 0 ? subBudgetsSum(editing, limitByCategory, categories) : undefined;
 
   if (loadError) {
-    return <p role="alert" className="text-sm text-danger">โหลดข้อมูลวางแผนไม่สำเร็จ กรุณารีเฟรชเพื่อลองอีกครั้ง</p>;
+    return <p role="alert" className="text-sm text-danger">{t('โหลดข้อมูลวางแผนไม่สำเร็จ กรุณารีเฟรชเพื่อลองอีกครั้ง', 'Could not load planning data. Refresh to try again.')}</p>;
   }
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">วางแผนการเงิน</h1>
-      {isLoading && <p role="status" className="text-sm text-muted">กำลังโหลดข้อมูล...</p>}
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('วางแผนการเงิน', 'Money planning')}</h1>
+      {isLoading && <p role="status" className="text-sm text-muted">{t('กำลังโหลดข้อมูล...', 'Loading data...')}</p>}
 
       <Link href="/investments" className="flex min-h-11 items-center justify-between rounded-xl border border-border bg-surface px-4 py-3 font-medium">
-        แผนลงทุน <span aria-hidden="true">›</span>
+        {t('แผนลงทุน', 'Investment plans')} <span aria-hidden="true">›</span>
       </Link>
 
       <Card shadow="none" className={CARD}>
@@ -304,7 +305,7 @@ export default function PlanningPage() {
           <Button
             isIconOnly
             variant="light"
-            aria-label="รอบก่อนหน้า"
+            aria-label={t('รอบก่อนหน้า', 'Previous period')}
             className="size-11 shrink-0"
             isDisabled={isLoading}
             onPress={() => setAnchor(addDays(startDate, -1))}
@@ -319,7 +320,7 @@ export default function PlanningPage() {
           <Button
             isIconOnly
             variant="light"
-            aria-label="รอบถัดไป"
+            aria-label={t('รอบถัดไป', 'Next period')}
             className="size-11 shrink-0"
             isDisabled={isLoading}
             onPress={() => setAnchor(endDateExclusive)}
@@ -334,9 +335,9 @@ export default function PlanningPage() {
       <Card shadow="none" className={CARD}>
         <CardBody className="gap-3 p-4">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-muted">ใช้ไปรอบนี้</span>
+            <span className="text-xs text-muted">{t('ใช้ไปรอบนี้', 'Spent this period')}</span>
             <span className="text-sm tabular-nums">
-              {isLoading ? 'กำลังโหลด...' : (
+              {isLoading ? t('กำลังโหลด...', 'Loading...') : (
                 <>
                   <span className={over ? 'text-rose-600 dark:text-rose-400' : ''}>{formatTHB(spentTotal)}</span>
                   <span className="text-muted"> / {formatTHB(limitTotal)}</span>
@@ -347,19 +348,19 @@ export default function PlanningPage() {
           {!isLoading && (
             <>
               <span className="text-xs text-muted">
-                รายรับรอบนี้ {formatTHB(incomeSatang)} · ยกมา {formatTHB(carryoverSatang)} (ใช้ร่วมทุกหมวด)
+                {t('รายรับรอบนี้', 'Income')} {formatTHB(incomeSatang)} · {t('ยกมา', 'Carried over')} {formatTHB(carryoverSatang)} {t('(ใช้ร่วมทุกหมวด)', '(shared by all categories)')}
               </span>
-              <Progress aria-label="สัดส่วนการใช้เงินรวม" value={totalPct} color={over ? 'danger' : 'primary'} size="sm" />
+              <Progress aria-label={t('สัดส่วนการใช้เงินรวม', 'Total spending usage')} value={totalPct} color={over ? 'danger' : 'primary'} size="sm" />
               <span className="text-xs text-muted">
                 {over
-                  ? `ใช้เกินเงินที่มี ${formatTHB(Math.abs(remainingTotal))}`
+                  ? t(`ใช้เกินเงินที่มี ${formatTHB(Math.abs(remainingTotal))}`, `Over available money by ${formatTHB(Math.abs(remainingTotal))}`)
                   : limitTotal === 0
-                    ? 'ยังไม่มีรายรับในรอบนี้ — บันทึกรายรับเพื่อเริ่มวางแผน'
-                    : `คงเหลือ ${formatTHB(remainingTotal)}`}
+                    ? t('ยังไม่มีรายรับในรอบนี้ — บันทึกรายรับเพื่อเริ่มวางแผน', 'No income this period. Add income to start planning.')
+                    : t(`คงเหลือ ${formatTHB(remainingTotal)}`, `${formatTHB(remainingTotal)} left`)}
               </span>
               {!cycle && (
                 <Link href="/profile" className="flex min-h-11 items-center text-xs text-muted underline underline-offset-2">
-                  ตอนนี้นับตามเดือนปฏิทิน — ตั้งวันเงินเดือนเข้าได้ในโปรไฟล์
+                  {t('ตอนนี้นับตามเดือนปฏิทิน — ตั้งวันเงินเดือนเข้าได้ในโปรไฟล์', 'Using calendar months. Set your payday in Profile.')}
                 </Link>
               )}
             </>
@@ -369,7 +370,7 @@ export default function PlanningPage() {
 
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-medium text-muted">งบตามหมวด</h2>
+          <h2 className="text-sm font-medium text-muted">{t('งบตามหมวด', 'Category budgets')}</h2>
           <Button
             size="sm"
             variant="flat"
@@ -377,16 +378,16 @@ export default function PlanningPage() {
             isDisabled={isLoading}
             onPress={() => setIsAddingCategory(true)}
           >
-            เพิ่มหมวด
+            {t('เพิ่มหมวด', 'Add category')}
           </Button>
         </div>
         {!isLoading && !isEditable && (
-          <p className="text-xs text-muted">แก้ไขได้เฉพาะรอบปัจจุบัน</p>
+          <p className="text-xs text-muted">{t('แก้ไขได้เฉพาะรอบปัจจุบัน', 'Only the current period can be edited')}</p>
         )}
         <Card shadow="none" className={CARD}>
           <CardBody className="divide-y divide-border p-0">
             {!budgetsReady ? (
-              <p role="status" className="px-4 py-3 text-sm text-muted">กำลังโหลดงบ...</p>
+              <p role="status" className="px-4 py-3 text-sm text-muted">{t('กำลังโหลดงบ...', 'Loading budgets...')}</p>
             ) : expenseCategories.map((cat) => {
               const children = subCategoriesOf(cat.name, categories);
               const parentSpent = spentByCategory.get(cat.name) ?? 0;
@@ -396,7 +397,7 @@ export default function PlanningPage() {
                 return (
                   <BudgetRow
                     key={cat.id}
-                    name={cat.name}
+                    name={displayName(cat.name)}
                     spent={parentSpent}
                     limit={limitByCategory.get(cat.name)}
                     onPress={isEditable ? () => setEditing(cat.name) : undefined}
@@ -421,13 +422,15 @@ export default function PlanningPage() {
                     type="button"
                     onClick={() => toggle(cat.name)}
                     aria-expanded={isOpen}
-                    aria-label={`${isOpen ? 'ย่อ' : 'ขยาย'}หมวดย่อยของ ${cat.name}`}
+                    aria-label={isOpen
+                      ? t(`ย่อหมวดย่อยของ ${cat.name}`, `Collapse ${displayName(cat.name)} subcategories`)
+                      : t(`ขยายหมวดย่อยของ ${cat.name}`, `Expand ${displayName(cat.name)} subcategories`)}
                     className="flex min-h-11 w-full flex-col gap-2 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10"
                   >
                     <span className="flex w-full items-center justify-between gap-3">
                       <span className="flex items-baseline gap-2">
-                        <span className="text-sm">{cat.name}</span>
-                        <span className="text-xs text-muted">{children.length} หมวดย่อย</span>
+                        <span className="text-sm">{displayName(cat.name)}</span>
+                        <span className="text-xs text-muted">{t(`${children.length} หมวดย่อย`, `${children.length} sub`)}</span>
                       </span>
                       <span className="flex items-center gap-1.5">
                         <span className="text-xs tabular-nums">
@@ -453,7 +456,7 @@ export default function PlanningPage() {
                     </span>
                     {parentLimit !== undefined && (
                       <Progress
-                        aria-label={`สัดส่วนงบ ${cat.name}`}
+                        aria-label={t(`สัดส่วนงบ ${cat.name}`, `${displayName(cat.name)} budget usage`)}
                         value={parentPct}
                         color={parentOver ? 'danger' : 'success'}
                         size="sm"
@@ -466,8 +469,8 @@ export default function PlanningPage() {
                       {/* งบหลักตั้งที่แถวนี้ — เป็นเพดานที่ผลรวมงบย่อยห้ามเกิน */}
                       <BudgetRow
                         emphasis
-                        name="งบหลัก"
-                        ariaLabel={`ตั้งหรือแก้งบหลักของ ${cat.name}`}
+                        name={t('งบหลัก', 'Main budget')}
+                        ariaLabel={t(`ตั้งหรือแก้งบหลักของ ${cat.name}`, `Set or edit main budget for ${displayName(cat.name)}`)}
                         spent={parentSpent}
                         limit={limitByCategory.get(cat.name)}
                         onPress={isEditable ? () => setEditing(cat.name) : undefined}
@@ -476,7 +479,7 @@ export default function PlanningPage() {
                         <BudgetRow
                           key={child.id}
                           indent
-                          name={child.name}
+                          name={displayName(child.name)}
                           spent={spentBySub.get(subKey(cat.name, child.name)) ?? 0}
                           limit={limitByCategory.get(child.name)}
                           onPress={isEditable ? () => setEditing(child.name) : undefined}
@@ -484,7 +487,7 @@ export default function PlanningPage() {
                       ))}
                       {unassigned > 0 && (
                         <div className="flex min-h-11 items-center justify-between gap-3 py-3 pl-8 pr-4 text-xs text-muted">
-                          <span>ไม่ระบุหมวดย่อย</span>
+                          <span>{t('ไม่ระบุหมวดย่อย', 'No subcategory')}</span>
                           <span className="tabular-nums">{formatTHB(unassigned)}</span>
                         </div>
                       )}

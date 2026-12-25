@@ -20,6 +20,7 @@ import type { PaymentMethod, RecurringItem } from '@expense-planner/shared';
 import { CYCLE_LABEL, PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, PAY_TO_BY_CODE, maskDetail } from '@/lib/finance';
 import { CategoryFields, useExpenseCategories } from '@/components/category-fields';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
+import { displayName, t } from '@/i18n';
 
 type Cycle = RecurringItem['cycle'];
 const CYCLES: Cycle[] = ['monthly', 'yearly'];
@@ -60,14 +61,14 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
 
   const amountSatang = parseTHB(amount);
   const amountError = !amount.trim()
-    ? 'กรอกจำนวนเงิน'
+    ? t('กรอกจำนวนเงิน', 'Enter an amount')
     : amountSatang === null
-      ? 'ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง'
+      ? t('ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง', 'Numbers only, up to 2 decimal places')
       : amountSatang <= 0
-        ? 'จำนวนเงินต้องมากกว่า 0'
+        ? t('จำนวนเงินต้องมากกว่า 0', 'Amount must be greater than 0')
         : undefined;
-  const nameError = name.trim() ? undefined : 'กรอกชื่อรายการ';
-  const dateError = nextDueDate ? undefined : 'เลือกวันครบกำหนด';
+  const nameError = name.trim() ? undefined : t('กรอกชื่อรายการ', 'Enter a name');
+  const dateError = nextDueDate ? undefined : t('เลือกวันครบกำหนด', 'Choose a due date');
   const paymentMethodError = autoPay && !sources.some((source) => source.id === paymentMethodId);
 
   function close() {
@@ -108,18 +109,18 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
       <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg">
         <ModalContent>
           <ModalHeader className="flex-col gap-1 text-lg">
-            ลบรายการนี้?
+            {t('ลบรายการนี้?', 'Delete this item?')}
             <span className="text-sm font-normal text-muted">{initial.name}</span>
           </ModalHeader>
           <ModalBody>
-            <p className="text-sm text-muted">ลบแล้วกู้คืนไม่ได้ — ประวัติการชำระที่บันทึกไว้จะยังอยู่</p>
+            <p className="text-sm text-muted">{t('ลบแล้วกู้คืนไม่ได้ — ประวัติการชำระที่บันทึกไว้จะยังอยู่', 'This can’t be undone. Recorded payment history is kept.')}</p>
           </ModalBody>
           <ModalFooter>
             <Button variant="light" className="min-h-11" onPress={() => setConfirming(false)}>
-              ยกเลิก
+              {t('ยกเลิก', 'Cancel')}
             </Button>
             <Button color="danger" className="min-h-11" onPress={handleDelete}>
-              ลบรายการ
+              {t('ลบรายการ', 'Delete item')}
             </Button>
           </ModalFooter>
         </ModalContent>
@@ -131,10 +132,10 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
     <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg" scrollBehavior="inside">
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
-          <ModalHeader className="text-lg">{initial ? 'แก้ไขรายการประจำ' : 'เพิ่มรายการประจำ'}</ModalHeader>
+          <ModalHeader className="text-lg">{initial ? t('แก้ไขรายการประจำ', 'Edit recurring item') : t('เพิ่มรายการประจำ', 'Add recurring item')}</ModalHeader>
           <ModalBody className="gap-5">
             <Input
-              label="ชื่อรายการ"
+              label={t('ชื่อรายการ', 'Name')}
               isRequired
               autoComplete="off"
               value={name}
@@ -144,7 +145,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
             />
 
             <Input
-              label="จำนวนเงินต่อรอบ"
+              label={t('จำนวนเงินต่อรอบ', 'Amount per cycle')}
               isRequired
               inputMode="decimal"
               autoComplete="off"
@@ -165,7 +166,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
 
             <Select
               popoverProps={MODAL_SELECT_POPOVER}
-              label="รอบการชำระ"
+              label={t('รอบการชำระ', 'Billing cycle')}
               selectedKeys={[cycle]}
               onSelectionChange={(keys) => setCycle(Array.from(keys)[0] as Cycle)}
             >
@@ -175,7 +176,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
             </Select>
 
             <Input
-              label="วันครบกำหนดครั้งถัดไป"
+              label={t('วันครบกำหนดครั้งถัดไป', 'Next due date')}
               isRequired
               type="date"
               value={nextDueDate}
@@ -186,11 +187,11 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
 
             <Select
               popoverProps={MODAL_SELECT_POPOVER}
-              label="จ่ายด้วย"
+              label={t('จ่ายด้วย', 'Pay with')}
               isRequired={autoPay}
               isDisabled={sourcesStatus !== 'ready' || sources.length === 0}
               isInvalid={submitted && sourcesStatus === 'ready' && paymentMethodError}
-              errorMessage={submitted && paymentMethodError ? 'เลือกวิธีจ่าย' : undefined}
+              errorMessage={submitted && paymentMethodError ? t('เลือกวิธีจ่าย', 'Choose a payment method') : undefined}
               selectedKeys={paymentMethodId ? [paymentMethodId] : []}
               onSelectionChange={(keys) => setPaymentMethodId(String(Array.from(keys)[0] ?? ''))}
               renderValue={(items) =>
@@ -204,7 +205,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                           style={{ backgroundColor: PAY_TO_BY_CODE.get(source.bankCode)?.color }}
                         />
                       )}
-                      {source?.name} {source?.detail ? `(${maskDetail(source.detail)})` : ''}
+                      {source && displayName(source.name)} {source?.detail ? `(${maskDetail(source.detail)})` : ''}
                     </span>
                   );
                 })
@@ -218,7 +219,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                     {group.map((source) => (
                       <SelectItem
                         key={source.id}
-                        textValue={`${source.name} ${maskDetail(source.detail ?? '')}`}
+                        textValue={`${displayName(source.name)} ${maskDetail(source.detail ?? '')}`}
                       >
                         <span className="flex items-center gap-2">
                           {source.bankCode && (
@@ -230,7 +231,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                             />
                           )}
                           <span className="flex flex-col">
-                            <span>{source.name}</span>
+                            <span>{displayName(source.name)}</span>
                             {source.detail && <span className="text-xs text-muted">{maskDetail(source.detail)}</span>}
                           </span>
                         </span>
@@ -240,21 +241,21 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                 );
               })}
             </Select>
-            {sourcesStatus === 'loading' && <p role="status" className="text-sm text-muted">กำลังโหลดวิธีจ่าย...</p>}
-            {sourcesStatus === 'error' && <p role="alert" className="text-sm text-danger">โหลดวิธีจ่ายไม่สำเร็จ กรุณาโหลดหน้าใหม่</p>}
+            {sourcesStatus === 'loading' && <p role="status" className="text-sm text-muted">{t('กำลังโหลดวิธีจ่าย...', 'Loading payment methods...')}</p>}
+            {sourcesStatus === 'error' && <p role="alert" className="text-sm text-danger">{t('โหลดวิธีจ่ายไม่สำเร็จ กรุณาโหลดหน้าใหม่', 'Could not load payment methods. Reload the page.')}</p>}
             {sourcesStatus === 'ready' && sources.length === 0 && (
               <p className="text-sm text-muted">
-                ยังไม่มีวิธีจ่าย เพิ่มได้ที่{' '}
-                <Link href="/profile/payment-methods" className="text-ink underline underline-offset-2">โปรไฟล์ → วิธีจ่าย</Link>
+                {t('ยังไม่มีวิธีจ่าย เพิ่มได้ที่', 'No payment methods yet. Add one in')}{' '}
+                <Link href="/profile/payment-methods" className="text-ink underline underline-offset-2">{t('โปรไฟล์ → วิธีจ่าย', 'Profile → Payment methods')}</Link>
               </p>
             )}
 
             <Switch isSelected={autoPay} onValueChange={setAutoPay}>
-              ตัดชำระอัตโนมัติ
+              {t('ตัดชำระอัตโนมัติ', 'Auto-pay')}
             </Switch>
             {autoPay && (
               <p className="text-sm text-muted">
-                ใช้บันทึกว่าวิธีจ่ายตั้งตัดอัตโนมัติไว้ แอปไม่ตัดเงินจริงและต้องกดชำระแล้วเอง
+                {t('ใช้บันทึกว่าวิธีจ่ายตั้งตัดอัตโนมัติไว้ แอปไม่ตัดเงินจริงและต้องกดชำระแล้วเอง', 'Notes that auto-pay is set up. The app doesn’t charge you; you still mark it paid.')}
               </p>
             )}
           </ModalBody>
@@ -266,14 +267,14 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                 className="mr-auto min-h-11"
                 onPress={() => setConfirming(true)}
               >
-                ลบ
+                {t('ลบ', 'Delete')}
               </Button>
             ) : null}
             <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
-              ยกเลิก
+              {t('ยกเลิก', 'Cancel')}
             </Button>
             <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
-              บันทึก
+              {t('บันทึก', 'Save')}
             </Button>
           </ModalFooter>
         </form>

@@ -9,11 +9,11 @@ import { createTransaction, fetchTransactionRows, type TransactionRow } from '@/
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { AddTransactionSheet, EditTransactionSheet } from '@/components/add-transaction-sheet';
 import { SectionTabs } from '@/components/section-tabs';
+import { displayName, t } from '@/i18n';
 
 type Filter = 'all' | 'expense' | 'income';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
-const WEEKDAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
 /** วันต่อหน้า: เกินกว่านี้จึงแบ่งหน้า */
 const DAYS_PER_PAGE = 5;
 
@@ -39,7 +39,7 @@ export default function TransactionsPage() {
   const load = () =>
     fetchTransactionRows()
       .then(setItems)
-      .catch((error: unknown) => notifyLoadFailed('รายการ', error));
+      .catch((error: unknown) => notifyLoadFailed(t('รายการ', 'transactions'), error));
 
   useEffect(() => {
     void load().finally(() => setIsLoading(false));
@@ -49,7 +49,7 @@ export default function TransactionsPage() {
     try {
       const created = await createTransaction(tx);
       setItems((current) => [{ ...created, version: 0, editable: true }, ...current]);
-      notifySaved('เพิ่มรายการแล้ว', `${created.name} ${formatTHB(created.amountSatang)}`);
+      notifySaved(t('เพิ่มรายการแล้ว', 'Transaction added'), `${created.name} ${formatTHB(created.amountSatang)}`);
       return true;
     } catch (error: unknown) {
       notifySaveFailed(error);
@@ -95,7 +95,8 @@ export default function TransactionsPage() {
     return periodItems.filter((tx) => {
       if (filter === 'expense' && tx.amountSatang >= 0) return false;
       if (filter === 'income' && tx.amountSatang <= 0) return false;
-      return !q || `${tx.name} ${tx.category} ${tx.subcategory ?? ''}`.toLowerCase().includes(q);
+      const sub = tx.subcategory ?? '';
+      return !q || `${tx.name} ${tx.category} ${sub} ${displayName(tx.category)} ${displayName(sub)}`.toLowerCase().includes(q);
     });
   }, [periodItems, filter, query]);
 
@@ -119,10 +120,13 @@ export default function TransactionsPage() {
   const shownGroups = groups.slice((page - 1) * DAYS_PER_PAGE, page * DAYS_PER_PAGE);
 
   const weeks = monthMatrix(year, month);
+  const weekdays = [
+    t('อา', 'Su'), t('จ', 'Mo'), t('อ', 'Tu'), t('พ', 'We'), t('พฤ', 'Th'), t('ศ', 'Fr'), t('ส', 'Sa'),
+  ];
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">รายการ</h1>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('รายการ', 'Transactions')}</h1>
       <SectionTabs />
 
       <Card shadow="none" className={CARD}>
@@ -149,7 +153,7 @@ export default function TransactionsPage() {
               <span className="text-sm font-medium">
                 {selected
                   ? formatFullDate(selected)
-                  : `ทั้งเดือน · ${formatMonthYear(new Date(Date.UTC(year, month - 1, 1)))}`}
+                  : `${t('ทั้งเดือน', 'Whole month')} · ${formatMonthYear(new Date(Date.UTC(year, month - 1, 1)))}`}
               </span>
             </span>
             <svg
@@ -170,7 +174,7 @@ export default function TransactionsPage() {
                 <Button
                   isIconOnly
                   variant="light"
-                  aria-label="เดือนก่อนหน้า"
+                  aria-label={t('เดือนก่อนหน้า', 'Previous month')}
                   className="size-11"
                   onPress={() => moveMonth(-1)}
                 >
@@ -182,7 +186,7 @@ export default function TransactionsPage() {
                 <Button
                   isIconOnly
                   variant="light"
-                  aria-label="เดือนถัดไป"
+                  aria-label={t('เดือนถัดไป', 'Next month')}
                   className="size-11"
                   onPress={() => moveMonth(1)}
                 >
@@ -193,7 +197,7 @@ export default function TransactionsPage() {
               </div>
 
               <div className="mx-auto grid w-full max-w-lg grid-cols-7 gap-1 text-center text-xs text-muted">
-                {WEEKDAYS.map((d) => (
+                {weekdays.map((d) => (
                   <span key={d}>{d}</span>
                 ))}
               </div>
@@ -203,7 +207,7 @@ export default function TransactionsPage() {
                   if (day === null) return <span key={i} />;
                   const iso = isoFromParts(year, month, day);
                   const list = byDate.get(iso) ?? [];
-                  const net = list.reduce((s, t) => s + t.amountSatang, 0);
+                  const net = list.reduce((s, tx) => s + tx.amountSatang, 0);
                   const isToday = iso === today;
                   const isSelected = iso === selected;
                   return (
@@ -241,14 +245,14 @@ export default function TransactionsPage() {
       {selected && (
         <div className="flex min-h-11 items-center justify-end">
           <Button size="sm" variant="light" className="min-h-11" onPress={() => setSelected(null)}>
-            แสดงทั้งเดือน
+            {t('แสดงทั้งเดือน', 'Show whole month')}
           </Button>
         </div>
       )}
 
       <div
         role="group"
-        aria-label="กรองประเภทรายการ"
+        aria-label={t('กรองประเภทรายการ', 'Filter by type')}
         className="flex items-stretch rounded-xl border border-border bg-surface p-1"
       >
         <button
@@ -262,7 +266,7 @@ export default function TransactionsPage() {
               : 'hover:bg-black/5 dark:hover:bg-white/10'
           }`}
         >
-          <span className="shrink-0 text-xs text-muted">รายรับ</span>
+          <span className="shrink-0 text-xs text-muted">{t('รายรับ', 'Income')}</span>
           <span className="min-w-0 max-w-full truncate tabular-nums text-emerald-600 dark:text-emerald-400">
             {formatTHB(income)}
           </span>
@@ -279,7 +283,7 @@ export default function TransactionsPage() {
               : 'hover:bg-black/5 dark:hover:bg-white/10'
           }`}
         >
-          <span className="shrink-0 text-xs text-muted">รายจ่าย</span>
+          <span className="shrink-0 text-xs text-muted">{t('รายจ่าย', 'Expense')}</span>
           <span className="min-w-0 max-w-full truncate tabular-nums text-rose-600 dark:text-rose-400">
             {formatTHB(expense)}
           </span>
@@ -287,8 +291,8 @@ export default function TransactionsPage() {
       </div>
 
       <Input
-        aria-label="ค้นหารายการ"
-        placeholder="ค้นหาชื่อหรือหมวดหมู่"
+        aria-label={t('ค้นหารายการ', 'Search transactions')}
+        placeholder={t('ค้นหาชื่อหรือหมวดหมู่', 'Search name or category')}
         value={query}
         onValueChange={setQuery}
         isClearable
@@ -296,9 +300,9 @@ export default function TransactionsPage() {
       />
 
       {isLoading ? (
-        <p role="status" className="text-sm text-muted">กำลังโหลดรายการ...</p>
+        <p role="status" className="text-sm text-muted">{t('กำลังโหลดรายการ...', 'Loading transactions...')}</p>
       ) : groups.length === 0 ? (
-        <p className="text-sm text-muted">ไม่พบรายการที่ตรงกับเงื่อนไข</p>
+        <p className="text-sm text-muted">{t('ไม่พบรายการที่ตรงกับเงื่อนไข', 'No matching transactions')}</p>
       ) : (
         <>
           {shownGroups.map(([date, list]) => (
@@ -310,7 +314,7 @@ export default function TransactionsPage() {
                     <button key={tx.id} type="button" onClick={() => setEditing(tx)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10">
                       <span className="flex flex-col">
                         <span className="font-medium">{tx.name}</span>
-                        <span className="text-xs text-muted">{tx.category}{tx.subcategory && ` / ${tx.subcategory}`}</span>
+                        <span className="text-xs text-muted">{displayName(tx.category)}{tx.subcategory && ` / ${displayName(tx.subcategory)}`}</span>
                       </span>
                       <span className={`tabular-nums ${amountClass(tx.amountSatang)}`}>
                         {formatTHB(tx.amountSatang)}
@@ -324,7 +328,7 @@ export default function TransactionsPage() {
 
           {pageCount > 1 && (
             <Pagination
-              aria-label="แบ่งหน้ารายการ"
+              aria-label={t('แบ่งหน้ารายการ', 'Transaction pages')}
               className="self-center"
               size="sm"
               showControls
@@ -354,7 +358,7 @@ export default function TransactionsPage() {
           >
             <path d="M12 5v14M5 12h14" />
           </svg>
-          เพิ่มรายการ
+          {t('เพิ่มรายการ', 'Add transaction')}
         </Button>
       </div>
 

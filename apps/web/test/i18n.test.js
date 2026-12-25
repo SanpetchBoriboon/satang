@@ -1,15 +1,29 @@
-import { describe, expect, it } from 'vitest';
-import { th } from '../src/i18n/th';
+import { afterEach, describe, expect, it } from 'vitest';
+import { displayName, setLang } from '../src/i18n';
+import { messages } from '../src/i18n/messages';
+import { CYCLE_LABEL } from '../src/lib/finance';
+
+afterEach(() => setLang('th'));
 
 describe('Thai messages', () => {
   it('includes budget amounts and indicates overspending when applicable', () => {
-    expect(th.dashboard.budgetValue('฿12.00', '฿10.00', true)).toBe('฿12.00 จาก ฿10.00 เกินงบ');
-    expect(th.dashboard.budgetValue('฿5.00', '฿10.00', false)).toBe('฿5.00 จาก ฿10.00');
+    expect(messages.dashboard.budgetValue('฿12.00', '฿10.00', true)).toBe('฿12.00 จาก ฿10.00 เกินงบ');
+    expect(messages.dashboard.budgetValue('฿5.00', '฿10.00', false)).toBe('฿5.00 จาก ฿10.00');
   });
 
   it('preserves payment details and the manual adjustment indicator', () => {
-    expect(th.dashboard.paymentDetails('฿1.00', '฿9.00', '฿20.00 → ฿11.00', true))
+    expect(messages.dashboard.paymentDetails('฿1.00', '฿9.00', '฿20.00 → ฿11.00', true))
       .toBe('ดอกเบี้ย ฿1.00 · ตัดต้น ฿9.00 · ยอด ฿20.00 → ฿11.00 · ปรับเอง');
-    expect(th.toast.loadFailed('รายการ')).toBe('โหลดรายการไม่สำเร็จ');
+    expect(messages.toast.loadFailed('รายการ')).toBe('โหลดรายการไม่สำเร็จ');
+  });
+});
+
+describe('English', () => {
+  it('follows a language switch made after import, keeping custom names', () => {
+    setLang('en');
+    expect(messages.common.save).toBe('Save');
+    expect(CYCLE_LABEL.monthly).toBe('Monthly');
+    expect(displayName('อาหาร')).toBe('Food');
+    expect(displayName('ข้าวแมว')).toBe('ข้าวแมว');
   });
 });

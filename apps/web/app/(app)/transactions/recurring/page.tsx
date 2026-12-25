@@ -14,6 +14,7 @@ import {
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { RecurringSheet } from '@/components/recurring-sheet';
 import { SectionTabs } from '@/components/section-tabs';
+import { displayName, locale, t } from '@/i18n';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 /** รอบนี้จ่ายแล้ว — เขียวอ่อนเพื่อบอกสถานะโดยไม่ต้องอ่านตัวอักษร */
@@ -22,14 +23,18 @@ const PAID_CARD = 'border border-emerald-300 bg-emerald-50 dark:border-emerald-9
 // (light: ดำทับพื้นขาว = เทา, dark: ดำทับพื้นเข้ม = เข้มลง) ถ้าใช้ white ทับใน dark การ์ดจะสว่างขึ้นจนดูเหมือนถูกเลือก
 /** เดือนที่ยังมาไม่ถึง — พื้นหรี่ลงพร้อมปิดการจ่ายล่วงหน้า */
 const MUTED_CARD = 'border border-border bg-black/5 dark:bg-black/30';
-const WEEKDAYS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+const weekdays = () => [
+  t('อา', 'Su'), t('จ', 'Mo'), t('อ', 'Tu'), t('พ', 'We'), t('พฤ', 'Th'), t('ศ', 'Fr'), t('ส', 'Sa'),
+];
 
-/** ชื่อเดือนไทยแบบย่อ 12 เดือน — สร้างครั้งเดียว ที่ UTC เพื่อไม่ให้เลื่อนตาม timezone */
-const MONTH_SHORT = Array.from({ length: 12 }, (_, i) =>
-  new Intl.DateTimeFormat('th-TH', { month: 'short', timeZone: 'UTC' }).format(
-    new Date(Date.UTC(2020, i, 1)),
-  ),
-);
+/** ชื่อเดือนแบบย่อ 12 เดือนตามภาษา — ที่ UTC เพื่อไม่ให้เลื่อนตาม timezone */
+const monthShortNames = () => {
+  const format = new Intl.DateTimeFormat(locale(), { month: 'short', timeZone: 'UTC' });
+  return Array.from({ length: 12 }, (_, i) => format.format(new Date(Date.UTC(2020, i, 1))));
+};
+
+/** พ.ศ. ในภาษาไทย, ค.ศ. ในภาษาอังกฤษ */
+const displayYear = (year: number) => t(String(year + 543), String(year));
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const monthlyOccurrence = (day: number, year: number, month: number) =>
@@ -62,7 +67,11 @@ function daysUntil(iso: string, todayIso: string): number {
 
 /** ข้อความนับวันถึงกำหนด */
 const dueLabel = (days: number) =>
-  days > 0 ? `อีก ${days} วัน` : days === 0 ? 'ครบกำหนดวันนี้' : `เลยกำหนด ${-days} วัน`;
+  days > 0
+    ? t(`อีก ${days} วัน`, `in ${days} ${days === 1 ? 'day' : 'days'}`)
+    : days === 0
+      ? t('ครบกำหนดวันนี้', 'due today')
+      : t(`เลยกำหนด ${-days} วัน`, `${-days} ${days === -1 ? 'day' : 'days'} overdue`);
 
 function InvestmentCard({ plan, contributions, due, isFuture }: {
   plan: InvestmentPlan;
@@ -81,31 +90,31 @@ function InvestmentCard({ plan, contributions, due, isFuture }: {
           <div>
             <p className="font-medium">{plan.name}</p>
             <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
-              <span>แผนลงทุน · รายเดือน</span>
+              <span>{t('แผนลงทุน · รายเดือน', 'Investment plan · Monthly')}</span>
               {invested > 0 && (
                 <Chip size="sm" color={done ? 'success' : 'warning'} variant="flat" className="h-5 text-[10px]">
-                  {done ? 'ลงทุนเดือนนี้แล้ว' : 'ลงทุนแล้วบางส่วน'}
+                  {done ? t('ลงทุนเดือนนี้แล้ว', 'Invested this month') : t('ลงทุนแล้วบางส่วน', 'Partly invested')}
                 </Chip>
               )}
             </p>
           </div>
           <div className="text-right text-sm tabular-nums">
-            <p>ลงทุนแล้ว {formatTHB(invested)}</p>
-            <p className="text-xs text-muted">{plan.monthlySatang ? `เป้าหมาย ${formatTHB(plan.monthlySatang)}` : 'ไม่ได้ตั้งเป้าหมายรายเดือน'}</p>
+            <p>{t('ลงทุนแล้ว', 'Invested')} {formatTHB(invested)}</p>
+            <p className="text-xs text-muted">{plan.monthlySatang ? t(`เป้าหมาย ${formatTHB(plan.monthlySatang)}`, `Target ${formatTHB(plan.monthlySatang)}`) : t('ไม่ได้ตั้งเป้าหมายรายเดือน', 'No monthly target')}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-border pt-3 text-xs">
-          <span className="text-muted">{due ? `วันที่ลงทุน ${formatDay(due)}` : 'ยังไม่ได้ตั้งวันที่ลงทุน'}</span>
+          <span className="text-muted">{due ? t(`วันที่ลงทุน ${formatDay(due)}`, `Invest on ${formatDay(due)}`) : t('ยังไม่ได้ตั้งวันที่ลงทุน', 'No investment day set')}</span>
           <div className="flex flex-wrap items-center gap-x-4">
             {isFuture ? (
-              <span className="text-muted">ยังบันทึกเดือนอนาคตไม่ได้</span>
+              <span className="text-muted">{t('ยังบันทึกเดือนอนาคตไม่ได้', 'Future months can’t be recorded yet')}</span>
             ) : (
-              <Link href={`/investments?${params}#investment-${encodeURIComponent(plan.id)}`} aria-label={`บันทึกเงินลงทุน ${plan.name}`} className="flex min-h-11 items-center font-medium text-primary">
-                บันทึกเงินลงทุน
+              <Link href={`/investments?${params}#investment-${encodeURIComponent(plan.id)}`} aria-label={t(`บันทึกเงินลงทุน ${plan.name}`, `Record investment ${plan.name}`)} className="flex min-h-11 items-center font-medium text-primary">
+                {t('บันทึกเงินลงทุน', 'Record investment')}
               </Link>
             )}
-            <Link href={`/investments#investment-${encodeURIComponent(plan.id)}`} aria-label={`จัดการแผนลงทุน ${plan.name}`} className="flex min-h-11 items-center text-primary">
-              จัดการแผนลงทุน
+            <Link href={`/investments#investment-${encodeURIComponent(plan.id)}`} aria-label={t(`จัดการแผนลงทุน ${plan.name}`, `Manage investment plan ${plan.name}`)} className="flex min-h-11 items-center text-primary">
+              {t('จัดการแผนลงทุน', 'Manage plan')}
             </Link>
           </div>
         </div>
@@ -139,7 +148,7 @@ export default function RecurringPage() {
     const selectedMonth = new URLSearchParams(window.location.search).get('month');
     if (selectedMonth === null) return;
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(selectedMonth) || Number(selectedMonth.slice(0, 4)) === 0) {
-      notifyLoadFailed('เดือนที่เลือก', new Error('รูปแบบเดือนไม่ถูกต้อง'));
+      notifyLoadFailed(t('เดือนที่เลือก', 'selected month'), new Error(t('รูปแบบเดือนไม่ถูกต้อง', 'Invalid month format')));
       return;
     }
     setYear(Number(selectedMonth.slice(0, 4)));
@@ -149,11 +158,11 @@ export default function RecurringPage() {
   const loadRecurring = () =>
     fetchRecurring()
       .then(setItems)
-      .catch((error: unknown) => notifyLoadFailed('รายการประจำ', error));
+      .catch((error: unknown) => notifyLoadFailed(t('รายการประจำ', 'recurring items'), error));
   const loadDebts = () =>
     fetchDebts()
       .then(setDebts)
-      .catch((error: unknown) => notifyLoadFailed('หนี้', error));
+      .catch((error: unknown) => notifyLoadFailed(t('หนี้', 'debts'), error));
 
   useEffect(() => {
     Promise.all([
@@ -165,7 +174,7 @@ export default function RecurringPage() {
         })
         .catch((error: unknown) => {
           setSourcesStatus('error');
-          notifyLoadFailed('วิธีจ่าย', error);
+          notifyLoadFailed(t('วิธีจ่าย', 'payment methods'), error);
         }),
       loadDebts(),
       Promise.all([fetchInvestmentPlans(), fetchTransactions()])
@@ -178,7 +187,7 @@ export default function RecurringPage() {
         })
         .catch((error: unknown) => {
           setInvestmentError(true);
-          notifyLoadFailed('แผนลงทุน', error);
+          notifyLoadFailed(t('แผนลงทุน', 'investment plans'), error);
         }),
     ]).finally(() => setIsLoading(false));
   }, []);
@@ -285,7 +294,7 @@ export default function RecurringPage() {
       setYear(Number(saved.nextDueDate.slice(0, 4)));
       setMonth(Number(saved.nextDueDate.slice(5, 7)));
       setSelectedDate(null);
-      notifySaved(editing ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มรายการประจำแล้ว', saved.name);
+      notifySaved(editing ? t('บันทึกการแก้ไขแล้ว', 'Changes saved') : t('เพิ่มรายการประจำแล้ว', 'Recurring item added'), saved.name);
       return true;
     } catch (error: unknown) {
       notifySaveFailed(error);
@@ -299,7 +308,7 @@ export default function RecurringPage() {
     try {
       await deleteRecurring(item);
       setItems((current) => current.filter((i) => i.id !== item.id));
-      notifySaved('ลบรายการแล้ว', item.name);
+      notifySaved(t('ลบรายการแล้ว', 'Item deleted'), item.name);
       setIsOpen(false);
     } catch (error: unknown) {
       notifySaveFailed(error);
@@ -314,7 +323,7 @@ export default function RecurringPage() {
   async function pay(item: Stored<RecurringItem>, due: string) {
     const saved = await payRecurring(item, due);
     setItems((current) => current.map((i) => (i.id === saved.id ? saved : i)));
-    notifySaved(`ชำระ ${item.name} แล้ว`, formatTHB(item.amountSatang));
+    notifySaved(t(`ชำระ ${item.name} แล้ว`, `Paid ${item.name}`), formatTHB(item.amountSatang));
   }
 
   /** ชำระหนี้หนึ่งงวดจากลิสต์นี้ — ยอดขั้นต่ำ หรือยอดปิดหนี้หากน้อยกว่า */
@@ -323,8 +332,8 @@ export default function RecurringPage() {
     const { debt: saved, payment } = await payDebtInstallment(debt, { amountSatang });
     setDebts((current) => current.map((d) => (d.id === saved.id ? saved : d)));
     notifySaved(
-      `ชำระ ${debt.name} แล้ว`,
-      `${formatTHB(payment.amountSatang)} · ดอกเบี้ย ${formatTHB(payment.interestSatang ?? 0)} · ตัดต้น ${formatTHB(payment.principalSatang ?? 0)}${saved.outstandingSatang === 0 ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
+      t(`ชำระ ${debt.name} แล้ว`, `Paid ${debt.name}`),
+      `${formatTHB(payment.amountSatang)} · ${t('ดอกเบี้ย', 'Interest')} ${formatTHB(payment.interestSatang ?? 0)} · ${t('ตัดต้น', 'Principal')} ${formatTHB(payment.principalSatang ?? 0)}${saved.outstandingSatang === 0 ? t(' · ผ่อนครบทุกงวดแล้ว', ' · Fully paid off') : ''}`,
     );
   }
 
@@ -345,7 +354,7 @@ export default function RecurringPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">รายการประจำ</h1>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('รายการประจำ', 'Recurring')}</h1>
       <SectionTabs />
 
       <Card shadow="none" className={CARD}>
@@ -354,7 +363,7 @@ export default function RecurringPage() {
             <Button
               isIconOnly
               variant="light"
-              aria-label={isPickerOpen ? 'ปีก่อนหน้า' : 'เดือนก่อนหน้า'}
+              aria-label={isPickerOpen ? t('ปีก่อนหน้า', 'Previous year') : t('เดือนก่อนหน้า', 'Previous month')}
               className="size-11 shrink-0"
               onPress={() => isPickerOpen ? moveYear(-1) : moveMonth(-1)}
             >
@@ -365,7 +374,7 @@ export default function RecurringPage() {
 
             <button
               type="button"
-              aria-label={isPickerOpen ? `ปิดตัวเลือกเดือน ปี ${year + 543}` : undefined}
+              aria-label={isPickerOpen ? t(`ปิดตัวเลือกเดือน ปี ${displayYear(year)}`, `Close month picker, ${displayYear(year)}`) : undefined}
               aria-expanded={isPickerOpen}
               aria-controls="recurring-months"
               onClick={() => setIsPickerOpen((open) => !open)}
@@ -384,7 +393,7 @@ export default function RecurringPage() {
                   <path d="M8 3v4M16 3v4M3 10h18" strokeLinecap="round" />
                 </svg>
               )}
-              <span>{isPickerOpen ? year + 543 : formatMonthYear(new Date(Date.UTC(year, month - 1, 1)))}</span>
+              <span>{isPickerOpen ? displayYear(year) : formatMonthYear(new Date(Date.UTC(year, month - 1, 1)))}</span>
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -400,7 +409,7 @@ export default function RecurringPage() {
             <Button
               isIconOnly
               variant="light"
-              aria-label={isPickerOpen ? 'ปีถัดไป' : 'เดือนถัดไป'}
+              aria-label={isPickerOpen ? t('ปีถัดไป', 'Next year') : t('เดือนถัดไป', 'Next month')}
               className="size-11 shrink-0"
               onPress={() => isPickerOpen ? moveYear(1) : moveMonth(1)}
             >
@@ -413,7 +422,7 @@ export default function RecurringPage() {
           {isPickerOpen && (
             <div id="recurring-months" className="border-t border-border p-4">
               <div className="grid grid-cols-3 gap-1">
-                {MONTH_SHORT.map((label, i) => {
+                {monthShortNames().map((label, i) => {
                   const m = i + 1;
                   const isSelected = m === month;
                   const hasItems = monthsWithItems.has(`${year}-${pad(m)}`);
@@ -421,7 +430,7 @@ export default function RecurringPage() {
                     <button
                       key={label}
                       type="button"
-                      aria-label={`${label} ${year + 543}`}
+                      aria-label={`${label} ${displayYear(year)}`}
                       aria-pressed={isSelected}
                       onClick={() => {
                         setMonth(m);
@@ -441,10 +450,10 @@ export default function RecurringPage() {
             </div>
           )}
 
-          <div hidden={isPickerOpen} className="overflow-x-auto border-t border-border px-2 py-3" aria-label="ปฏิทินวันครบกำหนด">
+          <div hidden={isPickerOpen} className="overflow-x-auto border-t border-border px-2 py-3" aria-label={t('ปฏิทินวันครบกำหนด', 'Due date calendar')}>
             <div className="mx-auto min-w-[315px] max-w-lg">
               <div className="grid grid-cols-7 text-center text-xs text-muted" aria-hidden="true">
-                {WEEKDAYS.map((day) => <span key={day}>{day}</span>)}
+                {weekdays().map((day) => <span key={day}>{day}</span>)}
               </div>
               <div className="grid grid-cols-7">
                 {monthMatrix(year, month).flat().map((day, index) => {
@@ -455,7 +464,7 @@ export default function RecurringPage() {
                     <button
                       key={date}
                       type="button"
-                      aria-label={`${formatFullDate(date)}${count ? ` · ${count} รายการในวันนี้` : ''}`}
+                      aria-label={`${formatFullDate(date)}${count ? t(` · ${count} รายการในวันนี้`, ` · ${count} ${count === 1 ? 'item' : 'items'} on this day`) : ''}`}
                       aria-pressed={selectedDate === date}
                       aria-current={date === today ? 'date' : undefined}
                       onClick={() => setSelectedDate((current) => current === date ? null : date)}
@@ -480,38 +489,38 @@ export default function RecurringPage() {
 
       <Card shadow="none" className={CARD}>
         <CardBody className="gap-1 p-4">
-          <span className="text-xs text-muted">ยอดที่ต้องจ่ายในเดือนนี้</span>
+          <span className="text-xs text-muted">{t('ยอดที่ต้องจ่ายในเดือนนี้', 'Due this month')}</span>
           <span className="text-2xl font-semibold tabular-nums">
-            {isLoading ? 'กำลังโหลด...' : formatTHB(dueTotal)}
+            {isLoading ? t('กำลังโหลด...', 'Loading...') : formatTHB(dueTotal)}
           </span>
           <span className="text-xs text-muted">
             {isLoading
-              ? 'กำลังโหลดรายการ...'
-              : `${monthRows.length - paidCount} รายการ${paidCount > 0 ? ` · จ่ายแล้ว ${paidCount}` : ''}`}
+              ? t('กำลังโหลดรายการ...', 'Loading items...')
+              : `${t(`${monthRows.length - paidCount} รายการ`, `${monthRows.length - paidCount} ${monthRows.length - paidCount === 1 ? 'item' : 'items'}`)}${paidCount > 0 ? t(` · จ่ายแล้ว ${paidCount}`, ` · ${paidCount} paid`) : ''}`}
           </span>
         </CardBody>
       </Card>
 
-      {investmentError && <p role="alert" className="text-sm text-danger">โหลดแผนลงทุนไม่สำเร็จ กรุณารีเฟรชเพื่อลองอีกครั้ง</p>}
+      {investmentError && <p role="alert" className="text-sm text-danger">{t('โหลดแผนลงทุนไม่สำเร็จ กรุณารีเฟรชเพื่อลองอีกครั้ง', 'Could not load investment plans. Refresh to try again.')}</p>}
       {!investmentError && investments.length > 0 && (
-        <p className="text-xs text-muted">เป้าหมายลงทุนแสดงแยกจากยอดที่ต้องจ่าย และไม่ถือเป็นรายการบังคับชำระ</p>
+        <p className="text-xs text-muted">{t('เป้าหมายลงทุนแสดงแยกจากยอดที่ต้องจ่าย และไม่ถือเป็นรายการบังคับชำระ', 'Investment targets are shown separately and are not required payments')}</p>
       )}
 
       {selectedDate && (
         <div className="flex min-h-11 items-center justify-between gap-2">
-          <span className="text-sm text-muted">{isPickerOpen ? 'กรองตามวันที่' : formatFullDate(selectedDate)}</span>
+          <span className="text-sm text-muted">{isPickerOpen ? t('กรองตามวันที่', 'Filtered by date') : formatFullDate(selectedDate)}</span>
           <Button size="sm" variant="light" className="min-h-11" onPress={() => setSelectedDate(null)}>
-            แสดงทั้งเดือน
+            {t('แสดงทั้งเดือน', 'Show whole month')}
           </Button>
         </div>
       )}
 
-      <section className="flex flex-col gap-3" aria-label="รายการครบกำหนด">
+      <section className="flex flex-col gap-3" aria-label={t('รายการครบกำหนด', 'Due items')}>
         {isLoading ? (
-          <p role="status" className="text-sm text-muted">กำลังโหลดรายการ...</p>
+          <p role="status" className="text-sm text-muted">{t('กำลังโหลดรายการ...', 'Loading items...')}</p>
         ) : visible.length === 0 ? (
           <p className="text-sm text-muted">
-            {selectedDate ? 'ไม่มีรายการครบกำหนดในวันที่เลือก' : 'ไม่มีรายการที่ต้องจ่ายในเดือนนี้'}
+            {selectedDate ? t('ไม่มีรายการครบกำหนดในวันที่เลือก', 'Nothing due on this date') : t('ไม่มีรายการที่ต้องจ่ายในเดือนนี้', 'Nothing to pay this month')}
           </p>
         ) : (
           visible.map((row) => {
@@ -532,9 +541,9 @@ export default function RecurringPage() {
             const kindLabel = isDebt ? DEBT_KIND_LABEL[row.debt.kind] : CYCLE_LABEL[row.item.cycle];
             const amountSatang = isDebt ? row.debt.minPaymentSatang : row.item.amountSatang;
             const amountNote = isDebt
-              ? `คงเหลือ ${formatTHB(row.debt.outstandingSatang)}`
+              ? t(`คงเหลือ ${formatTHB(row.debt.outstandingSatang)}`, `${formatTHB(row.debt.outstandingSatang)} left`)
               : row.item.cycle === 'yearly'
-                ? `~${formatTHB(perMonth(row.item))}/เดือน`
+                ? t(`~${formatTHB(perMonth(row.item))}/เดือน`, `~${formatTHB(perMonth(row.item))}/month`)
                 : '';
             const method =
               !isDebt && row.item.paymentMethodId ? methodById.get(row.item.paymentMethodId) : undefined;
@@ -557,17 +566,17 @@ export default function RecurringPage() {
                         <span>{kindLabel}</span>
                         {isDebt && (
                           <Chip size="sm" variant="flat" className="h-5 text-[10px]">
-                            หนี้
+                            {t('หนี้', 'Debt')}
                           </Chip>
                         )}
                         {!isDebt && row.item.autoPay && (
                           <Chip size="sm" variant="flat" className="h-5 text-[10px]">
-                            ตัดอัตโนมัติ
+                            {t('ตัดอัตโนมัติ', 'Auto-pay')}
                           </Chip>
                         )}
                         {paid && (
                           <Chip size="sm" color="success" variant="flat" className="h-5 text-[10px]">
-                            จ่ายแล้ว
+                            {t('จ่ายแล้ว', 'Paid')}
                           </Chip>
                         )}
                       </span>
@@ -581,7 +590,7 @@ export default function RecurringPage() {
                   <div className="flex flex-col gap-2 border-t border-border pt-3 text-xs">
                     {method && (
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-muted">{!isDebt && row.item.autoPay ? 'ตัดจาก' : 'จ่ายด้วย'}</span>
+                        <span className="text-muted">{!isDebt && row.item.autoPay ? t('ตัดจาก', 'Charged to') : t('จ่ายด้วย', 'Pay with')}</span>
                         <span className="flex items-center gap-2 text-right">
                           {method.bankCode && (
                             <span
@@ -589,16 +598,16 @@ export default function RecurringPage() {
                               style={{ backgroundColor: PAY_TO_BY_CODE.get(method.bankCode)?.color }}
                             />
                           )}
-                          <span className="text-ink">{method.name}</span>
+                          <span className="text-ink">{displayName(method.name)}</span>
                           {method.detail && <span className="text-muted">({maskDetail(method.detail)})</span>}
                         </span>
                       </div>
                     )}
 
                     <span className="text-muted">
-                      ครบกำหนด {formatDay(due)}
+                      {t('ครบกำหนด', 'Due')} {formatDay(due)}
                       {!paid && !skipped && ` · ${dueLabel(daysUntil(due, today))}`}
-                      {skipped && ` · งวดที่ต้องชำระคือ ${formatFullDate(row.type === 'debt' ? row.debt.dueDate : row.item.nextDueDate)}`}
+                      {skipped && ` · ${t('งวดที่ต้องชำระคือ', 'Payment due is')} ${formatFullDate(row.type === 'debt' ? row.debt.dueDate : row.item.nextDueDate)}`}
                     </span>
 
                     {/* กดแล้วเลื่อนไปรอบถัดไปทันที — กัน event ไม่ให้ทะลุไปเปิดฟอร์มแก้ไขของการ์ด */}
@@ -618,11 +627,11 @@ export default function RecurringPage() {
                         onValueChange={() => void payRow(row)}
                         classNames={{ label: 'text-xs text-ink' }}
                       >
-                        {paid ? 'จ่ายแล้ว' : 'ชำระแล้ว'}
+                        {paid ? t('จ่ายแล้ว', 'Paid') : t('ชำระแล้ว', 'Mark paid')}
                       </Checkbox>
                       {isDebt && (
                         <Link href="/transactions/debts" className="flex min-h-11 items-center text-xs text-muted">
-                          จัดการในหนี้
+                          {t('จัดการในหนี้', 'Manage in Debts')}
                         </Link>
                       )}
                     </div>
@@ -635,8 +644,8 @@ export default function RecurringPage() {
       </section>
 
       {!isLoading && !selectedDate && unscheduledInvestments.length > 0 && (
-        <section className="flex flex-col gap-3" aria-label="แผนลงทุนที่ยังไม่ได้ตั้งวัน">
-          <h2 className="text-sm font-medium text-muted">แผนลงทุนที่ยังไม่ได้ตั้งวัน</h2>
+        <section className="flex flex-col gap-3" aria-label={t('แผนลงทุนที่ยังไม่ได้ตั้งวัน', 'Investment plans without a day')}>
+          <h2 className="text-sm font-medium text-muted">{t('แผนลงทุนที่ยังไม่ได้ตั้งวัน', 'Investment plans without a day')}</h2>
           {unscheduledInvestments.map((plan) => (
             <InvestmentCard key={plan.id} plan={plan} contributions={contributionsFor(plan)} isFuture={isFuture} />
           ))}
@@ -661,7 +670,7 @@ export default function RecurringPage() {
           >
             <path d="M12 5v14M5 12h14" />
           </svg>
-          เพิ่มรายการประจำ
+          {t('เพิ่มรายการประจำ', 'Add recurring item')}
         </Button>
       </div>
 

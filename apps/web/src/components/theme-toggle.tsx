@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { th } from '@/i18n/th';
+import { messages } from '@/i18n/messages';
 
 const STORAGE_KEY = 'theme';
 
@@ -24,7 +24,7 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      aria-label={dark ? th.theme.light : th.theme.dark}
+      aria-label={dark ? messages.theme.light : messages.theme.dark}
       className="flex size-11 items-center justify-center rounded-lg text-muted transition-colors hover:bg-black/5 dark:hover:bg-white/10"
     >
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">

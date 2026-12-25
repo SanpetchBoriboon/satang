@@ -23,6 +23,7 @@ import {
 } from '@/lib/finance';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
 import { CategoryFields, useExpenseCategories } from '@/components/category-fields';
+import { displayName, t } from '@/i18n';
 
 const KINDS: DebtKind[] = ['credit-card', 'loan', 'installment'];
 
@@ -91,25 +92,25 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
 
   const amountError = (value: string, satang: number | null) =>
     !value.trim()
-      ? 'กรอกจำนวนเงิน'
+      ? t('กรอกจำนวนเงิน', 'Enter an amount')
       : satang === null
-        ? 'ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง'
+        ? t('ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง', 'Numbers only, up to 2 decimal places')
         : satang <= 0
-          ? 'จำนวนเงินต้องมากกว่า 0'
+          ? t('จำนวนเงินต้องมากกว่า 0', 'Amount must be greater than 0')
           : undefined;
 
   const outstandingError =
     amountError(outstanding, outstandingSatang) ??
     (outstandingSatang !== null && limitSatang !== null && outstandingSatang > limitSatang
-      ? 'ยอดคงเหลือต้องไม่เกินวงเงิน/ยอดตั้งต้น'
+      ? t('ยอดคงเหลือต้องไม่เกินวงเงิน/ยอดตั้งต้น', 'Balance cannot exceed the limit/original amount')
       : undefined);
   const limitError = amountError(limit, limitSatang);
   const installmentError = amountError(installment, installmentSatang);
   const annualRateError =
     annualInterestRateBps === null
-      ? 'ใส่เปอร์เซ็นต์ไม่เกิน 2 ตำแหน่ง'
+      ? t('ใส่เปอร์เซ็นต์ไม่เกิน 2 ตำแหน่ง', 'Percentage with up to 2 decimal places')
       : annualInterestRateBps > 100_000
-        ? 'อัตราดอกเบี้ยต้องไม่เกิน 1,000%'
+        ? t('อัตราดอกเบี้ยต้องไม่เกิน 1,000%', 'Interest rate cannot exceed 1,000%')
         : undefined;
   const installmentProgressError =
     !tracksInstallments
@@ -117,15 +118,15 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
       : installmentsTotalCount === null ||
           installmentsTotalCount < 1 ||
           installmentsTotalCount > 600
-        ? 'ระบุจำนวนงวดทั้งหมดตั้งแต่ 1 ถึง 600'
+        ? t('ระบุจำนวนงวดทั้งหมดตั้งแต่ 1 ถึง 600', 'Enter total payments from 1 to 600')
         : installmentsPaid.trim() !== '' &&
             (installmentsPaidCount === null ||
               installmentsPaidCount < 0 ||
               installmentsPaidCount > installmentsTotalCount)
-          ? 'งวดที่ชำระแล้วต้องเป็นจำนวนเต็มและไม่เกินจำนวนงวดทั้งหมด'
+          ? t('งวดที่ชำระแล้วต้องเป็นจำนวนเต็มและไม่เกินจำนวนงวดทั้งหมด', 'Paid must be a whole number, no more than the total')
         : undefined;
-  const nameError = name.trim() ? undefined : 'กรอกชื่อหนี้';
-  const dateError = dueDate ? undefined : 'เลือกวันครบกำหนด';
+  const nameError = name.trim() ? undefined : t('กรอกชื่อหนี้', 'Enter a debt name');
+  const dateError = dueDate ? undefined : t('เลือกวันครบกำหนด', 'Choose a due date');
 
   function close() {
     onClose();
@@ -183,10 +184,10 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
     <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg" scrollBehavior="inside">
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
-          <ModalHeader className="text-lg">{initial ? 'แก้ไขหนี้' : 'เพิ่มหนี้'}</ModalHeader>
+          <ModalHeader className="text-lg">{initial ? t('แก้ไขหนี้', 'Edit debt') : t('เพิ่มหนี้', 'Add debt')}</ModalHeader>
           <ModalBody className="gap-5">
             <Input
-              label="ชื่อหนี้"
+              label={t('ชื่อหนี้', 'Debt name')}
               isRequired
               autoComplete="off"
               value={name}
@@ -205,7 +206,7 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
 
             <Select
               popoverProps={MODAL_SELECT_POPOVER}
-              label="ประเภทหนี้"
+              label={t('ประเภทหนี้', 'Debt type')}
               selectedKeys={[kind]}
               onSelectionChange={(keys) => {
                 const next = Array.from(keys)[0] as DebtKind;
@@ -223,18 +224,18 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
 
             <Select
               popoverProps={MODAL_SELECT_POPOVER}
-              label="วิธีคิดดอกเบี้ย"
+              label={t('วิธีคิดดอกเบี้ย', 'Interest method')}
               selectedKeys={[interestMethod]}
               onSelectionChange={(keys) =>
                 setInterestMethod(String(Array.from(keys)[0]) as InterestMethod)
               }
             >
-              <SelectItem key="flat">อัตราคงที่ (Flat rate)</SelectItem>
-              <SelectItem key="reducing">ลดต้นลดดอก</SelectItem>
+              <SelectItem key="flat">{t('อัตราคงที่ (Flat rate)', 'Flat rate')}</SelectItem>
+              <SelectItem key="reducing">{t('ลดต้นลดดอก', 'Reducing balance')}</SelectItem>
             </Select>
 
             <Input
-              label="ยอดคงเหลือ"
+              label={t('ยอดคงเหลือ', 'Balance')}
               isRequired
               inputMode="decimal"
               autoComplete="off"
@@ -246,7 +247,7 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
             />
 
             <Input
-              label="วงเงิน / ยอดตั้งต้น"
+              label={t('วงเงิน / ยอดตั้งต้น', 'Limit / original amount')}
               isRequired
               inputMode="decimal"
               autoComplete="off"
@@ -258,7 +259,7 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
             />
 
             <Input
-              label="ผ่อนต่องวด"
+              label={t('ผ่อนต่องวด', 'Installment amount')}
               isRequired
               inputMode="decimal"
               autoComplete="off"
@@ -270,7 +271,7 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
             />
 
             <Input
-              label="ดอกเบี้ยต่อปี"
+              label={t('ดอกเบี้ยต่อปี', 'Annual interest')}
               isRequired
               inputMode="decimal"
               autoComplete="off"
@@ -281,37 +282,37 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
               errorMessage={submitted ? annualRateError : undefined}
               description={
                 interestMethod === 'flat'
-                  ? 'คิดดอกเบี้ยจากเงินต้นตั้งต้นตลอดระยะเวลาผ่อน'
-                  : 'คิดดอกเบี้ยรายเดือนจากยอดเงินต้นคงเหลือ'
+                  ? t('คิดดอกเบี้ยจากเงินต้นตั้งต้นตลอดระยะเวลาผ่อน', 'Interest on the original principal for the whole term')
+                  : t('คิดดอกเบี้ยรายเดือนจากยอดเงินต้นคงเหลือ', 'Monthly interest on the remaining principal')
               }
             />
 
             <div className="grid grid-cols-2 gap-3">
               <Input
-                label="ระยะเวลาทั้งหมด"
+                label={t('ระยะเวลาทั้งหมด', 'Total term')}
                 isRequired={tracksInstallments}
                 inputMode="numeric"
-                endContent={<span className="text-muted">เดือน</span>}
+                endContent={<span className="text-muted">{t('เดือน', 'mo')}</span>}
                 value={installmentsTotal}
                 onValueChange={setInstallmentsTotal}
                 isInvalid={submitted && Boolean(installmentProgressError)}
                 errorMessage={submitted ? installmentProgressError : undefined}
-                description="ระยะเวลาตามสัญญา"
+                description={t('ระยะเวลาตามสัญญา', 'Contract term')}
               />
               <Input
-                label="ชำระแล้ว"
+                label={t('ชำระแล้ว', 'Paid')}
                 inputMode="numeric"
-                endContent={<span className="text-muted">เดือน</span>}
+                endContent={<span className="text-muted">{t('เดือน', 'mo')}</span>}
                 value={installmentsPaid}
                 onValueChange={setInstallmentsPaid}
                 isInvalid={submitted && Boolean(installmentProgressError)}
                 errorMessage={submitted ? installmentProgressError : undefined}
-                description="เว้นว่างได้หากไม่ทราบจำนวนงวดที่ชำระแล้ว"
+                description={t('เว้นว่างได้หากไม่ทราบจำนวนงวดที่ชำระแล้ว', 'Leave blank if unknown')}
               />
             </div>
 
             <Input
-              label="วันครบกำหนดครั้งถัดไป"
+              label={t('วันครบกำหนดครั้งถัดไป', 'Next due date')}
               isRequired
               type="date"
               value={dueDate}
@@ -322,7 +323,7 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
 
             <Select
               popoverProps={MODAL_SELECT_POPOVER}
-              label="ชำระด้วย"
+              label={t('ชำระด้วย', 'Pay with')}
               isRequired
               selectedKeys={[bankCode]}
               onSelectionChange={(keys) => setBankCode(String(Array.from(keys)[0]))}
@@ -332,39 +333,39 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
                   return (
                     <span key={item.key} className="flex items-center gap-2">
                       <span className="size-2.5 rounded-full" style={{ backgroundColor: payTo?.color }} />
-                      {payTo?.name}
+                      {displayName(payTo?.name ?? '')}
                     </span>
                   );
                 })
               }
             >
               {/* ปลายทางแบ่งเป็น 2 กลุ่ม: ธนาคาร กับผู้ให้บริการจ่ายทีหลัง */}
-              <SelectSection title="ธนาคาร">
+              <SelectSection title={t('ธนาคาร', 'Banks')}>
                 {THAI_BANKS.map((bank) => (
-                  <SelectItem key={bank.code} textValue={bank.name}>
+                  <SelectItem key={bank.code} textValue={displayName(bank.name)}>
                     <span className="flex items-center gap-2">
                       <span className="size-2.5 rounded-full" style={{ backgroundColor: bank.color }} />
-                      {bank.name}
+                      {displayName(bank.name)}
                     </span>
                   </SelectItem>
                 ))}
               </SelectSection>
-              <SelectSection title="จ่ายทีหลัง">
+              <SelectSection title={t('จ่ายทีหลัง', 'Pay later')}>
                 {PAY_LATER.map((provider) => (
-                  <SelectItem key={provider.code} textValue={provider.name}>
+                  <SelectItem key={provider.code} textValue={displayName(provider.name)}>
                     <span className="flex items-center gap-2">
                       <span className="size-2.5 rounded-full" style={{ backgroundColor: provider.color }} />
-                      {provider.name}
+                      {displayName(provider.name)}
                     </span>
                   </SelectItem>
                 ))}
               </SelectSection>
-              <SelectSection title="ผู้ให้บริการผ่อนชำระ">
+              <SelectSection title={t('ผู้ให้บริการผ่อนชำระ', 'Installment providers')}>
                 {INSTALLMENT_PROVIDERS.map((provider) => (
-                  <SelectItem key={provider.code} textValue={provider.name}>
+                  <SelectItem key={provider.code} textValue={displayName(provider.name)}>
                     <span className="flex items-center gap-2">
                       <span className="size-2.5 rounded-full" style={{ backgroundColor: provider.color }} />
-                      {provider.name}
+                      {displayName(provider.name)}
                     </span>
                   </SelectItem>
                 ))}
@@ -373,10 +374,10 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
           </ModalBody>
           <ModalFooter>
             <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
-              ยกเลิก
+              {t('ยกเลิก', 'Cancel')}
             </Button>
             <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
-              บันทึก
+              {t('บันทึก', 'Save')}
             </Button>
           </ModalFooter>
         </form>

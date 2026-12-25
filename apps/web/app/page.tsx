@@ -1,5 +1,8 @@
+'use client';
+
 import Link from 'next/link';
 import Image from 'next/image';
+import { t } from '@/i18n';
 import { APP_NAME } from '@expense-planner/shared';
 import { AuthForm } from '@/components/auth-form';
 import { FeatureShowcase } from '@/components/feature-showcase';
@@ -14,17 +17,17 @@ export default function LandingPage() {
           <Image src={logo} alt="" width={36} height={36} className="size-9 shrink-0 rounded-xl object-cover" />
           {APP_NAME}
         </Link>
-        <nav aria-label="เมนูหน้าแนะนำ" className="hidden items-center gap-8 text-sm text-white/90 md:flex">
-          <a href="#features" className="flex min-h-11 items-center hover:text-white">ฟีเจอร์</a>
-          <a href="#about" className="flex min-h-11 items-center hover:text-white">เกี่ยวกับเรา</a>
+        <nav aria-label={t('เมนูหน้าแนะนำ', 'Landing page menu')} className="hidden items-center gap-8 text-sm text-white/90 md:flex">
+          <a href="#features" className="flex min-h-11 items-center hover:text-white">{t('ฟีเจอร์', 'Features')}</a>
+          <a href="#about" className="flex min-h-11 items-center hover:text-white">{t('เกี่ยวกับเรา', 'About us')}</a>
         </nav>
         <div className="flex shrink-0 items-center gap-1 sm:gap-3 [&_button]:text-white [&_button:hover]:bg-white/10">
           <ThemeToggle />
           <Link href="/login" className="flex min-h-11 items-center rounded-full border border-white/70 px-4 text-sm font-medium transition-colors hover:bg-white hover:text-[#173b3b] lg:hidden">
-            เข้าสู่ระบบ
+            {t('เข้าสู่ระบบ', 'Sign in')}
           </Link>
           <a href="#login" className="hidden min-h-11 items-center rounded-full border border-white/70 px-4 text-sm font-medium transition-colors hover:bg-white hover:text-[#173b3b] lg:flex">
-            เข้าสู่ระบบ
+            {t('เข้าสู่ระบบ', 'Sign in')}
           </a>
         </div>
       </header>
@@ -69,37 +72,39 @@ export default function LandingPage() {
           <div className="flex flex-1 flex-col items-center text-center lg:items-start lg:text-left">
             <p className="text-xs font-medium tracking-[0.2em] text-white/90">YOUR PERSONAL MONEY PLANNER</p>
             <h1 className="mt-5 max-w-4xl text-4xl font-semibold leading-[1.2] tracking-tight sm:text-6xl xl:text-7xl">
-              เรื่องเงินที่ชัดเจน<br />
-              เริ่มต้นได้ทุกวัน
+              {t('เรื่องเงินที่ชัดเจน', 'Clear money matters,')}<br />
+              {t('เริ่มต้นได้ทุกวัน', 'starting any day')}
             </h1>
             <p className="mt-6 max-w-xl text-sm leading-7 text-white/90 sm:text-base">
-              รวมรายรับ รายจ่าย งบประมาณ หนี้ และแผนลงทุนไว้ในที่เดียว
-              เพื่อให้คุณมองเห็นภาพรวมและวางแผนต่อได้ง่ายขึ้น
+              {t(
+                'รวมรายรับ รายจ่าย งบประมาณ หนี้ และแผนลงทุนไว้ในที่เดียว เพื่อให้คุณมองเห็นภาพรวมและวางแผนต่อได้ง่ายขึ้น',
+                'Income, expenses, budgets, debts and investment plans in one place, so you can see the whole picture and plan ahead more easily',
+              )}
             </p>
             <Link href="/login" className="mt-8 flex min-h-12 min-w-48 items-center justify-center rounded-full bg-white px-8 text-sm font-semibold text-[#173b3b] transition-colors hover:bg-[#e6eee8] lg:hidden">
-              เริ่มต้นใช้งาน <span aria-hidden="true" className="ml-3 text-lg">↗</span>
+              {t('เริ่มต้นใช้งาน', 'Get started')} <span aria-hidden="true" className="ml-3 text-lg">↗</span>
             </Link>
             <a href="#login" className="mt-8 hidden min-h-12 min-w-48 items-center justify-center rounded-full bg-white px-8 text-sm font-semibold text-[#173b3b] transition-colors hover:bg-[#e6eee8] lg:flex">
-              เริ่มต้นใช้งาน <span aria-hidden="true" className="ml-3 text-lg">↗</span>
+              {t('เริ่มต้นใช้งาน', 'Get started')} <span aria-hidden="true" className="ml-3 text-lg">↗</span>
             </a>
             <p className="mt-5 max-w-md text-xs leading-5 text-white/90">
-              ข้อมูลการเงินเก็บไว้กับบัญชีของคุณ เปิดดูได้จากทุกอุปกรณ์ที่เข้าสู่ระบบ
+              {t('ข้อมูลการเงินเก็บไว้กับบัญชีของคุณ เปิดดูได้จากทุกอุปกรณ์ที่เข้าสู่ระบบ', 'Your financial data is stored with your account and available on every device you sign in to')}
             </p>
           </div>
-          <section id="login" aria-label="เข้าสู่ระบบ" className="hidden w-full max-w-md shrink-0 scroll-mt-6 text-ink lg:block">
+          <section id="login" aria-label={t('เข้าสู่ระบบ', 'Sign in')} className="hidden w-full max-w-md shrink-0 scroll-mt-6 text-ink lg:block">
             <AuthForm mode="login" embedded />
           </section>
         </div>
         <a href="#features" className="mx-auto mb-6 flex min-h-11 items-center gap-2 text-xs text-white/90 hover:text-white">
-          สำรวจฟีเจอร์ <span aria-hidden="true">↓</span>
+          {t('สำรวจฟีเจอร์', 'Explore features')} <span aria-hidden="true">↓</span>
         </a>
       </div>
 
       <section id="features" aria-labelledby="features-heading" className="px-5 py-20 sm:px-8 sm:py-28 lg:px-12">
         <div className="text-center">
-          <span className="inline-block rounded-full bg-black/5 px-4 py-2 text-xs font-medium text-muted dark:bg-white/10">ทุกเรื่องเงินในที่เดียว</span>
+          <span className="inline-block rounded-full bg-black/5 px-4 py-2 text-xs font-medium text-muted dark:bg-white/10">{t('ทุกเรื่องเงินในที่เดียว', 'All your money in one place')}</span>
           <h2 id="features-heading" className="mt-5 text-3xl font-semibold leading-tight tracking-tight sm:text-5xl">
-            วางแผนการเงิน<br />ในแบบที่เป็นคุณ
+            {t('วางแผนการเงิน', 'Plan your money')}<br />{t('ในแบบที่เป็นคุณ', 'your own way')}
           </h2>
         </div>
         <FeatureShowcase />
@@ -108,12 +113,14 @@ export default function LandingPage() {
       <section id="about" aria-labelledby="about-heading" className="border-t border-border px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
         <div className="mx-auto grid max-w-screen-2xl gap-8 md:grid-cols-2 md:gap-16">
           <div>
-            <span className="inline-block rounded-full bg-black/5 px-4 py-2 text-xs font-medium text-muted dark:bg-white/10">เกี่ยวกับเรา</span>
-            <h2 id="about-heading" className="mt-5 text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">พื้นที่เล็ก ๆ<br />สำหรับทุกเป้าหมาย</h2>
+            <span className="inline-block rounded-full bg-black/5 px-4 py-2 text-xs font-medium text-muted dark:bg-white/10">{t('เกี่ยวกับเรา', 'About us')}</span>
+            <h2 id="about-heading" className="mt-5 text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">{t('พื้นที่เล็ก ๆ', 'A small space')}<br />{t('สำหรับทุกเป้าหมาย', 'for every goal')}</h2>
           </div>
           <p className="max-w-xl self-end text-base leading-8 text-muted">
-            ไม่ว่าคุณจะเริ่มจากการจดรายจ่าย วางแผนงบประมาณ หรือจัดการหนี้
-            เราอยากให้ทุกเรื่องเงินเป็นเรื่องที่เข้าใจง่าย และช่วยให้คุณก้าวต่อไปได้อย่างมั่นใจ
+            {t(
+              'ไม่ว่าคุณจะเริ่มจากการจดรายจ่าย วางแผนงบประมาณ หรือจัดการหนี้ เราอยากให้ทุกเรื่องเงินเป็นเรื่องที่เข้าใจง่าย และช่วยให้คุณก้าวต่อไปได้อย่างมั่นใจ',
+              'Whether you start by noting expenses, planning a budget or managing debt, we want money to be easy to understand and to help you move forward with confidence',
+            )}
           </p>
         </div>
       </section>
@@ -121,7 +128,7 @@ export default function LandingPage() {
 
       <footer className="flex flex-col gap-2 border-t border-border px-5 py-8 text-xs text-muted sm:flex-row sm:justify-between sm:px-8 lg:px-12">
         <span>{APP_NAME}</span>
-        <span>พื้นที่สำหรับวางแผนการเงินของคุณ</span>
+        <span>{t('พื้นที่สำหรับวางแผนการเงินของคุณ', 'A space for planning your money')}</span>
       </footer>
     </div>
   );

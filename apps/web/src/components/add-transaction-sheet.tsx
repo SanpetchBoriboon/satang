@@ -19,7 +19,8 @@ import type { Category, Transaction } from '@expense-planner/shared';
 import { deleteTransaction, fetchCategories, updateTransaction, type TransactionRow } from '@/lib/finance-api';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
-import { th } from '@/i18n/th';
+import { displayName, t } from '@/i18n';
+import { messages } from '@/i18n/messages';
 
 type Kind = 'expense' | 'income';
 
@@ -67,8 +68,8 @@ export function EditTransactionSheet({ transaction, onClose, onChanged }: {
       isOpen
       initial={transaction}
       onClose={onClose}
-      onSubmit={(tx) => write(() => updateTransaction(tx, transaction.version), 'บันทึกการแก้ไขแล้ว')}
-      onDelete={transaction.editable ? () => write(() => deleteTransaction(transaction), 'ลบรายการแล้ว') : undefined}
+      onSubmit={(tx) => write(() => updateTransaction(tx, transaction.version), t('บันทึกการแก้ไขแล้ว', 'Changes saved'))}
+      onDelete={transaction.editable ? () => write(() => deleteTransaction(transaction), t('ลบรายการแล้ว', 'Transaction deleted')) : undefined}
     />
   );
 }
@@ -98,7 +99,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
   useEffect(() => {
     fetchCategories()
       .then(setCategories)
-      .catch((error: unknown) => notifyLoadFailed(th.transaction.category, error));
+      .catch((error: unknown) => notifyLoadFailed(messages.transaction.category, error));
   }, []);
 
   useEffect(() => {
@@ -110,13 +111,13 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
 
   const amountSatang = parseTHB(amount);
   const amountError = !amount.trim()
-    ? th.transaction.amountRequired
+    ? messages.transaction.amountRequired
     : amountSatang === null
-      ? th.transaction.amountInvalid
+      ? messages.transaction.amountInvalid
       : amountSatang <= 0
-        ? th.transaction.amountPositive
+        ? messages.transaction.amountPositive
         : undefined;
-  const nameError = name.trim() ? undefined : th.transaction.nameRequired;
+  const nameError = name.trim() ? undefined : messages.transaction.nameRequired;
 
   function close() {
     setKind('expense');
@@ -163,18 +164,18 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
       <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg">
         <ModalContent>
           <ModalHeader className="flex-col gap-1 text-lg">
-            ลบรายการนี้?
+            {t('ลบรายการนี้?', 'Delete this transaction?')}
             <span className="text-sm font-normal text-muted">{initial.name}</span>
           </ModalHeader>
           <ModalBody>
-            <p className="text-sm text-muted">ลบแล้วกู้คืนไม่ได้</p>
+            <p className="text-sm text-muted">{t('ลบแล้วกู้คืนไม่ได้', 'This cannot be undone')}</p>
           </ModalBody>
           <ModalFooter>
             <Button variant="light" className="min-h-11" isDisabled={saving} onPress={() => setConfirming(false)}>
-              {th.common.cancel}
+              {messages.common.cancel}
             </Button>
             <Button color="danger" className="min-h-11" isLoading={saving} onPress={() => void handleDelete()}>
-              ลบรายการ
+              {t('ลบรายการ', 'Delete')}
             </Button>
           </ModalFooter>
         </ModalContent>
@@ -186,16 +187,16 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
     <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg" scrollBehavior="inside" hideCloseButton>
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
-          <Button isIconOnly type="button" variant="light" className="absolute right-2 top-2 z-10 min-h-11 min-w-11" aria-label={th.common.close} isDisabled={saving} onPress={close}>
+          <Button isIconOnly type="button" variant="light" className="absolute right-2 top-2 z-10 min-h-11 min-w-11" aria-label={messages.common.close} isDisabled={saving} onPress={close}>
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
               <path d="M6 6l12 12M18 6 6 18" strokeLinecap="round" />
             </svg>
           </Button>
-          <ModalHeader className="pr-16 text-lg">{initial ? 'แก้ไขรายการ' : th.transaction.add}</ModalHeader>
+          <ModalHeader className="pr-16 text-lg">{initial ? t('แก้ไขรายการ', 'Edit transaction') : messages.transaction.add}</ModalHeader>
           <ModalBody className="gap-5">
-            {locked && <p className="text-sm text-muted">รายการนี้มาจากการชำระหรือลงทุน แก้ได้เฉพาะหมวดหมู่</p>}
+            {locked && <p className="text-sm text-muted">{t('รายการนี้มาจากการชำระหรือลงทุน แก้ได้เฉพาะหมวดหมู่', 'From a payment or investment: only the category can be changed')}</p>}
             <RadioGroup
-              label={th.transaction.type}
+              label={messages.transaction.type}
               orientation="horizontal"
               value={kind}
               isDisabled={locked}
@@ -206,12 +207,12 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
                 setSubcategory(NO_SUB);
               }}
             >
-              <Radio value="expense">{th.transaction.expense}</Radio>
-              <Radio value="income">{th.transaction.income}</Radio>
+              <Radio value="expense">{messages.transaction.expense}</Radio>
+              <Radio value="income">{messages.transaction.income}</Radio>
             </RadioGroup>
 
             <Input
-              label={th.transaction.amount}
+              label={messages.transaction.amount}
               isRequired
               inputMode="decimal"
               autoComplete="off"
@@ -224,7 +225,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
             />
 
             <Input
-              label={th.transaction.name}
+              label={messages.transaction.name}
               isRequired
               autoComplete="off"
               value={name}
@@ -236,10 +237,10 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
 
             <Select
               popoverProps={MODAL_SELECT_POPOVER}
-              label={th.transaction.category}
+              label={messages.transaction.category}
               isInvalid={submitted && !category}
-              errorMessage={submitted && !category ? th.transaction.noCategories : undefined}
-              description={categories.length === 0 ? th.transaction.loadingCategories : undefined}
+              errorMessage={submitted && !category ? messages.transaction.noCategories : undefined}
+              description={categories.length === 0 ? messages.transaction.loadingCategories : undefined}
               selectedKeys={category ? [category] : []}
               isDisabled={topLevel[kind].length === 0}
               onSelectionChange={(keys) => {
@@ -249,7 +250,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
               }}
             >
               {topLevel[kind].map((item) => (
-                <SelectItem key={item}>{item}</SelectItem>
+                <SelectItem key={item} textValue={displayName(item)}>{displayName(item)}</SelectItem>
               ))}
             </Select>
 
@@ -257,29 +258,30 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
             {subs.length > 0 && (
               <Select
                 popoverProps={MODAL_SELECT_POPOVER}
-                label={th.transaction.subcategory}
+                label={messages.transaction.subcategory}
                 selectedKeys={[subcategory]}
                 onSelectionChange={(keys) => setSubcategory(String(Array.from(keys)[0]))}
               >
-                {[NO_SUB, ...subs.map((sub) => sub.name)].map((item) => (
-                  <SelectItem key={item}>{item === NO_SUB ? th.transaction.noSubcategory : item}</SelectItem>
-                ))}
+                {[NO_SUB, ...subs.map((sub) => sub.name)].map((item) => {
+                  const label = item === NO_SUB ? messages.transaction.noSubcategory : displayName(item);
+                  return <SelectItem key={item} textValue={label}>{label}</SelectItem>;
+                })}
               </Select>
             )}
 
-            <Input label={th.transaction.date} isRequired type="date" value={date} isDisabled={locked} onValueChange={setDate} />
+            <Input label={messages.transaction.date} isRequired type="date" value={date} isDisabled={locked} onValueChange={setDate} />
           </ModalBody>
           <ModalFooter>
             {onDelete && (
               <Button color="danger" variant="light" className="mr-auto min-h-11" isDisabled={saving} onPress={() => setConfirming(true)}>
-                ลบ
+                {t('ลบ', 'Delete')}
               </Button>
             )}
             <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
-              {th.common.cancel}
+              {messages.common.cancel}
             </Button>
             <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
-              {th.common.save}
+              {messages.common.save}
             </Button>
           </ModalFooter>
         </form>

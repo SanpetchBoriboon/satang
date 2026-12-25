@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Chip } from '@heroui/react';
+import { t } from '../i18n';
 
 export async function checkSystemStatus(): Promise<'online' | 'offline'> {
   try {
@@ -44,7 +45,7 @@ export function HealthCheck() {
   return (
     <span role="status">
       <Chip size="sm" color={status === 'online' ? 'success' : status === 'offline' ? 'danger' : 'default'} variant="flat">
-        {status === 'checking' ? 'กำลังตรวจสอบ' : status === 'online' ? 'ออนไลน์' : 'ออฟไลน์'}
+        {status === 'checking' ? t('กำลังตรวจสอบ', 'Checking') : status === 'online' ? t('ออนไลน์', 'Online') : t('ออฟไลน์', 'Offline')}
       </Chip>
     </span>
   );

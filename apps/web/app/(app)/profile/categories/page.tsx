@@ -7,6 +7,7 @@ import { BackLink } from '@/components/back-link';
 import { notifyLoadFailed } from '@/lib/toast';
 import { subCategoriesOf } from '@/lib/finance';
 import { fetchCategories, fetchTransactions } from '@/lib/finance-api';
+import { displayName, t } from '@/i18n';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
@@ -19,9 +20,9 @@ function Row({ cat, count, indent }: { cat: Category; count: number; indent?: bo
             indent ? 'opacity-60' : ''
           }`}
         />
-        <span className={`text-sm ${indent ? 'text-muted' : ''}`}>{cat.name}</span>
+        <span className={`text-sm ${indent ? 'text-muted' : ''}`}>{displayName(cat.name)}</span>
       </span>
-      <span className="text-xs text-muted">{count} รายการ</span>
+      <span className="text-xs text-muted">{t(`${count} รายการ`, `${count} ${count === 1 ? 'item' : 'items'}`)}</span>
     </div>
   );
 }
@@ -72,20 +73,20 @@ export default function CategoriesPage() {
     Promise.all([
       fetchCategories()
         .then(setCategories)
-        .catch((error: unknown) => notifyLoadFailed('หมวดหมู่', error)),
+        .catch((error: unknown) => notifyLoadFailed(t('หมวดหมู่', 'categories'), error)),
       fetchTransactions()
         .then(setTransactions)
-        .catch((error: unknown) => notifyLoadFailed('รายการ', error)),
+        .catch((error: unknown) => notifyLoadFailed(t('รายการ', 'transactions'), error)),
     ]).finally(() => setIsLoading(false));
   }, []);
 
   return (
     <div className="flex flex-col gap-6">
-      <BackLink href="/profile" label="โปรไฟล์" />
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">หมวดหมู่</h1>
-      {isLoading && <p role="status" className="text-sm text-muted">กำลังโหลดหมวดหมู่...</p>}
-      <CategoryList title="รายจ่าย" items={expense} transactions={transactions} />
-      <CategoryList title="รายรับ" items={income} transactions={transactions} />
+      <BackLink href="/profile" label={t('โปรไฟล์', 'Profile')} />
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('หมวดหมู่', 'Categories')}</h1>
+      {isLoading && <p role="status" className="text-sm text-muted">{t('กำลังโหลดหมวดหมู่...', 'Loading categories...')}</p>}
+      <CategoryList title={t('รายจ่าย', 'Expenses')} items={expense} transactions={transactions} />
+      <CategoryList title={t('รายรับ', 'Income')} items={income} transactions={transactions} />
     </div>
   );
 }

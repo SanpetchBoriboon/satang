@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { Button } from '@heroui/react';
-import { th } from '@/i18n/th';
+import { t } from '@/i18n';
+import { messages } from '@/i18n/messages';
 import { logout } from '@/lib/auth';
 
 export function SessionControl({ sidebar = false }: { sidebar?: boolean }) {
@@ -17,7 +18,7 @@ export function SessionControl({ sidebar = false }: { sidebar?: boolean }) {
       localStorage.removeItem('expense-planner:active-user');
       window.location.assign('/');
     } catch {
-      setError('ออกจากระบบไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อและลองใหม่');
+      setError(t('ออกจากระบบไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อและลองใหม่', 'Could not sign out. Check your connection and try again'));
       setBusy(false);
     }
   }
@@ -35,7 +36,7 @@ export function SessionControl({ sidebar = false }: { sidebar?: boolean }) {
             <path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10" />
           </svg>
         )}
-        {th.navigation.signOut}
+        {messages.navigation.signOut}
       </Button>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </>

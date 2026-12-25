@@ -27,6 +27,7 @@ import {
 } from '@/lib/finance';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
 import { deletePaymentMethod, fetchPaymentMethods, savePaymentMethod, type Stored } from '@/lib/finance-api';
+import { displayName, t } from '@/i18n';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
@@ -39,6 +40,17 @@ const PROVIDERS: Record<PaymentMethod['kind'], PayTo[]> = {
   transfer: [],
 };
 
+/** ชื่อเริ่มต้นที่บันทึกลงระบบเมื่อไม่มีธนาคาร — คงเป็นภาษาไทยเสมอ ไม่ตามภาษาหน้าจอ */
+const STORED_KIND_NAME: Record<PaymentMethod['kind'], string> = {
+  card: 'บัตรเครดิต',
+  account: 'ธนาคาร',
+  cash: 'เงินสด',
+  transfer: 'พร้อมเพย์',
+  paylater: 'Pay Later',
+};
+
+const methodName = ({ name }: PaymentMethod) => displayName(name);
+
 export default function PaymentMethodsPage() {
   const [sources, setSources] = useState<Stored<PaymentMethod>[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -48,7 +60,7 @@ export default function PaymentMethodsPage() {
   const load = () =>
     fetchPaymentMethods()
       .then(setSources)
-      .catch((error: unknown) => notifyLoadFailed('วิธีจ่าย', error));
+      .catch((error: unknown) => notifyLoadFailed(t('วิธีจ่าย', 'payment methods'), error));
 
   useEffect(() => {
     void load().finally(() => setIsLoading(false));
@@ -63,7 +75,7 @@ export default function PaymentMethodsPage() {
     try {
       const saved = await savePaymentMethod(method, editing?.version);
       setSources((current) => editing ? current.map((item) => (item.id === saved.id ? saved : item)) : [...current, saved]);
-      notifySaved(editing ? 'บันทึกการแก้ไขแล้ว' : 'เพิ่มวิธีจ่ายแล้ว', saved.name);
+      notifySaved(editing ? t('บันทึกการแก้ไขแล้ว', 'Changes saved') : t('เพิ่มวิธีจ่ายแล้ว', 'Payment method added'), methodName(saved));
       return true;
     } catch (error: unknown) {
       notifySaveFailed(error);
@@ -76,7 +88,7 @@ export default function PaymentMethodsPage() {
     try {
       await deletePaymentMethod(method);
       setSources((current) => current.filter((item) => item.id !== method.id));
-      notifySaved('ลบวิธีจ่ายแล้ว', method.name);
+      notifySaved(t('ลบวิธีจ่ายแล้ว', 'Payment method deleted'), methodName(method));
       setIsOpen(false);
     } catch (error: unknown) {
       notifySaveFailed(error);
@@ -86,9 +98,9 @@ export default function PaymentMethodsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <BackLink href="/profile" label="โปรไฟล์" />
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">วิธีจ่าย</h1>
-      {isLoading && <p role="status" className="text-sm text-muted">กำลังโหลดวิธีจ่าย...</p>}
+      <BackLink href="/profile" label={t('โปรไฟล์', 'Profile')} />
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('วิธีจ่าย', 'Payment methods')}</h1>
+      {isLoading && <p role="status" className="text-sm text-muted">{t('กำลังโหลดวิธีจ่าย...', 'Loading payment methods...')}</p>}
 
       {/* แยกกลุ่มตามชนิด — ชนิดที่ไม่มีรายการไม่ต้องแสดงหัวข้อ */}
       {PAYMENT_KIND_ORDER.map((kind) => {
@@ -104,7 +116,7 @@ export default function PaymentMethodsPage() {
                     key={method.id}
                     type="button"
                     onClick={() => open(method)}
-                    aria-label={`แก้ไข ${method.name}`}
+                    aria-label={t(`แก้ไข ${method.name}`, `Edit ${methodName(method)}`)}
                     className="flex min-h-11 items-center gap-2 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10"
                   >
                     {method.bankCode && (
@@ -114,7 +126,7 @@ export default function PaymentMethodsPage() {
                       />
                     )}
                     <span className="flex flex-col">
-                      <span className="text-sm font-medium">{method.name}</span>
+                      <span className="text-sm font-medium">{methodName(method)}</span>
                       {method.detail && <span className="text-xs text-muted">{maskDetail(method.detail)}</span>}
                     </span>
                   </button>
@@ -126,7 +138,7 @@ export default function PaymentMethodsPage() {
       })}
 
       <Button color="primary" className="min-h-11" isDisabled={isLoading} onPress={() => open(null)}>
-        เพิ่มวิธีจ่าย
+        {t('เพิ่มวิธีจ่าย', 'Add payment method')}
       </Button>
 
       <MethodSheet
@@ -154,7 +166,7 @@ interface SheetProps {
 
 /** ชื่อที่ใช้เมื่อผู้ใช้ไม่ตั้งชื่อเอง */
 const defaultName = (kind: PaymentMethod['kind'], bankCode?: string) =>
-  (bankCode && PAY_TO_BY_CODE.get(bankCode)?.name) || PAYMENT_KIND_LABEL[kind];
+  (bankCode && PAY_TO_BY_CODE.get(bankCode)?.name) || STORED_KIND_NAME[kind];
 
 function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProps) {
   // ชื่อที่ตั้งให้อัตโนมัติแสดงเป็นช่องว่าง เพื่อให้เปลี่ยนตามธนาคาร/ประเภทที่เลือกใหม่
@@ -169,7 +181,7 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
   /** true = กำลังโชว์ขั้นยืนยันลบ */
   const [confirming, setConfirming] = useState(false);
 
-  const detailError = detail.trim() ? undefined : 'กรอกรายละเอียด เช่น เลขท้ายบัญชี';
+  const detailError = detail.trim() ? undefined : t('กรอกรายละเอียด เช่น เลขท้ายบัญชี', 'Enter details, e.g. last account digits');
 
   /** ปลายทางที่เลือกได้ของชนิดนี้ — ว่าง = ไม่ต้องมีช่องให้เลือก */
   const providers = PROVIDERS[kind];
@@ -203,17 +215,20 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
       <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg">
         <ModalContent>
           <ModalHeader className="flex-col gap-1 text-lg">
-            ลบวิธีจ่ายนี้?
-            <span className="text-sm font-normal text-muted">{initial.name}</span>
+            {t('ลบวิธีจ่ายนี้?', 'Delete this payment method?')}
+            <span className="text-sm font-normal text-muted">{methodName(initial)}</span>
           </ModalHeader>
           <ModalBody>
             <p className="text-sm text-muted">
-              หากมีรายการประจำใช้วิธีจ่ายนี้อยู่ ต้องเปลี่ยนวิธีจ่ายของรายการนั้นก่อน — ประวัติการชำระยังอยู่
+              {t(
+                'หากมีรายการประจำใช้วิธีจ่ายนี้อยู่ ต้องเปลี่ยนวิธีจ่ายของรายการนั้นก่อน — ประวัติการชำระยังอยู่',
+                'If a recurring item uses this method, change that item first. Payment history is kept',
+              )}
             </p>
           </ModalBody>
           <ModalFooter>
             <Button variant="light" className="min-h-11" onPress={() => setConfirming(false)}>
-              ยกเลิก
+              {t('ยกเลิก', 'Cancel')}
             </Button>
             <Button
               color="danger"
@@ -223,7 +238,7 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
                 onDelete();
               }}
             >
-              ลบวิธีจ่าย
+              {t('ลบวิธีจ่าย', 'Delete method')}
             </Button>
           </ModalFooter>
         </ModalContent>
@@ -235,29 +250,29 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
     <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg" scrollBehavior="inside">
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
-          <ModalHeader className="text-lg">{initial ? 'แก้ไขวิธีจ่าย' : 'เพิ่มวิธีจ่าย'}</ModalHeader>
+          <ModalHeader className="text-lg">{initial ? t('แก้ไขวิธีจ่าย', 'Edit payment method') : t('เพิ่มวิธีจ่าย', 'Add payment method')}</ModalHeader>
           <ModalBody className="gap-4">
             <Input
-              label="ชื่อ (ไม่บังคับ)"
+              label={t('ชื่อ (ไม่บังคับ)', 'Name (optional)')}
               autoComplete="off"
               value={name}
               onValueChange={setName}
             />
 
             <Input
-              label="รายละเอียด"
+              label={t('รายละเอียด', 'Details')}
               isRequired
               autoComplete="off"
               value={detail}
               onValueChange={setDetail}
-              description="เลขบัญชีหรือบัตรจะเก็บเฉพาะ 4 ตัวท้าย ห้ามใส่ CVV"
+              description={t('เลขบัญชีหรือบัตรจะเก็บเฉพาะ 4 ตัวท้าย ห้ามใส่ CVV', 'Only the last 4 account/card digits are kept. Never enter a CVV')}
               isInvalid={submitted && Boolean(detailError)}
               errorMessage={submitted ? detailError : undefined}
             />
 
             <Select
               popoverProps={MODAL_SELECT_POPOVER}
-              label="ประเภท"
+              label={t('ประเภท', 'Type')}
               selectedKeys={[kind]}
               onSelectionChange={(keys) => {
                 const next = Array.from(keys)[0] as PaymentMethod['kind'];
@@ -274,7 +289,7 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
             {providers.length > 0 && (
               <Select
                 popoverProps={MODAL_SELECT_POPOVER}
-                label={kind === 'paylater' ? 'ผู้ให้บริการ' : 'ธนาคาร'}
+                label={kind === 'paylater' ? t('ผู้ให้บริการ', 'Provider') : t('ธนาคาร', 'Bank')}
                 isRequired
                 selectedKeys={[bankCode]}
                 onSelectionChange={(keys) => setBankCode(String(Array.from(keys)[0]))}
@@ -285,16 +300,16 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
                         className="size-2.5 rounded-full"
                         style={{ backgroundColor: PAY_TO_BY_CODE.get(String(item.key))?.color }}
                       />
-                      {PAY_TO_BY_CODE.get(String(item.key))?.name}
+                      {displayName(PAY_TO_BY_CODE.get(String(item.key))?.name ?? '')}
                     </span>
                   ))
                 }
               >
                 {providers.map((provider) => (
-                  <SelectItem key={provider.code} textValue={provider.name}>
+                  <SelectItem key={provider.code} textValue={displayName(provider.name)}>
                     <span className="flex items-center gap-2">
                       <span className="size-2.5 rounded-full" style={{ backgroundColor: provider.color }} />
-                      {provider.name}
+                      {displayName(provider.name)}
                     </span>
                   </SelectItem>
                 ))}
@@ -309,14 +324,14 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
                 className="mr-auto min-h-11"
                 onPress={() => setConfirming(true)}
               >
-                ลบ
+                {t('ลบ', 'Delete')}
               </Button>
             ) : null}
             <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
-              ยกเลิก
+              {t('ยกเลิก', 'Cancel')}
             </Button>
             <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
-              บันทึก
+              {t('บันทึก', 'Save')}
             </Button>
           </ModalFooter>
         </form>

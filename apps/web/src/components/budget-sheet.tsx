@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@heroui/react';
 import { bahtText, formatTHB, parseTHB } from '@expense-planner/shared';
 import type { Budget } from '@expense-planner/shared';
+import { displayName, t } from '@/i18n';
 
 interface Props {
   isOpen: boolean;
@@ -46,26 +47,26 @@ export function BudgetSheet({
   const [confirming, setConfirming] = useState(false);
 
   /** "อาหาร · กาแฟ" เมื่อตั้งงบให้หมวดย่อย, ไม่งั้นเป็นชื่อหมวดเดียว */
-  const label = parent ? `${parent} · ${category}` : category;
+  const label = parent ? `${displayName(parent)} · ${displayName(category)}` : displayName(category);
 
   const amountSatang = parseTHB(amount);
   /** คำใบ้เพดาน/พื้นที่ — โชว์ตลอดเพื่อให้รู้ก่อนพิมพ์ */
   const hint =
     maxSatang !== undefined
-      ? `งบหลักเหลือให้ตั้งได้อีก ${formatTHB(maxSatang)}`
+      ? t(`งบหลักเหลือให้ตั้งได้อีก ${formatTHB(maxSatang)}`, `${formatTHB(maxSatang)} left in main budget`)
       : minSatang !== undefined
-        ? `ต้องไม่ต่ำกว่าผลรวมงบย่อย ${formatTHB(minSatang)}`
+        ? t(`ต้องไม่ต่ำกว่าผลรวมงบย่อย ${formatTHB(minSatang)}`, `At least the subcategory total, ${formatTHB(minSatang)}`)
         : undefined;
   const amountError = !amount.trim()
-    ? 'กรอกจำนวนเงิน'
+    ? t('กรอกจำนวนเงิน', 'Enter an amount')
     : amountSatang === null
-      ? 'ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง'
+      ? t('ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง', 'Numbers only, up to 2 decimal places')
       : amountSatang <= 0
-        ? 'จำนวนเงินต้องมากกว่า 0'
+        ? t('จำนวนเงินต้องมากกว่า 0', 'Amount must be greater than 0')
         : maxSatang !== undefined && amountSatang > maxSatang
-          ? `เกินงบหลัก — ตั้งได้ไม่เกิน ${formatTHB(maxSatang)}`
+          ? t(`เกินงบหลัก — ตั้งได้ไม่เกิน ${formatTHB(maxSatang)}`, `Over main budget. Max ${formatTHB(maxSatang)}`)
           : minSatang !== undefined && amountSatang < minSatang
-            ? `ต่ำกว่าผลรวมงบย่อย ${formatTHB(minSatang)}`
+            ? t(`ต่ำกว่าผลรวมงบย่อย ${formatTHB(minSatang)}`, `Below subcategory total ${formatTHB(minSatang)}`)
             : undefined;
 
   function close() {
@@ -89,15 +90,15 @@ export function BudgetSheet({
       <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg">
         <ModalContent>
           <ModalHeader className="flex-col gap-1 text-lg">
-            ลบงบหมวดนี้?
+            {t('ลบงบหมวดนี้?', 'Delete this budget?')}
             <span className="text-sm font-normal text-muted">{label}</span>
           </ModalHeader>
           <ModalBody>
-            <p className="text-sm text-muted">ลบแล้วหมวดนี้จะกลับไปเป็น “ยังไม่ตั้งงบ” — รายการที่บันทึกไว้ไม่หาย</p>
+            <p className="text-sm text-muted">{t('ลบแล้วหมวดนี้จะกลับไปเป็น “ยังไม่ตั้งงบ” — รายการที่บันทึกไว้ไม่หาย', 'This category will have no budget. Recorded transactions are kept.')}</p>
           </ModalBody>
           <ModalFooter>
             <Button variant="light" className="min-h-11" onPress={() => setConfirming(false)}>
-              ยกเลิก
+              {t('ยกเลิก', 'Cancel')}
             </Button>
             <Button
               color="danger"
@@ -107,7 +108,7 @@ export function BudgetSheet({
                 onDelete();
               }}
             >
-              ลบงบ
+              {t('ลบงบ', 'Delete budget')}
             </Button>
           </ModalFooter>
         </ModalContent>
@@ -120,12 +121,12 @@ export function BudgetSheet({
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader className="flex-col gap-1 text-lg">
-            ตั้งงบรอบนี้
+            {t('ตั้งงบรอบนี้', 'Set this period’s budget')}
             <span className="text-sm font-normal text-muted">{label}</span>
           </ModalHeader>
           <ModalBody className="gap-5">
             <Input
-              label="งบรอบนี้"
+              label={t('งบรอบนี้', 'Budget this period')}
               isRequired
               autoFocus
               inputMode="decimal"
@@ -141,14 +142,14 @@ export function BudgetSheet({
           <ModalFooter>
             {onDelete && (
               <Button variant="light" color="danger" className="mr-auto min-h-11" onPress={() => setConfirming(true)}>
-                ลบงบ
+                {t('ลบงบ', 'Delete budget')}
               </Button>
             )}
             <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
-              ยกเลิก
+              {t('ยกเลิก', 'Cancel')}
             </Button>
             <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
-              บันทึก
+              {t('บันทึก', 'Save')}
             </Button>
           </ModalFooter>
         </form>

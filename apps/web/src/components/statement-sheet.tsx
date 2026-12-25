@@ -16,6 +16,7 @@ import { formatTHB, parseTHB, StatementSchema } from '@expense-planner/shared';
 import type { Debt, Statement } from '@expense-planner/shared';
 import { addMonths, todayISO } from '@/lib/date';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
+import { t } from '@/i18n';
 
 interface Props {
   isOpen: boolean;
@@ -35,9 +36,9 @@ function bahtText(satang: number): string {
 }
 
 function amountError(value: string, satang: number | null, label: string) {
-  if (!value.trim()) return `กรอก${label}`;
-  if (satang === null) return 'ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง';
-  if (satang <= 0) return `ยอด${label}ต้องมากกว่า 0`;
+  if (!value.trim()) return t(`กรอก${label}`, `Enter the ${label}`);
+  if (satang === null) return t('ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง', 'Numbers only, up to 2 decimal places');
+  if (satang <= 0) return t(`ยอด${label}ต้องมากกว่า 0`, `The ${label} must be greater than 0`);
   return undefined;
 }
 
@@ -56,25 +57,25 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
   const balanceSatang = parseTHB(balance);
   const minimumPaymentSatang = parseTHB(minimum);
   const paidSatang = parseTHB(paid);
-  const balanceError = amountError(balance, balanceSatang, 'ยอดใบแจ้งยอด');
-  const minimumError = amountError(minimum, minimumPaymentSatang, 'ยอดขั้นต่ำ');
+  const balanceError = amountError(balance, balanceSatang, t('ยอดใบแจ้งยอด', 'statement balance'));
+  const minimumError = amountError(minimum, minimumPaymentSatang, t('ยอดขั้นต่ำ', 'minimum payment'));
   const paidError = !paid.trim()
-    ? 'กรอกยอดที่ชำระแล้ว (ใส่ 0 หากยังไม่ได้ชำระ)'
+    ? t('กรอกยอดที่ชำระแล้ว (ใส่ 0 หากยังไม่ได้ชำระ)', 'Enter the amount paid (0 if unpaid)')
     : paidSatang === null
-      ? 'ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง'
+      ? t('ใส่ตัวเลขเท่านั้น ทศนิยมไม่เกิน 2 ตำแหน่ง', 'Numbers only, up to 2 decimal places')
       : paidSatang < 0
-        ? 'ยอดชำระแล้วต้องไม่ติดลบ'
+        ? t('ยอดชำระแล้วต้องไม่ติดลบ', 'Amount paid cannot be negative')
         : undefined;
   const dateError = !closingDate || !dueDate
-    ? 'เลือกวันปิดยอดและวันครบกำหนด'
+    ? t('เลือกวันปิดยอดและวันครบกำหนด', 'Choose the closing and due dates')
     : dueDate < closingDate
-      ? 'วันครบกำหนดต้องไม่ก่อนวันปิดยอด'
+      ? t('วันครบกำหนดต้องไม่ก่อนวันปิดยอด', 'Due date cannot be before the closing date')
       : undefined;
   const amountRelationError =
     balanceSatang !== null && minimumPaymentSatang !== null && minimumPaymentSatang > balanceSatang
-      ? 'ยอดขั้นต่ำต้องไม่เกินยอดใบแจ้งยอด'
+      ? t('ยอดขั้นต่ำต้องไม่เกินยอดใบแจ้งยอด', 'Minimum cannot exceed the statement balance')
       : balanceSatang !== null && paidSatang !== null && paidSatang > balanceSatang
-        ? 'ยอดที่ชำระแล้วต้องไม่เกินยอดใบแจ้งยอด'
+        ? t('ยอดที่ชำระแล้วต้องไม่เกินยอดใบแจ้งยอด', 'Amount paid cannot exceed the statement balance')
         : undefined;
 
   function close() {
@@ -118,15 +119,18 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
     return (
       <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()}>
         <ModalContent>
-          <ModalHeader>ลบใบแจ้งยอดนี้?</ModalHeader>
+          <ModalHeader>{t('ลบใบแจ้งยอดนี้?', 'Delete this statement?')}</ModalHeader>
           <ModalBody>
             <p className="text-sm text-muted">
-              ยอด {formatTHB(initial.balanceSatang)} ของรอบ {initial.cycleMonth} จะถูกลบถาวร
+              {t(
+                `ยอด ${formatTHB(initial.balanceSatang)} ของรอบ ${initial.cycleMonth} จะถูกลบถาวร`,
+                `${formatTHB(initial.balanceSatang)} for cycle ${initial.cycleMonth} will be permanently deleted`,
+              )}
             </p>
           </ModalBody>
           <ModalFooter>
             <Button variant="light" className="min-h-11" onPress={() => setConfirming(false)}>
-              ยกเลิก
+              {t('ยกเลิก', 'Cancel')}
             </Button>
             <Button
               color="danger"
@@ -136,7 +140,7 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
                 onDelete();
               }}
             >
-              ลบใบแจ้งยอด
+              {t('ลบใบแจ้งยอด', 'Delete statement')}
             </Button>
           </ModalFooter>
         </ModalContent>
@@ -148,11 +152,11 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
     <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg" scrollBehavior="inside">
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
-          <ModalHeader>{initial ? 'แก้ไขใบแจ้งยอด' : 'เพิ่มใบแจ้งยอด'}</ModalHeader>
+          <ModalHeader>{initial ? t('แก้ไขใบแจ้งยอด', 'Edit statement') : t('เพิ่มใบแจ้งยอด', 'Add statement')}</ModalHeader>
           <ModalBody className="gap-4">
             <Select
               popoverProps={MODAL_SELECT_POPOVER}
-              label="หนี้ / บัตร"
+              label={t('หนี้ / บัตร', 'Debt / card')}
               isRequired
               selectedKeys={debtId ? [debtId] : []}
               onSelectionChange={(keys) => setDebtId(String(Array.from(keys)[0] ?? ''))}
@@ -163,7 +167,7 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
             </Select>
 
             <Input
-              label="วันปิดยอด"
+              label={t('วันปิดยอด', 'Closing date')}
               isRequired
               type="date"
               value={closingDate}
@@ -172,7 +176,7 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
               errorMessage={submitted ? dateError : undefined}
             />
             <Input
-              label="วันครบกำหนดชำระ"
+              label={t('วันครบกำหนดชำระ', 'Payment due date')}
               isRequired
               type="date"
               value={dueDate}
@@ -181,7 +185,7 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
               errorMessage={submitted ? dateError : undefined}
             />
             <Input
-              label="ยอดใบแจ้งยอด"
+              label={t('ยอดใบแจ้งยอด', 'Statement balance')}
               isRequired
               inputMode="decimal"
               startContent={<span className="text-muted">฿</span>}
@@ -191,7 +195,7 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
               errorMessage={submitted ? balanceError ?? amountRelationError : undefined}
             />
             <Input
-              label="ยอดชำระขั้นต่ำ"
+              label={t('ยอดชำระขั้นต่ำ', 'Minimum payment')}
               isRequired
               inputMode="decimal"
               startContent={<span className="text-muted">฿</span>}
@@ -201,7 +205,7 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
               errorMessage={submitted ? minimumError ?? amountRelationError : undefined}
             />
             <Input
-              label="ยอดที่ชำระแล้ว"
+              label={t('ยอดที่ชำระแล้ว', 'Amount paid')}
               isRequired
               inputMode="decimal"
               startContent={<span className="text-muted">฿</span>}
@@ -209,7 +213,7 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
               onValueChange={setPaid}
               isInvalid={submitted && Boolean(paidError || amountRelationError)}
               errorMessage={submitted ? paidError ?? amountRelationError : undefined}
-              description="ใส่ 0 หากยังไม่ได้ชำระ"
+              description={t('ใส่ 0 หากยังไม่ได้ชำระ', 'Enter 0 if unpaid')}
             />
           </ModalBody>
           <ModalFooter>
@@ -220,14 +224,14 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
                 className="mr-auto min-h-11"
                 onPress={() => setConfirming(true)}
               >
-                ลบ
+                {t('ลบ', 'Delete')}
               </Button>
             )}
             <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
-              ยกเลิก
+              {t('ยกเลิก', 'Cancel')}
             </Button>
             <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
-              บันทึก
+              {t('บันทึก', 'Save')}
             </Button>
           </ModalFooter>
         </form>

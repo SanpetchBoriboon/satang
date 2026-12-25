@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Button, Card, CardBody, Input } from '@heroui/react';
 import { authRequest, googleLogin, LinkRequiredError, type AuthUser } from '@/lib/auth';
 import { getGoogleToken, googleEnabled, preloadGoogle } from '@/lib/google';
+import { t } from '@/i18n';
 
 export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register'; embedded?: boolean }) {
   const [name, setName] = useState('');
@@ -44,7 +45,7 @@ export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register
         setLinkToken(token);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่');
+      setError(cause instanceof Error ? cause.message : t('เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่', 'Could not sign in with Google. Please try again'));
     } finally {
       setBusy(false);
     }
@@ -58,7 +59,7 @@ export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register
     try {
       enter(await googleLogin(linkToken, password));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'เชื่อมบัญชีไม่สำเร็จ กรุณาลองใหม่');
+      setError(cause instanceof Error ? cause.message : t('เชื่อมบัญชีไม่สำเร็จ กรุณาลองใหม่', 'Could not link the account. Please try again'));
     } finally {
       setBusy(false);
     }
@@ -74,11 +75,11 @@ export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register
     event.preventDefault();
     setError('');
     if (registering && !name.trim()) {
-      setError('กรอกชื่อที่ใช้แสดง');
+      setError(t('กรอกชื่อที่ใช้แสดง', 'Enter a display name'));
       return;
     }
     if (registering && password !== confirm) {
-      setError('รหัสผ่านและรหัสผ่านยืนยันไม่ตรงกัน');
+      setError(t('รหัสผ่านและรหัสผ่านยืนยันไม่ตรงกัน', 'Password and confirmation do not match'));
       return;
     }
     try {
@@ -86,7 +87,7 @@ export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register
       const user = await authRequest(registering ? 'register' : 'login', registering ? { name: name.trim(), email, password } : { email, password });
       enter(user);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่');
+      setError(cause instanceof Error ? cause.message : t('เข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่', 'Could not sign in. Please try again'));
     } finally {
       setBusy(false);
     }
@@ -97,12 +98,12 @@ export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register
       <Card shadow="none" className="rounded-3xl border border-border bg-surface shadow-sm">
         <CardBody className="gap-6 p-6 sm:p-8">
           <div className="flex flex-col gap-1">
-            <Heading className="text-2xl font-semibold tracking-tight">เชื่อมกับบัญชีเดิม</Heading>
-            <p className="text-sm text-muted">อีเมล Google นี้มีบัญชีอยู่แล้ว ใส่รหัสผ่านเดิมครั้งเดียวเพื่อเชื่อมกัน ครั้งต่อไปเข้าด้วย Google ได้เลย</p>
+            <Heading className="text-2xl font-semibold tracking-tight">{t('เชื่อมกับบัญชีเดิม', 'Link your existing account')}</Heading>
+            <p className="text-sm text-muted">{t('อีเมล Google นี้มีบัญชีอยู่แล้ว ใส่รหัสผ่านเดิมครั้งเดียวเพื่อเชื่อมกัน ครั้งต่อไปเข้าด้วย Google ได้เลย', 'This Google email already has an account. Enter your password once to link them, then you can sign in with Google.')}</p>
           </div>
           <form className="flex flex-col gap-4" onSubmit={link}>
             <Input
-              label="รหัสผ่านเดิม"
+              label={t('รหัสผ่านเดิม', 'Current password')}
               type="password"
               autoComplete="current-password"
               isRequired
@@ -112,8 +113,8 @@ export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register
               onValueChange={setPassword}
             />
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-            <Button type="submit" color="primary" className="min-h-12 font-medium" isLoading={busy}>เชื่อมบัญชีและเข้าสู่ระบบ</Button>
-            <Button type="button" variant="light" className="min-h-11" isDisabled={busy} onPress={cancelLink}>ยกเลิก</Button>
+            <Button type="submit" color="primary" className="min-h-12 font-medium" isLoading={busy}>{t('เชื่อมบัญชีและเข้าสู่ระบบ', 'Link account and sign in')}</Button>
+            <Button type="button" variant="light" className="min-h-11" isDisabled={busy} onPress={cancelLink}>{t('ยกเลิก', 'Cancel')}</Button>
           </form>
         </CardBody>
       </Card>
@@ -124,15 +125,15 @@ export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register
     <Card shadow="none" className="rounded-3xl border border-border bg-surface shadow-sm">
       <CardBody className="gap-6 p-6 sm:p-8">
         <div className="flex flex-col gap-1">
-          <Heading className="text-2xl font-semibold tracking-tight">{registering ? 'สร้างบัญชี' : 'ยินดีต้อนรับกลับ'}</Heading>
+          <Heading className="text-2xl font-semibold tracking-tight">{registering ? t('สร้างบัญชี', 'Create account') : t('ยินดีต้อนรับกลับ', 'Welcome back')}</Heading>
           <p className="text-sm text-muted">
-            {registering ? 'เริ่มต้นวางแผนการเงินของคุณ' : 'เข้าสู่ระบบเพื่อดูภาพรวมการเงิน'}
+            {registering ? t('เริ่มต้นวางแผนการเงินของคุณ', 'Start planning your money') : t('เข้าสู่ระบบเพื่อดูภาพรวมการเงิน', 'Sign in to see your financial overview')}
           </p>
         </div>
         <form method="post" className="flex flex-col gap-4" onSubmit={submit} autoComplete="off">
           {registering && (
             <Input
-              label="ชื่อที่ใช้แสดง"
+              label={t('ชื่อที่ใช้แสดง', 'Display name')}
               autoComplete="off"
               isRequired
               isDisabled={busy}
@@ -141,7 +142,7 @@ export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register
             />
           )}
           <Input
-            label="อีเมล"
+            label={t('อีเมล', 'Email')}
             type="email"
             inputMode="email"
             autoComplete="off"
@@ -151,7 +152,7 @@ export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register
             onValueChange={setEmail}
           />
           <Input
-            label="รหัสผ่าน"
+            label={t('รหัสผ่าน', 'Password')}
             type="password"
             autoComplete={registering ? 'new-password' : 'current-password'}
             isRequired
@@ -162,7 +163,7 @@ export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register
           />
           {registering && (
             <Input
-              label="ยืนยันรหัสผ่าน"
+              label={t('ยืนยันรหัสผ่าน', 'Confirm password')}
               type="password"
               autoComplete="new-password"
               isRequired
@@ -173,7 +174,7 @@ export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register
           )}
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           <Button type="submit" color="primary" className="min-h-12 font-medium" isDisabled={busy || !ready}>
-            {registering ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ'}
+            {registering ? t('สมัครสมาชิก', 'Sign up') : t('เข้าสู่ระบบ', 'Sign in')}
           </Button>
         </form>
 
@@ -193,15 +194,15 @@ export function AuthForm({ mode, embedded = false }: { mode: 'login' | 'register
                 </svg>
               }
             >
-              เข้าสู่ระบบด้วย Google
+              {t('เข้าสู่ระบบด้วย Google', 'Sign in with Google')}
             </Button>
           </div>
         )}
 
         <p className="text-sm text-muted">
-          {registering ? 'มีบัญชีแล้ว? ' : 'ยังไม่มีบัญชี? '}
+          {registering ? t('มีบัญชีแล้ว? ', 'Already have an account? ') : t('ยังไม่มีบัญชี? ', 'No account yet? ')}
           <Link href={registering ? '/login' : '/register'} className="text-ink underline underline-offset-2">
-            {registering ? 'เข้าสู่ระบบ' : 'สมัครสมาชิก'}
+            {registering ? t('เข้าสู่ระบบ', 'Sign in') : t('สมัครสมาชิก', 'Sign up')}
           </Link>
         </p>
       </CardBody>

@@ -1,6 +1,7 @@
 // ข้อมูลเดิมในเบราว์เซอร์: อ่านเพื่อนำเข้าระบบครั้งเดียวเท่านั้น ห้ามแก้หรือลบต้นฉบับ
 import { DEFAULT_CATEGORIES, FinanceImportSchema } from '@expense-planner/shared';
 import type { FinanceImport } from '@expense-planner/shared';
+import { t } from '../i18n';
 import { maskPaymentMethod } from '../lib/finance';
 import { financeRequest } from '../lib/finance-api';
 import { getStorageUser, storageKey } from './mode';
@@ -31,11 +32,11 @@ function readLocalFinance() {
       const value: unknown = JSON.parse(text);
       return [name, name === 'profileSettings' ? { monthlyIncomeSatang: value } : value];
     } catch {
-      throw new Error('ข้อมูลเดิมในเบราว์เซอร์เสียหาย จึงหยุดการนำเข้า');
+      throw new Error(t('ข้อมูลเดิมในเบราว์เซอร์เสียหาย จึงหยุดการนำเข้า', 'The old data in this browser is damaged, so the import was stopped'));
     }
   }));
   const parsed = FinanceImportSchema.safeParse(raw);
-  if (!parsed.success) throw new Error('ข้อมูลเดิมในเบราว์เซอร์ไม่ถูกต้อง จึงหยุดการนำเข้า');
+  if (!parsed.success) throw new Error(t('ข้อมูลเดิมในเบราว์เซอร์ไม่ถูกต้อง จึงหยุดการนำเข้า', 'The old data in this browser is invalid, so the import was stopped'));
 
   const paymentMethods = parsed.data.paymentMethods.map(maskPaymentMethod);
   const methodIds = new Set(paymentMethods.map((method) => method.id));
@@ -56,13 +57,13 @@ export async function previewLocalFinanceImport() {
   const { data, missingMethods } = readLocalFinance();
   await financeRequest('import/preview', { method: 'POST', body: { expectedUserId, data } });
   if (getStorageUser() !== expectedUserId || snapshot() !== before) {
-    throw new Error('ข้อมูลเดิมเปลี่ยนระหว่างตรวจสอบ กรุณาตรวจสอบอีกครั้ง');
+    throw new Error(t('ข้อมูลเดิมเปลี่ยนระหว่างตรวจสอบ กรุณาตรวจสอบอีกครั้ง', 'The old data changed during the check. Please check again'));
   }
   return { data, missingMethods, snapshot: before };
 }
 
 export async function importLocalFinance(preview: { snapshot: string }) {
-  if (snapshot() !== preview.snapshot) throw new Error('ข้อมูลเดิมเปลี่ยนหลังตรวจสอบ กรุณาตรวจสอบอีกครั้ง');
+  if (snapshot() !== preview.snapshot) throw new Error(t('ข้อมูลเดิมเปลี่ยนหลังตรวจสอบ กรุณาตรวจสอบอีกครั้ง', 'The old data changed after the check. Please check again'));
   await financeRequest('import', {
     method: 'POST', body: { confirm: true, expectedUserId: getStorageUser(), data: readLocalFinance().data },
   });

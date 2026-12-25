@@ -12,6 +12,7 @@ import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { DebtSheet } from '@/components/debt-sheet';
 import { DebtPaymentModal } from '@/components/debt-payment-modal';
 import { SectionTabs } from '@/components/section-tabs';
+import { t } from '@/i18n';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
@@ -28,7 +29,7 @@ export default function DebtsPage() {
   const load = () =>
     fetchDebts()
       .then(setDebts)
-      .catch((error: unknown) => notifyLoadFailed('หนี้', error));
+      .catch((error: unknown) => notifyLoadFailed(t('หนี้', 'debts'), error));
 
   useEffect(() => {
     void load().finally(() => setIsLoading(false));
@@ -53,7 +54,7 @@ export default function DebtsPage() {
     try {
       const saved = await saveDebt(debt, editing?.version);
       setDebts((current) => editing ? current.map((item) => (item.id === saved.id ? saved : item)) : [saved, ...current]);
-      notifySaved(editing ? 'บันทึกการแก้ไขหนี้แล้ว' : 'เพิ่มหนี้แล้ว', saved.name);
+      notifySaved(editing ? t('บันทึกการแก้ไขหนี้แล้ว', 'Debt updated') : t('เพิ่มหนี้แล้ว', 'Debt added'), saved.name);
       return true;
     } catch (error: unknown) {
       notifySaveFailed(error);
@@ -81,8 +82,8 @@ export default function DebtsPage() {
       setDebts((current) => current.map((item) => (item.id === result.debt.id ? result.debt : item)));
       const { interestSatang = 0, principalSatang = 0 } = result.payment;
       notifySaved(
-        `ชำระ ${debt.name} แล้ว`,
-        `${formatTHB(result.payment.amountSatang)} · ดอกเบี้ย ${formatTHB(interestSatang)} · ตัดต้น ${formatTHB(principalSatang)}${result.debt.outstandingSatang === 0 ? ' · ผ่อนครบทุกงวดแล้ว' : ''}`,
+        t(`ชำระ ${debt.name} แล้ว`, `Paid ${debt.name}`),
+        `${formatTHB(result.payment.amountSatang)} · ${t('ดอกเบี้ย', 'Interest')} ${formatTHB(interestSatang)} · ${t('ตัดต้น', 'Principal')} ${formatTHB(principalSatang)}${result.debt.outstandingSatang === 0 ? ` · ${t('ผ่อนครบทุกงวดแล้ว', 'Fully paid off')}` : ''}`,
       );
       return true;
     } catch (error: unknown) {
@@ -94,50 +95,60 @@ export default function DebtsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">หนี้</h1>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('หนี้', 'Debts')}</h1>
       <SectionTabs />
 
       <Card shadow="none" className={CARD}>
         <CardBody className="gap-1 p-4">
-          <span className="text-xs text-muted">ยอดค้างชำระรวม</span>
+          <span className="text-xs text-muted">{t('ยอดค้างชำระรวม', 'Total outstanding')}</span>
           <span className="text-2xl font-semibold tabular-nums text-rose-600 dark:text-rose-400">
-            {isLoading ? 'กำลังโหลด...' : formatTHB(total)}
+            {isLoading ? t('กำลังโหลด...', 'Loading...') : formatTHB(total)}
           </span>
           <span className="text-xs text-muted">
-            {isLoading ? 'กำลังโหลดข้อมูลหนี้...' : `ยอดขั้นต่ำเดือนนี้รวม ${formatTHB(minTotal)}`}
+            {isLoading
+              ? t('กำลังโหลดข้อมูลหนี้...', 'Loading debt data...')
+              : t(`ยอดขั้นต่ำเดือนนี้รวม ${formatTHB(minTotal)}`, `Total minimum this month ${formatTHB(minTotal)}`)}
           </span>
         </CardBody>
       </Card>
 
-      <nav aria-label="เครื่องมือหนี้" className="grid grid-cols-2 gap-3">
+      <nav aria-label={t('เครื่องมือหนี้', 'Debt tools')} className="grid grid-cols-2 gap-3">
         <Link
           href="/transactions/debts/statements"
           className="flex min-h-11 items-center justify-center rounded-full border border-border bg-surface px-3 text-center text-sm font-medium"
         >
-          ใบแจ้งยอด
+          {t('ใบแจ้งยอด', 'Statements')}
         </Link>
         <Link
           href="/transactions/debts/calculator"
           className="flex min-h-11 items-center justify-center rounded-full border border-border bg-surface px-3 text-center text-sm font-medium"
         >
-          คำนวณสินเชื่อ
+          {t('คำนวณสินเชื่อ', 'Loan calculator')}
         </Link>
       </nav>
 
       <section className="flex flex-col gap-3">
         {isLoading ? (
-          <p role="status" className="text-sm text-muted">กำลังโหลดหนี้...</p>
+          <p role="status" className="text-sm text-muted">{t('กำลังโหลดหนี้...', 'Loading debts...')}</p>
         ) : [...debts].sort((a, b) => compareDueDay({ date: a.dueDate, name: a.name }, { date: b.dueDate, name: b.name })).map((debt) => {
           const pct = Math.round((debt.outstandingSatang / debt.totalSatang) * 100);
           const finished = debt.outstandingSatang === 0;
           const installmentStatus =
             debt.installmentsTotal !== undefined
               ? debt.installmentsPaid !== undefined
-                ? `ชำระแล้ว ${finished ? debt.installmentsTotal : debt.installmentsPaid}/${debt.installmentsTotal} เดือน · เหลือ ${
-                    finished ? 0 : Math.max(0, debt.installmentsTotal - debt.installmentsPaid)
-                  } เดือน · `
-                : `ระยะเวลา ${debt.installmentsTotal} เดือน · ไม่ระบุจำนวนงวดที่ชำระแล้ว · `
-              : 'ไม่ระบุระยะเวลา · ';
+                ? t(
+                    `ชำระแล้ว ${finished ? debt.installmentsTotal : debt.installmentsPaid}/${debt.installmentsTotal} เดือน · เหลือ ${
+                      finished ? 0 : Math.max(0, debt.installmentsTotal - debt.installmentsPaid)
+                    } เดือน · `,
+                    `Paid ${finished ? debt.installmentsTotal : debt.installmentsPaid}/${debt.installmentsTotal} mo · ${
+                      finished ? 0 : Math.max(0, debt.installmentsTotal - debt.installmentsPaid)
+                    } left · `,
+                  )
+                : t(
+                    `ระยะเวลา ${debt.installmentsTotal} เดือน · ไม่ระบุจำนวนงวดที่ชำระแล้ว · `,
+                    `${debt.installmentsTotal}-month term · paid count unknown · `,
+                  )
+              : t('ไม่ระบุระยะเวลา · ', 'No term set · ');
           return (
             <Card key={debt.id} shadow="none" className={`${CARD} w-full`}>
               <CardBody className="gap-3 p-4">
@@ -146,31 +157,33 @@ export default function DebtsPage() {
                 <button
                   type="button"
                   onClick={() => openEdit(debt)}
-                  aria-label={`แก้ไข ${debt.name}`}
+                  aria-label={t(`แก้ไข ${debt.name}`, `Edit ${debt.name}`)}
                   className="flex min-h-11 w-full items-start justify-between gap-3 text-left"
                 >
                   <span className="flex flex-col">
                     <span className="font-medium">{debt.name}</span>
                     <span className="text-xs text-muted">
                       {DEBT_KIND_LABEL[debt.kind]} ·{' '}
-                      {debt.interestMethod === 'flat' ? 'อัตราคงที่' : 'ลดต้นลดดอก'}{' '}
+                      {debt.interestMethod === 'flat' ? t('อัตราคงที่', 'Flat rate') : t('ลดต้นลดดอก', 'Reducing balance')}{' '}
                       {formatPercentBps(debt.annualInterestRateBps)}% · {installmentStatus}
                       {finished ? (
-                        <span className="text-emerald-600 dark:text-emerald-400">ผ่อนครบทุกงวดแล้ว</span>
+                        <span className="text-emerald-600 dark:text-emerald-400">{t('ผ่อนครบทุกงวดแล้ว', 'Fully paid off')}</span>
                       ) : (
-                        `ครบกำหนด ${formatDay(debt.dueDate)}`
+                        t(`ครบกำหนด ${formatDay(debt.dueDate)}`, `Due ${formatDay(debt.dueDate)}`)
                       )}
                     </span>
                   </span>
                   <span className="font-medium tabular-nums">{formatTHB(debt.outstandingSatang)}</span>
                 </button>
 
-                <Progress aria-label={`สัดส่วนหนี้ ${debt.name}`} value={pct} color="danger" size="sm" />
+                <Progress aria-label={t(`สัดส่วนหนี้ ${debt.name}`, `Debt ratio for ${debt.name}`)} value={pct} color="danger" size="sm" />
 
                 <div className="flex items-center justify-between text-xs text-muted">
-                  <span>ยอดขั้นต่ำ {formatTHB(debt.minPaymentSatang)}</span>
+                  <span>{t('ยอดขั้นต่ำ', 'Minimum')} {formatTHB(debt.minPaymentSatang)}</span>
                   <span>
-                    {pct}% ของ{debt.kind === 'credit-card' ? 'วงเงิน' : 'ยอดตั้งต้น'}
+                    {debt.kind === 'credit-card'
+                      ? t(`${pct}% ของวงเงิน`, `${pct}% of limit`)
+                      : t(`${pct}% ของยอดตั้งต้น`, `${pct}% of original`)}
                   </span>
                 </div>
 
@@ -178,16 +191,16 @@ export default function DebtsPage() {
                 {!finished && (
                   <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
                     <span className="text-xs text-muted">
-                      ยอดชำระเริ่มต้น {formatTHB(Math.min(debt.minPaymentSatang, debt.outstandingSatang))}
+                      {t('ยอดชำระเริ่มต้น', 'Default payment')} {formatTHB(Math.min(debt.minPaymentSatang, debt.outstandingSatang))}
                     </span>
                     <Button
                       size="sm"
                       color="primary"
                       className="min-h-11"
-                      aria-label={`ชำระ ${debt.name}`}
+                      aria-label={t(`ชำระ ${debt.name}`, `Pay ${debt.name}`)}
                       onPress={() => setPayFor(debt)}
                     >
-                      ชำระ
+                      {t('ชำระ', 'Pay')}
                     </Button>
                   </div>
                 )}
@@ -215,7 +228,7 @@ export default function DebtsPage() {
           >
             <path d="M12 5v14M5 12h14" />
           </svg>
-          เพิ่มหนี้
+          {t('เพิ่มหนี้', 'Add debt')}
         </Button>
       </div>
 

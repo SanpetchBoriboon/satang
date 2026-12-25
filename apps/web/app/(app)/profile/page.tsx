@@ -8,14 +8,16 @@ import { HealthCheck } from '@/components/health-check';
 import { BudgetCycleSetting } from '@/components/budget-cycle-setting';
 import { SessionControl } from '@/components/session-control';
 import { authRequest, type AuthUser } from '@/lib/auth';
+import { LanguageToggle } from '@/components/language-toggle';
+import { t } from '@/i18n';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
 const LINKS = [
-  { href: '/profile/categories', label: 'หมวดหมู่' },
-  { href: '/profile/payment-methods', label: 'วิธีจ่าย' },
-  { href: '/profile/banks', label: 'ธนาคาร' },
-] as const;
+  { href: '/profile/categories', get label() { return t('หมวดหมู่', 'Categories'); } },
+  { href: '/profile/payment-methods', get label() { return t('วิธีจ่าย', 'Payment methods'); } },
+  { href: '/profile/banks', get label() { return t('ธนาคาร', 'Banks'); } },
+];
 
 const initials = (name: string) =>
   name
@@ -28,12 +30,12 @@ export default function ProfilePage() {
   const [user, setUser] = useState<AuthUser>();
   const [error, setError] = useState('');
   useEffect(() => {
-    authRequest('me').then(setUser).catch(() => setError('ไม่สามารถโหลดข้อมูลบัญชีได้'));
+    authRequest('me').then(setUser).catch(() => setError(t('ไม่สามารถโหลดข้อมูลบัญชีได้', 'Could not load account details')));
   }, []);
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">โปรไฟล์</h1>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('โปรไฟล์', 'Profile')}</h1>
 
       <Card shadow="none" className={CARD}>
         <CardBody className="flex-row items-center gap-4 p-4">
@@ -41,7 +43,7 @@ export default function ProfilePage() {
             {user ? initials(user.name) : '—'}
           </span>
           <span className="flex flex-col">
-            <span className="font-medium">{user?.name ?? 'กำลังโหลดบัญชี'}</span>
+            <span className="font-medium">{user?.name ?? t('กำลังโหลดบัญชี', 'Loading account')}</span>
             <span className="text-sm text-muted">{user?.email}</span>
             {error && <span role="alert" className="text-danger">{error}</span>}
           </span>
@@ -49,12 +51,12 @@ export default function ProfilePage() {
       </Card>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium text-muted">การเงิน</h2>
+        <h2 className="text-sm font-medium text-muted">{t('การเงิน', 'Finance')}</h2>
         <BudgetCycleSetting />
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium text-muted">จัดการข้อมูล</h2>
+        <h2 className="text-sm font-medium text-muted">{t('จัดการข้อมูล', 'Manage data')}</h2>
         <Card shadow="none" className={CARD}>
           <CardBody className="p-0">
             {LINKS.map((link, index) => (
@@ -76,18 +78,22 @@ export default function ProfilePage() {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium text-muted">ทั่วไป</h2>
+        <h2 className="text-sm font-medium text-muted">{t('ทั่วไป', 'General')}</h2>
         <Card shadow="none" className={CARD}>
           <CardBody className="flex-row items-center justify-between p-4">
-            <span className="text-sm">ธีม</span>
+            <span className="text-sm">{t('ธีม', 'Theme')}</span>
             <ThemeToggle />
+          </CardBody>
+          <CardBody className="flex-row items-center justify-between gap-2 border-t border-border p-4">
+            <span className="text-sm">{t('ภาษา', 'Language')}</span>
+            <LanguageToggle />
           </CardBody>
         </Card>
         <SessionControl />
       </section>
 
       <section className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium text-muted">สถานะระบบ</h2>
+        <h2 className="text-sm font-medium text-muted">{t('สถานะระบบ', 'System status')}</h2>
         <HealthCheck />
       </section>
 

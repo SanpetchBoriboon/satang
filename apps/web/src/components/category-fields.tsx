@@ -6,7 +6,8 @@ import type { Category } from '@expense-planner/shared';
 import { fetchCategories } from '@/lib/finance-api';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
 import { notifyLoadFailed } from '@/lib/toast';
-import { th } from '@/i18n/th';
+import { displayName, t } from '@/i18n';
+import { messages } from '@/i18n/messages';
 
 /** ตัวเลือก "ไม่ระบุหมวดย่อย" — ตั้งใจไม่ให้ชนกับชื่อหมวดย่อย */
 const NO_SUB = 'ไม่ระบุ';
@@ -29,7 +30,7 @@ export function useExpenseCategories(isOpen: boolean) {
       .catch((error: unknown) => {
         if (!active) return;
         setStatus('error');
-        notifyLoadFailed(th.transaction.category, error);
+        notifyLoadFailed(messages.transaction.category, error);
       });
     return () => { active = false; };
   }, [isOpen]);
@@ -55,12 +56,12 @@ export function CategoryFields({ categories, status, category, subcategory, subm
     <>
       <Select
         popoverProps={MODAL_SELECT_POPOVER}
-        label={th.transaction.category}
+        label={messages.transaction.category}
         isRequired
         isDisabled={status !== 'ready' || parents.length === 0}
         isInvalid={submitted && !category}
-        errorMessage={submitted && !category ? 'เลือกหมวดหมู่' : undefined}
-        description={status === 'loading' ? th.transaction.loadingCategories : undefined}
+        errorMessage={submitted && !category ? t('เลือกหมวดหมู่', 'Choose a category') : undefined}
+        description={status === 'loading' ? messages.transaction.loadingCategories : undefined}
         selectedKeys={status === 'ready' && category ? [category] : []}
         onSelectionChange={(keys) => {
           const next = String(Array.from(keys)[0] ?? '');
@@ -68,27 +69,28 @@ export function CategoryFields({ categories, status, category, subcategory, subm
         }}
       >
         {parents.map((item) => (
-          <SelectItem key={item}>{item}</SelectItem>
+          <SelectItem key={item} textValue={displayName(item)}>{displayName(item)}</SelectItem>
         ))}
       </Select>
-      {status === 'error' && <p role="alert" className="text-sm text-danger">โหลดหมวดหมู่ไม่สำเร็จ กรุณาปิดและเปิดฟอร์มอีกครั้ง</p>}
+      {status === 'error' && <p role="alert" className="text-sm text-danger">{t('โหลดหมวดหมู่ไม่สำเร็จ กรุณาปิดและเปิดฟอร์มอีกครั้ง', 'Could not load categories. Close and reopen the form')}</p>}
       {status === 'ready' && parents.length === 0 && (
-        <p role="alert" className="text-sm text-danger">{th.transaction.noCategories}</p>
+        <p role="alert" className="text-sm text-danger">{messages.transaction.noCategories}</p>
       )}
 
       {subs.length > 0 && (
         <Select
           popoverProps={MODAL_SELECT_POPOVER}
-          label={th.transaction.subcategory}
+          label={messages.transaction.subcategory}
           selectedKeys={[subcategory ?? NO_SUB]}
           onSelectionChange={(keys) => {
             const next = String(Array.from(keys)[0] ?? NO_SUB);
             onChange(category, next === NO_SUB ? undefined : next);
           }}
         >
-          {[NO_SUB, ...subs].map((item) => (
-            <SelectItem key={item}>{item === NO_SUB ? th.transaction.noSubcategory : item}</SelectItem>
-          ))}
+          {[NO_SUB, ...subs].map((item) => {
+            const label = item === NO_SUB ? messages.transaction.noSubcategory : displayName(item);
+            return <SelectItem key={item} textValue={label}>{label}</SelectItem>;
+          })}
         </Select>
       )}
     </>

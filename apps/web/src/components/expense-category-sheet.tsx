@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@heroui/react';
+import { t } from '@/i18n';
 
 interface Props {
   isOpen: boolean;
@@ -20,9 +21,9 @@ export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames 
 
   const trimmedName = name.trim();
   const nameError = !trimmedName
-    ? 'กรอกชื่อหมวด'
+    ? t('กรอกชื่อหมวด', 'Enter a category name')
     : existingNames.some((existing) => normalizeName(existing) === normalizeName(trimmedName))
-      ? 'มีหมวดชื่อนี้แล้ว'
+      ? t('มีหมวดชื่อนี้แล้ว', 'This category already exists')
       : undefined;
 
   function close() {
@@ -46,12 +47,12 @@ export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames 
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader className="flex-col gap-1 text-lg">
-            เพิ่มหมวดรายจ่าย
-            <span className="text-sm font-normal text-muted">หมวดใหม่จะปรากฏใน Planning และเลือกใช้กับรายการรายจ่ายได้</span>
+            {t('เพิ่มหมวดรายจ่าย', 'Add expense category')}
+            <span className="text-sm font-normal text-muted">{t('หมวดใหม่จะปรากฏใน Planning และเลือกใช้กับรายการรายจ่ายได้', 'It will appear in Planning and can be used for expenses')}</span>
           </ModalHeader>
           <ModalBody>
             <Input
-              label="ชื่อหมวด"
+              label={t('ชื่อหมวด', 'Category name')}
               isRequired
               autoFocus
               maxLength={60}
@@ -63,10 +64,10 @@ export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames 
           </ModalBody>
           <ModalFooter>
             <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
-              ยกเลิก
+              {t('ยกเลิก', 'Cancel')}
             </Button>
             <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
-              เพิ่มหมวด
+              {t('เพิ่มหมวด', 'Add category')}
             </Button>
           </ModalFooter>
         </form>

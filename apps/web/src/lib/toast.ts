@@ -1,5 +1,5 @@
 import { addToast } from '@heroui/react';
-import { th } from '@/i18n/th';
+import { messages } from '../i18n/messages';
 
 export function notifySaved(title: string, description?: string) {
   addToast({ title, description, color: 'success' });
@@ -7,16 +7,16 @@ export function notifySaved(title: string, description?: string) {
 
 export function notifySaveFailed(error: unknown) {
   addToast({
-    title: th.toast.saveFailed,
-    description: error instanceof Error ? error.message : th.toast.tryAgain,
+    title: messages.toast.saveFailed,
+    description: error instanceof Error ? error.message : messages.toast.tryAgain,
     color: 'danger',
   });
 }
 
 export function notifyLoadFailed(entity: string, error: unknown) {
   addToast({
-    title: th.toast.loadFailed(entity),
-    description: error instanceof Error ? error.message : th.toast.tryAgain,
+    title: messages.toast.loadFailed(entity),
+    description: error instanceof Error ? error.message : messages.toast.tryAgain,
     color: 'danger',
   });
 }

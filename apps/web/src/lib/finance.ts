@@ -1,6 +1,7 @@
 import { PayToSchema, THAI_BANKS } from '@expense-planner/shared';
 import type { Category, DebtKind, PaymentMethod, PaymentRecord, PayTo, RecurringItem } from '@expense-planner/shared';
-import { th } from '../i18n/th';
+import { t } from '../i18n';
+import { messages } from '../i18n/messages';
 
 /** หมวดย่อยของหมวดหลักหนึ่ง — ว่าง = หมวดนี้ไม่มีหมวดย่อย ตั้งงบเองได้ */
 export const subCategoriesOf = (parent: string, categories: Category[]): Category[] =>
@@ -17,7 +18,7 @@ export function maskDetail(detail: string): string {
 /** ปิดเลขเต็มก่อนออกจากเบราว์เซอร์ และไม่ยอมส่งรหัสความปลอดภัยของบัตร */
 export function maskPaymentMethod<T extends PaymentMethod>(method: T): T {
   if ([method.name, method.detail ?? '', method.bankCode ?? ''].some((value) => /cvv|cvc|security code|รหัสหลังบัตร/i.test(value))) {
-    throw new Error('วิธีจ่ายมีข้อมูลรหัสความปลอดภัยของบัตร จึงไม่ส่งไปยังระบบ');
+    throw new Error(t('วิธีจ่ายมีข้อมูลรหัสความปลอดภัยของบัตร จึงไม่ส่งไปยังระบบ', 'This payment method contains a card security code, so it was not sent'));
   }
   let hidden = countDigits(method.name) - 4;
   return {
@@ -31,28 +32,28 @@ export function maskPaymentMethod<T extends PaymentMethod>(method: T): T {
 export const PAYMENT_KIND_ORDER: PaymentMethod['kind'][] = ['card', 'account', 'cash', 'transfer', 'paylater'];
 
 export const PAYMENT_KIND_LABEL: Record<PaymentMethod['kind'], string> = {
-  card: 'บัตรเครดิต',
-  account: 'ธนาคาร',
-  cash: 'เงินสด',
-  transfer: 'พร้อมเพย์',
+  get card() { return t('บัตรเครดิต', 'Credit card'); },
+  get account() { return t('ธนาคาร', 'Bank'); },
+  get cash() { return t('เงินสด', 'Cash'); },
+  get transfer() { return t('พร้อมเพย์', 'PromptPay'); },
   paylater: 'Pay Later',
 };
 
 /** ประวัติชำระเป็นของหนี้หรือรายการประจำ */
 export const PAYMENT_RECORD_LABEL: Record<PaymentRecord['kind'], string> = {
-  debt: th.paymentKind.debt,
-  subscription: th.paymentKind.subscription,
+  get debt() { return messages.paymentKind.debt; },
+  get subscription() { return messages.paymentKind.subscription; },
 };
 
 export const DEBT_KIND_LABEL: Record<DebtKind, string> = {
-  'credit-card': 'บัตรเครดิต',
-  loan: 'สินเชื่อ',
-  installment: 'ผ่อนชำระ',
+  get 'credit-card'() { return t('บัตรเครดิต', 'Credit card'); },
+  get loan() { return t('สินเชื่อ', 'Loan'); },
+  get installment() { return t('ผ่อนชำระ', 'Installment'); },
 };
 
 export const CYCLE_LABEL: Record<RecurringItem['cycle'], string> = {
-  monthly: 'รายเดือน',
-  yearly: 'รายปี',
+  get monthly() { return t('รายเดือน', 'Monthly'); },
+  get yearly() { return t('รายปี', 'Yearly'); },
 };
 
 /** ผู้ให้บริการ "จ่ายทีหลัง" (BNPL) — ไม่ใช่ธนาคาร แต่เป็นปลายทางที่ต้องชำระ */

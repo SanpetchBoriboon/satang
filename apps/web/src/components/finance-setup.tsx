@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Button, Card, CardBody } from '@heroui/react';
+import { t } from '@/i18n';
 import { startFresh } from '@/lib/finance-api';
 import { hasLocalFinance, importLocalFinance, previewLocalFinanceImport } from '@/local/finance-import';
 
@@ -22,7 +23,7 @@ export function FinanceSetup({ onDone }: { onDone: () => void }) {
       await work();
     } catch (reason) {
       setPreview(undefined);
-      setError(reason instanceof Error ? reason.message : 'ดำเนินการไม่สำเร็จ กรุณาลองใหม่');
+      setError(reason instanceof Error ? reason.message : t('ดำเนินการไม่สำเร็จ กรุณาลองใหม่', 'Something went wrong. Please try again'));
     } finally {
       setBusy(false);
     }
@@ -43,8 +44,8 @@ export function FinanceSetup({ onDone }: { onDone: () => void }) {
     <main className="app-theme min-h-dvh bg-canvas px-5 py-10">
       <div className="mx-auto flex w-full max-w-md flex-col gap-5">
         <header className="flex flex-col gap-2">
-          <h1 className="text-3xl font-semibold tracking-tight">เตรียมข้อมูลการเงิน</h1>
-          <p className="text-sm text-muted">ข้อมูลการเงินจะเก็บไว้กับบัญชีของคุณ และเปิดดูได้จากทุกอุปกรณ์ที่เข้าสู่ระบบ</p>
+          <h1 className="text-3xl font-semibold tracking-tight">{t('เตรียมข้อมูลการเงิน', 'Set up your financial data')}</h1>
+          <p className="text-sm text-muted">{t('ข้อมูลการเงินจะเก็บไว้กับบัญชีของคุณ และเปิดดูได้จากทุกอุปกรณ์ที่เข้าสู่ระบบ', 'Your financial data is stored with your account and available on every device you sign in to')}</p>
         </header>
 
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
@@ -52,33 +53,36 @@ export function FinanceSetup({ onDone }: { onDone: () => void }) {
         {hasLocal && (
           <Card shadow="none" className={CARD}>
             <CardBody className="gap-3 p-4">
-              <h2 className="font-medium">พบข้อมูลเดิมในเบราว์เซอร์นี้</h2>
+              <h2 className="font-medium">{t('พบข้อมูลเดิมในเบราว์เซอร์นี้', 'Old data found in this browser')}</h2>
               {preview ? (
                 <div role="status" className="flex flex-col gap-3 text-sm">
-                  <p>ตรวจแล้วไม่พบความขัดแย้ง ข้อมูลที่จะนำเข้า:</p>
+                  <p>{t('ตรวจแล้วไม่พบความขัดแย้ง ข้อมูลที่จะนำเข้า:', 'No conflicts found. Data to be imported:')}</p>
                   <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
-                    <dt>รายการ</dt><dd className="text-right">{preview.data.transactions.length}</dd>
-                    <dt>หมวดหมู่</dt><dd className="text-right">{preview.data.categories.length}</dd>
-                    <dt>งบประมาณ</dt><dd className="text-right">{preview.data.budgets.length}</dd>
-                    <dt>วิธีจ่าย</dt><dd className="text-right">{preview.data.paymentMethods.length}</dd>
-                    <dt>รายการประจำ</dt><dd className="text-right">{preview.data.recurringItems.length}</dd>
-                    <dt>หนี้</dt><dd className="text-right">{preview.data.debts.length}</dd>
-                    <dt>ใบแจ้งยอด</dt><dd className="text-right">{preview.data.statements.length}</dd>
-                    <dt>แผนลงทุน</dt><dd className="text-right">{preview.data.investmentPlans.length}</dd>
-                    <dt>ประวัติชำระ</dt><dd className="text-right">{preview.data.payments.length}</dd>
+                    <dt>{t('รายการ', 'Transactions')}</dt><dd className="text-right">{preview.data.transactions.length}</dd>
+                    <dt>{t('หมวดหมู่', 'Categories')}</dt><dd className="text-right">{preview.data.categories.length}</dd>
+                    <dt>{t('งบประมาณ', 'Budgets')}</dt><dd className="text-right">{preview.data.budgets.length}</dd>
+                    <dt>{t('วิธีจ่าย', 'Payment methods')}</dt><dd className="text-right">{preview.data.paymentMethods.length}</dd>
+                    <dt>{t('รายการประจำ', 'Recurring items')}</dt><dd className="text-right">{preview.data.recurringItems.length}</dd>
+                    <dt>{t('หนี้', 'Debts')}</dt><dd className="text-right">{preview.data.debts.length}</dd>
+                    <dt>{t('ใบแจ้งยอด', 'Statements')}</dt><dd className="text-right">{preview.data.statements.length}</dd>
+                    <dt>{t('แผนลงทุน', 'Investment plans')}</dt><dd className="text-right">{preview.data.investmentPlans.length}</dd>
+                    <dt>{t('ประวัติชำระ', 'Payment history')}</dt><dd className="text-right">{preview.data.payments.length}</dd>
                   </dl>
                   {preview.missingMethods > 0 && (
-                    <p>รายการประจำ {preview.missingMethods} รายการใช้วิธีจ่ายที่ลบไปแล้ว จะนำเข้าโดยไม่ระบุวิธีจ่าย</p>
+                    <p>{t(
+                      `รายการประจำ ${preview.missingMethods} รายการใช้วิธีจ่ายที่ลบไปแล้ว จะนำเข้าโดยไม่ระบุวิธีจ่าย`,
+                      `Recurring items using a deleted payment method: ${preview.missingMethods}. They will be imported without one.`,
+                    )}</p>
                   )}
-                  <Button color="primary" className="min-h-11" isLoading={busy} onPress={confirmImport}>ยืนยันนำเข้า</Button>
+                  <Button color="primary" className="min-h-11" isLoading={busy} onPress={confirmImport}>{t('ยืนยันนำเข้า', 'Confirm import')}</Button>
                 </div>
               ) : (
                 <Button color="primary" className="min-h-11" isLoading={busy && !confirmingFresh} isDisabled={busy} onPress={check}>
-                  ตรวจข้อมูลเดิม
+                  {t('ตรวจข้อมูลเดิม', 'Check old data')}
                 </Button>
               )}
               <p className="text-xs text-muted">
-                เลขบัญชีและบัตรจะเก็บเฉพาะ 4 ตัวท้าย ข้อมูลเดิมในเบราว์เซอร์จะไม่ถูกแก้ไขหรือลบ
+                {t('เลขบัญชีและบัตรจะเก็บเฉพาะ 4 ตัวท้าย ข้อมูลเดิมในเบราว์เซอร์จะไม่ถูกแก้ไขหรือลบ', 'Only the last 4 digits of accounts and cards are stored. The old data in this browser is not changed or deleted')}
               </p>
             </CardBody>
           </Card>
@@ -86,23 +90,23 @@ export function FinanceSetup({ onDone }: { onDone: () => void }) {
 
         <Card shadow="none" className={CARD}>
           <CardBody className="gap-3 p-4">
-            <h2 className="font-medium">เริ่มใหม่</h2>
+            <h2 className="font-medium">{t('เริ่มใหม่', 'Start fresh')}</h2>
             <p className="text-sm text-muted">
               {hasLocal
-                ? 'เริ่มด้วยบัญชีว่างและหมวดหมู่มาตรฐาน หลังจากนี้จะนำเข้าข้อมูลเดิมไม่ได้อีก'
-                : 'เริ่มด้วยหมวดหมู่มาตรฐาน หากเคยบันทึกข้อมูลไว้ในเบราว์เซอร์อื่น ให้เข้าสู่ระบบจากเบราว์เซอร์นั้นก่อนเพื่อนำเข้า เพราะเลือกได้ครั้งเดียว'}
+                ? t('เริ่มด้วยบัญชีว่างและหมวดหมู่มาตรฐาน หลังจากนี้จะนำเข้าข้อมูลเดิมไม่ได้อีก', 'Start with an empty account and default categories. You will not be able to import the old data afterwards')
+                : t('เริ่มด้วยหมวดหมู่มาตรฐาน หากเคยบันทึกข้อมูลไว้ในเบราว์เซอร์อื่น ให้เข้าสู่ระบบจากเบราว์เซอร์นั้นก่อนเพื่อนำเข้า เพราะเลือกได้ครั้งเดียว', 'Start with the default categories. If you saved data in another browser, sign in there first to import it, because you can only choose once')}
             </p>
             {hasLocal && !confirmingFresh ? (
               <Button variant="flat" className="min-h-11" isDisabled={busy} onPress={() => setConfirmingFresh(true)}>
-                เริ่มใหม่โดยไม่นำเข้า
+                {t('เริ่มใหม่โดยไม่นำเข้า', 'Start fresh without importing')}
               </Button>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {hasLocal && (
-                  <Button variant="light" className="min-h-11" isDisabled={busy} onPress={() => setConfirmingFresh(false)}>ยกเลิก</Button>
+                  <Button variant="light" className="min-h-11" isDisabled={busy} onPress={() => setConfirmingFresh(false)}>{t('ยกเลิก', 'Cancel')}</Button>
                 )}
                 <Button color={hasLocal ? 'danger' : 'primary'} className="min-h-11 flex-1" isDisabled={busy} onPress={begin}>
-                  {hasLocal ? 'ยืนยันเริ่มใหม่ ไม่นำเข้าข้อมูลเดิม' : 'เริ่มใช้งาน'}
+                  {hasLocal ? t('ยืนยันเริ่มใหม่ ไม่นำเข้าข้อมูลเดิม', 'Confirm: start fresh without old data') : t('เริ่มใช้งาน', 'Get started')}
                 </Button>
               </div>
             )}
