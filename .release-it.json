@@ -1,0 +1,15 @@
+{
+  "$schema": "https://unpkg.com/release-it/schema/release-it.json",
+  "git": {
+    "requireBranch": "main",
+    "commitMessage": "chore: release v${version}",
+    "tagName": "v${version}",
+    "pushArgs": ["--atomic", "--follow-tags"]
+  },
+  "npm": {
+    "publish": false
+  },
+  "hooks": {
+    "before:init": "git pull --ff-only"
+  }
+}

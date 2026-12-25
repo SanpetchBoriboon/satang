@@ -12,7 +12,8 @@ function value(name) {
 }
 
 function fly(args, input) {
-  const { status, error } = spawnSync('fly', args, { input, stdio: [input === undefined ? 'inherit' : 'pipe', 'inherit', 'inherit'] });
+  // `flyctl`, not `fly`: the GitHub Actions setup only puts `flyctl` on PATH
+  const { status, error } = spawnSync('flyctl', args, { input, stdio: [input === undefined ? 'inherit' : 'pipe', 'inherit', 'inherit'] });
   if (error) throw error;
   if (status !== 0) process.exit(status ?? 1);
 }

@@ -80,7 +80,7 @@ Firebase ใช้ยืนยันบัญชี Google เท่านั้
 
 ### Release ผ่าน GitHub Actions
 
-`npm run release` (บน branch `main` ที่ไม่มีงานค้าง) จะเพิ่มเลขเวอร์ชันแบบ patch, commit, สร้าง tag `vX.Y.Z` และ push จากนั้น [release.yml](.github/workflows/release.yml) จะ test, build และ deploy ทั้ง API และเว็บ การ push `main` เฉย ๆ ไม่ build และไม่ deploy ถ้าต้องการ minor/major ใช้ `BUMP=minor npm run release`
+`npm run release` (บน branch `main` ที่ไม่มีงานค้าง) ใช้ [release-it](.release-it.json) ถามเลขเวอร์ชันแล้ว commit, สร้าง tag `vX.Y.Z` และ push จากนั้น [release.yml](.github/workflows/release.yml) จะ test, build และ deploy ทั้ง API และเว็บ การ push `main` เฉย ๆ ไม่ build และไม่ deploy ถ้าไม่ต้องการให้ถาม ใช้ `npm run release -- patch --ci` (หรือ `minor`/`major`)
 
 ตั้งค่า GitHub secrets ครั้งเดียว:
 
