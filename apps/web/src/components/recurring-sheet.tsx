@@ -17,9 +17,8 @@ import {
 } from '@heroui/react';
 import { bahtText, parseTHB } from '@expense-planner/shared';
 import type { PaymentMethod, RecurringItem } from '@expense-planner/shared';
-import { CYCLE_LABEL, PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, maskDetail, paymentProviderName } from '@/lib/finance';
+import { CYCLE_LABEL, PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, maskDetail, PAY_TO_BY_CODE, paymentProviderName } from '@/lib/finance';
 import { CategoryFields, useExpenseCategories } from '@/components/category-fields';
-import { ProviderBadge } from '@/components/provider-badge';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
 import { displayName, t } from '@/i18n';
 
@@ -189,6 +188,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
             <Select
               popoverProps={MODAL_SELECT_POPOVER}
               label={t('จ่ายด้วย', 'Pay with')}
+              labelPlacement="outside"
               isRequired={autoPay}
               isDisabled={sourcesStatus !== 'ready' || sources.length === 0}
               isInvalid={submitted && sourcesStatus === 'ready' && paymentMethodError}
@@ -199,9 +199,20 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                 items.map((item) => {
                   const source = sources.find((s) => s.id === item.key);
                   return (
-                    <span key={item.key} className="flex items-center gap-2">
-                      {source?.bankCode && <ProviderBadge code={source.bankCode} />}
-                      {source && <span>{displayName(source.name)} {source.detail ? `(${maskDetail(source.detail)})` : ''}{source.bankCode && <span className="block text-xs text-muted">{paymentProviderName(source.bankCode)}</span>}</span>}
+                    <span key={item.key} className="flex min-w-0 items-center gap-2">
+                      {source?.bankCode && (
+                        <span
+                          aria-hidden="true"
+                          className="size-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: PAY_TO_BY_CODE.get(source.bankCode)?.color }}
+                        />
+                      )}
+                      {source && (
+                        <span className="flex min-w-0 flex-col leading-tight">
+                          <span>{displayName(source.name)} {source.detail ? `(${maskDetail(source.detail)})` : ''}</span>
+                          {source.bankCode && <span className="text-xs text-muted">{paymentProviderName(source.bankCode)}</span>}
+                        </span>
+                      )}
                     </span>
                   );
                 })
@@ -218,7 +229,13 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                         textValue={`${displayName(source.name)} ${source.bankCode ? paymentProviderName(source.bankCode) : ''} ${maskDetail(source.detail ?? '')}`}
                       >
                         <span className="flex items-center gap-2">
-                          {source.bankCode && <ProviderBadge code={source.bankCode} />}
+                          {source.bankCode && (
+                            <span
+                              aria-hidden="true"
+                              className="size-2.5 shrink-0 rounded-full"
+                              style={{ backgroundColor: PAY_TO_BY_CODE.get(source.bankCode)?.color }}
+                            />
+                          )}
                           <span className="flex flex-col">
                             <span>{displayName(source.name)}</span>
                             {source.bankCode && <span className="text-xs text-muted">{paymentProviderName(source.bankCode)}</span>}
