@@ -23,7 +23,7 @@ const config: Config = {
         border: 'rgb(var(--border) / <alpha-value>)',
       },
       fontFamily: {
-        sans: ['Inter', '"Noto Sans Thai"', 'system-ui', 'sans-serif'],
+        sans: ['var(--font-app)', 'system-ui', 'sans-serif'],
       },
       borderRadius: {
         md: '6px',

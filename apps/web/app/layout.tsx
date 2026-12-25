@@ -1,7 +1,19 @@
 import { APP_NAME } from '@expense-planner/shared';
 import type { Metadata, Viewport } from 'next';
+import localFont from 'next/font/local';
 import './globals.css';
 import { Providers } from './providers';
+
+// Only the weights the UI uses; add the matching file from src/fonts before using another one.
+const appFont = localFont({
+  src: [
+    { path: '../src/fonts/IBMPlexSansThai-Regular.ttf', weight: '400' },
+    { path: '../src/fonts/IBMPlexSansThai-Medium.ttf', weight: '500' },
+    { path: '../src/fonts/IBMPlexSansThai-SemiBold.ttf', weight: '600' },
+    { path: '../src/fonts/IBMPlexSansThai-Bold.ttf', weight: '700' },
+  ],
+  variable: '--font-app',
+});
 
 export const metadata: Metadata = {
   title: APP_NAME,
@@ -20,7 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     // suppressHydrationWarning: THEME_INIT adds class="dark" to <html> before React hydrates,
     // so this element's attributes are expected to differ from the server output by design.
-    <html lang="th" suppressHydrationWarning>
+    <html lang="th" className={appFont.variable} suppressHydrationWarning>
       <body className="bg-canvas font-sans text-ink antialiased">
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT }} />
         <Providers>{children}</Providers>

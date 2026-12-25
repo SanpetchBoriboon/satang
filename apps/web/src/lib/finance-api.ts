@@ -60,8 +60,9 @@ function failureMessage(status: number, body: unknown) {
 
 const invalidResponse = () => new Error(t('ข้อมูลที่ได้รับจากระบบไม่ถูกต้อง', 'The server returned invalid data'));
 
-// ponytail: 30s in-memory GET cache shared by tabs and pages -> query library if live sync across devices is needed.
-const CACHE_MS = 30_000;
+// ponytail: 10-minute in-memory GET cache shared by section tabs and pages; writes here clear it, but writes from
+// other devices or browser tabs show up late -> query library if live sync is needed.
+const CACHE_MS = 10 * 60_000;
 const cache = new Map<string, { at: number; value: Promise<unknown> }>();
 
 export async function financeRequest(
