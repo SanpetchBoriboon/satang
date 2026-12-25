@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   BudgetSchema,
-  calculateBudgetCarryoverSatang,
+  budgetPeriodForDate,
+  budgetPeriodForSchedule,
   calculateDebtPayment,
   calculateDebtPaymentFromBalance,
   calculateInvestmentSummary,
@@ -18,14 +19,109 @@ import {
   PaymentRecordSchema,
   RecurringItemSchema,
   remainingAfterPayment,
+  scheduleBudgetCycleChange,
   splitExtraPayment,
   StatementSchema,
   subBudgetCap,
-  summarizeMonthlyBudgets,
+  summarizeBudgetPeriod,
+  summarizePeriodBudgets,
   summarizeMonthlyExpenses,
   THAI_BANKS,
   TransactionSchema,
 } from './index';
+
+describe('salary budget periods', () => {
+  it('extends the current period to the next new payday without changing earlier periods', () => {
+    const cycle = { changes: [{ effectiveDate: '2026-12-25', startDay: 25 }] };
+    const changed = scheduleBudgetCycleChange(cycle, '2026-12-26', 1);
+    expect(changed.changes).toEqual([
+      { effectiveDate: '2026-12-25', startDay: 25 },
+      { effectiveDate: '2027-02-01', startDay: 1, previousPeriodStart: '2026-12-25' },
+    ]);
+    expect(budgetPeriodForSchedule('2026-12-24', changed)).toEqual({
+      startDate: '2026-11-25', endDateExclusive: '2026-12-25',
+    });
+    for (const date of ['2026-12-26', '2027-01-25', '2027-01-31']) {
+      expect(budgetPeriodForSchedule(date, changed)).toEqual({
+        startDate: '2026-12-25', endDateExclusive: '2027-02-01',
+      });
+    }
+    expect(budgetPeriodForSchedule('2027-02-01', changed)).toEqual({
+      startDate: '2027-02-01', endDateExclusive: '2027-03-01',
+    });
+    expect(scheduleBudgetCycleChange(changed, '2026-12-27', 25)).toEqual(cycle);
+    const changedAgain = scheduleBudgetCycleChange(changed, '2027-01-27', 15);
+    expect(changedAgain.changes[1]).toEqual({
+      effectiveDate: '2027-02-15', startDay: 15, previousPeriodStart: '2026-12-25',
+    });
+    expect(budgetPeriodForSchedule('2027-01-27', changedAgain)).toEqual({
+      startDate: '2026-12-25', endDateExclusive: '2027-02-15',
+    });
+  });
+
+  it('uses the next boundary when changing to a short-month payday', () => {
+    const cycle = { changes: [{ effectiveDate: '2026-01-01', startDay: 1 }] };
+    const changed = scheduleBudgetCycleChange(cycle, '2026-01-15', 31);
+    expect(changed.changes[1]).toEqual({ effectiveDate: '2026-02-28', startDay: 31, previousPeriodStart: '2026-01-01' });
+    expect(budgetPeriodForSchedule('2026-02-15', changed)).toEqual({
+      startDate: '2026-01-01', endDateExclusive: '2026-02-28',
+    });
+  });
+
+  it('uses the configured day and clamps short months without shifting subsequent periods', () => {
+    expect(budgetPeriodForDate('2026-02-27', 31)).toEqual({
+      startDate: '2026-01-31', endDateExclusive: '2026-02-28',
+    });
+    expect(budgetPeriodForDate('2026-02-28', 31)).toEqual({
+      startDate: '2026-02-28', endDateExclusive: '2026-03-31',
+    });
+    expect(budgetPeriodForDate('2028-02-29', 31)).toEqual({
+      startDate: '2028-02-29', endDateExclusive: '2028-03-31',
+    });
+    expect(budgetPeriodForDate('2026-01-01', 25)).toEqual({
+      startDate: '2025-12-25', endDateExclusive: '2026-01-25',
+    });
+    expect(() => budgetPeriodForDate('2026-02-30', 25)).toThrow(RangeError);
+    expect(() => budgetPeriodForDate('2026-02-01', 32)).toThrow(RangeError);
+  });
+
+  it('sums actual income and spending and carries a negative balance forward', () => {
+    expect(summarizeBudgetPeriod([
+      { date: '2026-01-10', amountSatang: 100 },
+      { date: '2026-01-24', amountSatang: -150 },
+      { date: '2026-01-25', amountSatang: 1000 },
+      { date: '2026-02-01', amountSatang: 200 },
+      { date: '2026-02-24', amountSatang: -300 },
+      { date: '2026-02-25', amountSatang: 5000 },
+    ], '2026-01-25', '2026-02-25', '2026-02-24')).toEqual({
+      carryoverSatang: -50, incomeSatang: 1200, expensesSatang: 300, remainingSatang: 850,
+    });
+  });
+
+  it('counts income only from its date, but expenses immediately', () => {
+    const transactions = [
+      { date: '2026-01-25', amountSatang: 1000 },
+      { date: '2026-01-26', amountSatang: -400 },
+    ];
+    expect(summarizeBudgetPeriod(transactions, '2026-01-01', '2026-02-01', '2026-01-24')).toMatchObject({
+      incomeSatang: 0, expensesSatang: 400, remainingSatang: -400,
+    });
+    expect(summarizeBudgetPeriod(transactions, '2026-01-01', '2026-02-01', '2026-01-25')).toMatchObject({
+      incomeSatang: 1000, remainingSatang: 600,
+    });
+  });
+
+  it('rejects invalid and unsafe totals without losing integer precision', () => {
+    expect(() => summarizeBudgetPeriod([
+      { date: '2026-01-01', amountSatang: Number.MAX_SAFE_INTEGER },
+      { date: '2026-01-02', amountSatang: 1 },
+    ], '2026-01-01', '2026-02-01', '2026-01-31')).toThrow(RangeError);
+    expect(() => summarizeBudgetPeriod([
+      { date: '2026-01-01', amountSatang: 0.1 },
+    ], '2026-01-01', '2026-02-01', '2026-01-31')).toThrow(RangeError);
+    expect(() => summarizeBudgetPeriod([], '2026-02-01', '2026-02-01', '2026-02-01')).toThrow(RangeError);
+  });
+});
 
 describe('monthly expenses', () => {
   const transaction = (amountSatang: number, date: string, category = 'อาหาร') =>
@@ -64,10 +160,11 @@ describe('monthly expenses', () => {
       { category: 'กาแฟ', limitSatang: 400 },
       { category: 'รถไฟ', limitSatang: 300 },
     ];
-    expect(summarizeMonthlyBudgets(categories, budgets, [
-      transaction(-101, '2026-12-01'),
-      transaction(-50, '2026-11-01'),
-    ], '2026-12')).toEqual([
+    expect(summarizePeriodBudgets(categories, budgets, [
+      transaction(-101, '2026-11-25'),
+      transaction(-50, '2026-11-24'),
+      transaction(-60, '2026-12-25'),
+    ], { startDate: '2026-11-25', endDateExclusive: '2026-12-25' })).toEqual([
       { category: 'อาหาร', limitSatang: 1000, spentSatang: 101 },
       { category: 'เดินทาง', limitSatang: 300, spentSatang: 0 },
     ]);
@@ -223,21 +320,6 @@ describe('subBudgetCap', () => {
 
   it('ยังไม่มีงบย่อยรายการอื่น -> เพดานเท่างบหลัก', () => {
     expect(subBudgetCap(800_000, [null, undefined])).toBe(800_000);
-  });
-});
-
-describe('calculateBudgetCarryoverSatang', () => {
-  it('carries unspent budget forward across months', () => {
-    expect(calculateBudgetCarryoverSatang(1_000_000, [700_000, 0, 1_200_000])).toBe(1_100_000);
-  });
-
-  it('drops overspending instead of carrying a deficit', () => {
-    expect(calculateBudgetCarryoverSatang(1_000_000, [1_200_000])).toBe(0);
-  });
-
-  it('rejects invalid satang inputs', () => {
-    expect(() => calculateBudgetCarryoverSatang(-1, [])).toThrow(RangeError);
-    expect(() => calculateBudgetCarryoverSatang(1_000, [1.5])).toThrow(RangeError);
   });
 });
 

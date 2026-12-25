@@ -27,7 +27,7 @@ interface Props {
   initial: Budget | null;
 }
 
-/** ตั้ง/แก้งบรายเดือนของหมวดหนึ่ง */
+/** ตั้ง/แก้งบของหมวดหนึ่งในรอบปัจจุบัน */
 export function BudgetSheet({
   isOpen,
   onClose,
@@ -120,12 +120,12 @@ export function BudgetSheet({
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader className="flex-col gap-1 text-lg">
-            ตั้งงบรายเดือน
+            ตั้งงบรอบนี้
             <span className="text-sm font-normal text-muted">{label}</span>
           </ModalHeader>
           <ModalBody className="gap-5">
             <Input
-              label="งบต่อเดือน"
+              label="งบรอบนี้"
               isRequired
               autoFocus
               inputMode="decimal"

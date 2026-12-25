@@ -4,6 +4,8 @@ import { AuthModule } from '../auth/auth.module';
 import { BankController } from './bank/bank.controller';
 import { BudgetController } from './budget/budget.controller';
 import { BudgetService } from './budget/budget.service';
+import { BudgetCycleController } from './budget-cycle/budget-cycle.controller';
+import { BudgetCycleService } from './budget-cycle/budget-cycle.service';
 import { CategoryController } from './category/category.controller';
 import { CategoryService } from './category/category.service';
 import { FinanceWriteService } from './common/finance-write.service';
@@ -26,6 +28,7 @@ import { TransactionController } from './transaction/transaction.controller';
 import { TransactionService } from './transaction/transaction.service';
 import {
   BudgetMongoSchema,
+  BudgetCycleMongoSchema,
   CategoryMongoSchema,
   DebtMongoSchema,
   InvestmentPlanMongoSchema,
@@ -43,6 +46,7 @@ import {
     { name: 'PaymentMethod', schema: PaymentMethodMongoSchema },
     { name: 'Transaction', schema: TransactionMongoSchema },
     { name: 'Budget', schema: BudgetMongoSchema },
+    { name: 'BudgetCycle', schema: BudgetCycleMongoSchema },
     { name: 'ProfileSettings', schema: ProfileSettingsMongoSchema },
     { name: 'RecurringItem', schema: RecurringItemMongoSchema },
     { name: 'Debt', schema: DebtMongoSchema },
@@ -50,8 +54,8 @@ import {
     { name: 'InvestmentPlan', schema: InvestmentPlanMongoSchema },
     { name: 'PaymentRecord', schema: PaymentRecordMongoSchema },
   ])],
-  controllers: [BankController, BudgetController, CategoryController, DebtController, FinanceImportController, InvestmentPlanController, PaymentMethodController, PaymentRecordController, ProfileSettingsController, RecurringItemController, StatementController, TransactionController],
-  providers: [FinanceWriteService, FinanceImportService, BudgetService, CategoryService, DebtService, InvestmentPlanService, PaymentMethodService, ProfileSettingsService, RecurringItemService, StatementService, TransactionService],
+  controllers: [BankController, BudgetController, BudgetCycleController, CategoryController, DebtController, FinanceImportController, InvestmentPlanController, PaymentMethodController, PaymentRecordController, ProfileSettingsController, RecurringItemController, StatementController, TransactionController],
+  providers: [FinanceWriteService, FinanceImportService, BudgetService, BudgetCycleService, CategoryService, DebtService, InvestmentPlanService, PaymentMethodService, ProfileSettingsService, RecurringItemService, StatementService, TransactionService],
   exports: [MongooseModule],
 })
 export class FinanceModule {}

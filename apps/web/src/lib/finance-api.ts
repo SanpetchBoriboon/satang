@@ -1,9 +1,9 @@
 import {
   BudgetSchema, CategorySchema, DebtSchema, InvestmentPlanSchema, PaymentMethodSchema, PaymentRecordSchema,
-  ProfileSettingsSchema, RecurringItemSchema, StatementSchema, TransactionSchema,
+  BudgetCycleSchema, RecurringItemSchema, StatementSchema, TransactionSchema,
 } from '@expense-planner/shared';
 import type {
-  Budget, Category, Debt, DebtPaymentInput, InvestmentPlan, PaymentMethod, PaymentRecord,
+  Budget, BudgetCycle, Category, Debt, DebtPaymentInput, InvestmentPlan, PaymentMethod, PaymentRecord,
   RecurringItem, Statement, Transaction,
 } from '@expense-planner/shared';
 import { getStorageUser } from '../local/mode';
@@ -141,7 +141,11 @@ export async function createTransaction({ name, category, subcategory, date, amo
   }));
 }
 
-export const fetchBudgets = () => list('budgets', (value) => stored<Budget>(BudgetSchema, value));
+/** ไม่ระบุ periodStart = รอบปัจจุบัน — เขียนได้เฉพาะรอบปัจจุบันเท่านั้น */
+export const fetchBudgets = (periodStart?: string) => list(
+  periodStart ? `budgets?periodStart=${encodeURIComponent(periodStart)}` : 'budgets',
+  (value) => stored<Budget>(BudgetSchema, value),
+);
 export async function saveBudget({ category, limitSatang }: Budget, version?: number) {
   const body = { category, limitSatang };
   return stored<Budget>(BudgetSchema, version === undefined
@@ -151,14 +155,14 @@ export async function saveBudget({ category, limitSatang }: Budget, version?: nu
 export const deleteBudget = ({ category, version }: Stored<Budget>) =>
   financeRequest(`budgets/${encodeURIComponent(category)}`, { method: 'DELETE', version });
 
-/** null = ยังไม่เคยตั้งรายรับ */
-export async function fetchMonthlyIncome() {
-  const value = await read('profile-settings');
-  return (value as { data?: unknown } | null)?.data === null ? null : stored(ProfileSettingsSchema, value);
+/** null = ยังไม่เคยตั้งวันเงินเดือนเข้า */
+export async function fetchBudgetCycle() {
+  const value = await read('budget-cycle');
+  return (value as { data?: unknown } | null)?.data === null ? null : stored<BudgetCycle>(BudgetCycleSchema, value);
 }
-export const saveMonthlyIncome = async (monthlyIncomeSatang: number, version?: number) =>
-  stored(ProfileSettingsSchema, await financeRequest('profile-settings', {
-    method: version === undefined ? 'POST' : 'PUT', body: { monthlyIncomeSatang }, version,
+export const saveBudgetCycle = async (startDay: number, version?: number) =>
+  stored<BudgetCycle>(BudgetCycleSchema, await financeRequest('budget-cycle', {
+    method: version === undefined ? 'POST' : 'PUT', body: { startDay }, version,
   }));
 
 export const fetchPaymentMethods = () => list('payment-methods', (value) => stored<PaymentMethod>(PaymentMethodSchema, value));

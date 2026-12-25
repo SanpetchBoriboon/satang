@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { Card, CardBody } from '@heroui/react';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { HealthCheck } from '@/components/health-check';
-import { MonthlyIncomeSetting } from '@/components/monthly-income-setting';
+import { BudgetCycleSetting } from '@/components/budget-cycle-setting';
 import { SessionControl } from '@/components/session-control';
 import { authRequest, type AuthUser } from '@/lib/auth';
 
@@ -50,7 +50,7 @@ export default function ProfilePage() {
 
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-medium text-muted">การเงิน</h2>
-        <MonthlyIncomeSetting />
+        <BudgetCycleSetting />
       </section>
 
       <section className="flex flex-col gap-2">

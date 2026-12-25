@@ -3,13 +3,13 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button, Card, CardBody } from '@heroui/react';
-import { formatTHB, summarizeMonthlyBudgets, summarizeMonthlyExpenses } from '@expense-planner/shared';
-import type { Budget, Category, Debt, PaymentRecord, RecurringItem, Transaction } from '@expense-planner/shared';
+import { budgetPeriodForSchedule, formatTHB, summarizeMonthlyExpenses, summarizePeriodBudgets } from '@expense-planner/shared';
+import type { Budget, BudgetCycle, Category, Debt, PaymentRecord, RecurringItem, Transaction } from '@expense-planner/shared';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { AddTransactionSheet } from '@/components/add-transaction-sheet';
-import { formatFullDate, isDueByMonth, todayISO } from '@/lib/date';
+import { formatFullDate, formatPeriod, isDueByMonth, todayISO } from '@/lib/date';
 import { PAYMENT_RECORD_LABEL } from '@/lib/finance';
-import { createTransaction, fetchBudgets, fetchCategories, fetchDebts, fetchPayments, fetchRecurring, fetchTransactions } from '@/lib/finance-api';
+import { createTransaction, fetchBudgetCycle, fetchBudgets, fetchCategories, fetchDebts, fetchPayments, fetchRecurring, fetchTransactions } from '@/lib/finance-api';
 import { th } from '@/i18n/th';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
@@ -56,6 +56,7 @@ export default function DashboardPage() {
   const [recurring, setRecurring] = useState<RecurringItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [budgetCycle, setBudgetCycle] = useState<BudgetCycle | null>(null);
   const [budgetError, setBudgetError] = useState(false);
   const [upcomingError, setUpcomingError] = useState(false);
   const [paymentsError, setPaymentsError] = useState(false);
@@ -90,10 +91,11 @@ export default function DashboardPage() {
           setPaymentsError(true);
           notifyLoadFailed(th.dashboard.paymentHistoryEntity, error);
         }),
-      Promise.all([fetchCategories(), fetchBudgets()])
-        .then(([loadedCategories, loadedBudgets]) => {
+      Promise.all([fetchCategories(), fetchBudgets(), fetchBudgetCycle()])
+        .then(([loadedCategories, loadedBudgets, loadedCycle]) => {
           setCategories(loadedCategories);
           setBudgets(loadedBudgets);
+          setBudgetCycle(loadedCycle);
         })
         .catch((error: unknown) => {
           setBudgetError(true);
@@ -109,12 +111,13 @@ export default function DashboardPage() {
           notifyLoadFailed(th.dashboard.upcoming, error);
         }),
     ]).finally(() => setIsLoading(false));
-  }, []);
+  }, [today]); // reload at midnight: a new budget period may have started
 
   const income = items.reduce((sum, tx) => (tx.amountSatang > 0 ? sum + tx.amountSatang : sum), 0);
   const expense = items.reduce((sum, tx) => (tx.amountSatang < 0 ? sum + Math.abs(tx.amountSatang) : sum), 0);
   const monthlyExpenses = summarizeMonthlyExpenses(items, today.slice(0, 7));
-  const monthlyBudgets = summarizeMonthlyBudgets(categories, budgets, items, today.slice(0, 7));
+  const budgetPeriod = budgetPeriodForSchedule(today, budgetCycle);
+  const periodBudgets = summarizePeriodBudgets(categories, budgets, items, budgetPeriod);
   let chartOffset = 0;
   const chartSegments = monthlyExpenses.categories.map((category, index) => {
     const start = chartOffset;
@@ -366,16 +369,16 @@ export default function DashboardPage() {
       </section>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium text-muted">{th.dashboard.budgetTitle(formatMonth(today.slice(0, 7)))}</h2>
+        <h2 className="text-sm font-medium text-muted">{th.dashboard.budgetTitle(formatPeriod(budgetPeriod))}</h2>
         <Card shadow="none" className={CARD}>
           <CardBody className="gap-4 p-5">
             {isLoading ? (
               <p role="status" className="text-sm text-muted">{th.dashboard.budgetLoading}</p>
             ) : budgetError || transactionsError ? (
               <p role="alert" className="text-sm text-danger">{th.dashboard.budgetFailed}</p>
-            ) : monthlyBudgets.length === 0 ? (
+            ) : periodBudgets.length === 0 ? (
               <p className="text-sm text-muted">{th.dashboard.noBudgets}</p>
-            ) : monthlyBudgets.map((budget) => {
+            ) : periodBudgets.map((budget) => {
               const over = budget.spentSatang > budget.limitSatang;
               const percentage = budget.limitSatang === 0
                 ? (budget.spentSatang > 0 ? 100 : 0)

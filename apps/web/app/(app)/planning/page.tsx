@@ -4,16 +4,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, CardBody, Progress } from '@heroui/react';
 import Link from 'next/link';
 import {
-  calculateBudgetCarryoverSatang,
+  budgetPeriodForSchedule,
   formatTHB,
   parentBudgetLimit,
   subBudgetCap,
+  summarizeBudgetPeriod,
 } from '@expense-planner/shared';
-import type { Budget, Category, Transaction } from '@expense-planner/shared';
-import { formatMonthYear, todayISO } from '@/lib/date';
+import type { Budget, BudgetCycle, Category, Transaction } from '@expense-planner/shared';
+import { addDays, formatPeriod, todayISO } from '@/lib/date';
 import { subCategoriesOf } from '@/lib/finance';
 import {
-  createExpenseCategory, deleteBudget, fetchBudgets, fetchCategories, fetchMonthlyIncome, fetchTransactions, saveBudget, type Stored,
+  createExpenseCategory, deleteBudget, fetchBudgetCycle, fetchBudgets, fetchCategories, fetchTransactions, saveBudget, type Stored,
 } from '@/lib/finance-api';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { BudgetSheet } from '@/components/budget-sheet';
@@ -21,14 +22,8 @@ import { ExpenseCategorySheet } from '@/components/expense-category-sheet';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 
-/** คีย์ยอดจ่ายของหมวดย่อยในเดือนหนึ่ง (NUL กันชื่อชนกัน) */
+/** คีย์ยอดจ่ายของหมวดย่อยในรอบหนึ่ง (NUL กันชื่อชนกัน) */
 const subKey = (category: string, subcategory: string) => `${category}\u0000${subcategory}`;
-const monthIndex = (month: string) => {
-  const [year, month1] = month.split('-').map(Number);
-  return year * 12 + month1 - 1;
-};
-const monthPrefixAt = (index: number) =>
-  `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
 
 /**
  * งบ "หลัก" ที่ใช้จริงของหมวดหนึ่ง (กติกาอยู่ใน @expense-planner/shared)
@@ -71,16 +66,20 @@ function BudgetRow({
   emphasis?: boolean;
   /** ชื่อสำหรับ screen reader — ใช้เมื่อ `name` ซ้ำกันหลายกลุ่ม (เช่น "งบหลัก") */
   ariaLabel?: string;
-  onPress: () => void;
+  /** ไม่มี = ดูอย่างเดียว (รอบที่ไม่ใช่ปัจจุบัน) */
+  onPress?: () => void;
 }) {
   const isOver = limit !== undefined && spent > limit;
   const pct = limit ? Math.min(100, Math.round((spent / limit) * 100)) : 0;
+  const Row = onPress ? 'button' : 'div';
   return (
-    <button
-      type="button"
-      onClick={onPress}
-      aria-label={ariaLabel ?? (limit === undefined ? `ตั้งงบ ${name}` : `แก้งบ ${name}`)}
-      className={`flex min-h-11 w-full flex-col gap-2 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10 ${
+    <Row
+      {...(onPress && {
+        type: 'button' as const,
+        onClick: onPress,
+        'aria-label': ariaLabel ?? (limit === undefined ? `ตั้งงบ ${name}` : `แก้งบ ${name}`),
+      })}
+      className={`flex min-h-11 w-full flex-col gap-2 py-3 text-left ${onPress ? 'hover:bg-black/5 dark:hover:bg-white/10' : ''} ${
         indent ? 'pl-8 pr-4' : 'px-4'
       }`}
     >
@@ -89,29 +88,31 @@ function BudgetRow({
         <span className="flex items-center gap-1.5">
           {limit === undefined ? (
             // บอกตรง ๆ ว่ายังไม่มีงบและแตะเพื่อสร้าง
-            <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted">+ ตั้งงบ</span>
+            <span className="rounded-full border border-border px-2 py-0.5 text-xs text-muted">{onPress ? '+ ตั้งงบ' : 'ไม่ได้ตั้งงบ'}</span>
           ) : (
             <span className="text-xs tabular-nums">
               <span className={isOver ? 'text-rose-600 dark:text-rose-400' : ''}>{formatTHB(spent)}</span>
               <span className="text-muted"> / {formatTHB(limit)}</span>
             </span>
           )}
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            aria-hidden="true"
-            className="size-4 shrink-0 text-muted"
-          >
-            <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          {onPress && (
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              aria-hidden="true"
+              className="size-4 shrink-0 text-muted"
+            >
+              <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
         </span>
       </span>
       {limit !== undefined && (
         <Progress aria-label={`สัดส่วนงบ ${name}`} value={pct} color={isOver ? 'danger' : 'success'} size="sm" />
       )}
-    </button>
+    </Row>
   );
 }
 
@@ -121,23 +122,33 @@ export default function PlanningPage() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [budgets, setBudgets] = useState<Stored<Budget>[]>([]);
-  const [monthlyIncomeSatang, setMonthlyIncomeSatang] = useState<number | null>(null);
-  const [year, setYear] = useState(() => Number(today.slice(0, 4)));
-  const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
+  const [cycle, setCycle] = useState<BudgetCycle | null>(null);
+  /** งบของรอบที่โหลดมา — key '' = รอบปัจจุบัน ไม่งั้นเป็นวันเริ่มรอบ */
+  const [loadedBudgets, setLoadedBudgets] = useState<{ key: string; items: Stored<Budget>[] }>();
+  /** วันใดก็ได้ในรอบที่กำลังดู */
+  const [anchor, setAnchor] = useState(today);
   /** ชื่อหมวดย่อย (หรือหมวดที่ไม่มีหมวดย่อย) ที่กำลังตั้งงบ — null = ปิดฟอร์ม */
   const [editing, setEditing] = useState<string | null>(null);
   const [isAddingCategory, setIsAddingCategory] = useState(false);
   /** ชื่อหมวดหลักที่กางหมวดย่อยออกอยู่ */
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
+  const period = budgetPeriodForSchedule(anchor, cycle);
+  const { startDate, endDateExclusive } = period;
+  // ยังไม่ตั้งวันเงินเดือนเข้า -> งบชุดเดียวใช้ทุกเดือน จึงแก้ได้จากทุกเดือน
+  const isEditable = !cycle || startDate === budgetPeriodForSchedule(today, cycle).startDate;
+  const budgetKey = isEditable ? '' : startDate;
+  const budgetsReady = loadedBudgets?.key === budgetKey;
+  const budgets = useMemo(() => (budgetsReady ? loadedBudgets.items : []), [budgetsReady, loadedBudgets]);
+  const setBudgets = (update: (current: Stored<Budget>[]) => Stored<Budget>[]) =>
+    setLoadedBudgets((current) => current && { ...current, items: update(current.items) });
+
   useEffect(() => {
-    Promise.all([fetchCategories(), fetchTransactions(), fetchBudgets(), fetchMonthlyIncome()])
-      .then(([loadedCategories, loadedTransactions, loadedBudgets, loadedMonthlyIncome]) => {
+    Promise.all([fetchCategories(), fetchTransactions(), fetchBudgetCycle()])
+      .then(([loadedCategories, loadedTransactions, loadedCycle]) => {
         setCategories(loadedCategories);
         setTransactions(loadedTransactions);
-        setBudgets(loadedBudgets);
-        setMonthlyIncomeSatang(loadedMonthlyIncome?.monthlyIncomeSatang ?? null);
+        setCycle(loadedCycle);
       })
       .catch((error: unknown) => {
         setLoadError(true);
@@ -146,68 +157,55 @@ export default function PlanningPage() {
       .finally(() => setIsLoading(false));
   }, []);
 
-  const monthPrefix = `${year}-${String(month).padStart(2, '0')}`;
+  useEffect(() => {
+    if (isLoading) return;
+    let stale = false;
+    fetchBudgets(budgetKey || undefined)
+      .then((items) => {
+        if (!stale) setLoadedBudgets({ key: budgetKey, items });
+      })
+      .catch((error: unknown) => {
+        if (stale) return;
+        setLoadError(true);
+        notifyLoadFailed('งบประมาณ', error);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [isLoading, budgetKey]);
+
   const expenseCategories = useMemo(
     () => categories.filter((cat) => cat.kind === 'expense' && !cat.parent),
     [categories],
   );
 
-  // ยอดจ่ายจริงในเดือนที่เลือก แยกสองชั้น: รวมต่อหมวดหลัก และแยกตามหมวดย่อย
-  const { spentByCategory, spentBySub, spentTotal } = useMemo(() => {
+  // ยอดจ่ายจริงในรอบที่เลือก แยกสองชั้น: รวมต่อหมวดหลัก และแยกตามหมวดย่อย
+  const { spentByCategory, spentBySub } = useMemo(() => {
     const byCategory = new Map<string, number>();
     const bySub = new Map<string, number>();
-    let total = 0;
     for (const tx of transactions) {
-      if (tx.amountSatang >= 0 || !tx.date.startsWith(monthPrefix)) continue;
+      if (tx.amountSatang >= 0 || tx.date < startDate || tx.date >= endDateExclusive) continue;
       const amount = Math.abs(tx.amountSatang);
-      total += amount;
       byCategory.set(tx.category, (byCategory.get(tx.category) ?? 0) + amount);
       if (tx.subcategory) {
         const key = subKey(tx.category, tx.subcategory);
         bySub.set(key, (bySub.get(key) ?? 0) + amount);
       }
     }
-    return { spentByCategory: byCategory, spentBySub: bySub, spentTotal: total };
-  }, [transactions, monthPrefix]);
+    return { spentByCategory: byCategory, spentBySub: bySub };
+  }, [transactions, startDate, endDateExclusive]);
 
   const limitByCategory = useMemo(() => new Map(budgets.map((b) => [b.category, b.limitSatang])), [budgets]);
 
-  const carryoverSatang = useMemo(() => {
-    if (monthlyIncomeSatang === null) return 0;
-    const expensesByMonth = new Map<string, number>();
-    let firstMonthIndex = Number.POSITIVE_INFINITY;
-    for (const tx of transactions) {
-      firstMonthIndex = Math.min(firstMonthIndex, monthIndex(tx.date));
-      if (tx.amountSatang < 0) {
-        const month = tx.date.slice(0, 7);
-        const monthlyExpenses = (expensesByMonth.get(month) ?? 0) + Math.abs(tx.amountSatang);
-        if (!Number.isSafeInteger(monthlyExpenses)) {
-          throw new RangeError(`Monthly expenses for ${month} exceed the safe satang range`);
-        }
-        expensesByMonth.set(month, monthlyExpenses);
-      }
-    }
-
-    const selectedMonthIndex = year * 12 + month - 1;
-    const monthsBeforeSelected = Math.max(0, selectedMonthIndex - firstMonthIndex);
-    if (!Number.isFinite(firstMonthIndex) || monthsBeforeSelected === 0) return 0;
-
-    const previousMonthlyExpenses = Array.from({ length: monthsBeforeSelected }, (_, offset) =>
-      expensesByMonth.get(monthPrefixAt(firstMonthIndex + offset)) ?? 0,
-    );
-    return calculateBudgetCarryoverSatang(monthlyIncomeSatang, previousMonthlyExpenses);
-  }, [transactions, year, month, monthlyIncomeSatang]);
-  const limitTotal = (monthlyIncomeSatang ?? 0) + carryoverSatang;
-  const remainingTotal = limitTotal - spentTotal;
+  const summary = useMemo(
+    () => summarizeBudgetPeriod(transactions, startDate, endDateExclusive, today),
+    [transactions, startDate, endDateExclusive, today],
+  );
+  const { incomeSatang, carryoverSatang, expensesSatang: spentTotal, remainingSatang: remainingTotal } = summary;
+  const limitTotal = incomeSatang + carryoverSatang;
   const over = remainingTotal < 0;
   // ponytail: cap ที่ 100 เพื่อไม่ให้แถบเกินความกว้าง -> ทำ marker "เกินงบ" แยกถ้าต้องการละเอียดกว่านี้
-  const totalPct = limitTotal === 0 ? 0 : Math.min(100, Math.round((spentTotal / limitTotal) * 100));
-
-  function moveMonth(delta: number) {
-    const next = new Date(Date.UTC(year, month - 1 + delta, 1));
-    setYear(next.getUTCFullYear());
-    setMonth(next.getUTCMonth() + 1);
-  }
+  const totalPct = limitTotal > 0 ? Math.min(100, Math.round((spentTotal / limitTotal) * 100)) : spentTotal > 0 ? 100 : 0;
 
   function toggle(name: string) {
     setExpanded((prev) => {
@@ -220,7 +218,7 @@ export default function PlanningPage() {
 
   const reloadBudgets = () =>
     fetchBudgets()
-      .then(setBudgets)
+      .then((items) => setBudgets(() => items))
       .catch((error: unknown) => notifyLoadFailed('งบประมาณ', error));
 
   async function upsert(budget: Budget) {
@@ -306,23 +304,25 @@ export default function PlanningPage() {
           <Button
             isIconOnly
             variant="light"
-            aria-label="เดือนก่อนหน้า"
+            aria-label="รอบก่อนหน้า"
             className="size-11 shrink-0"
-            onPress={() => moveMonth(-1)}
+            isDisabled={isLoading}
+            onPress={() => setAnchor(addDays(startDate, -1))}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
               <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </Button>
-          <span className="flex-1 text-center text-sm font-medium">
-            {formatMonthYear(new Date(Date.UTC(year, month - 1, 1)))}
+          <span className="flex-1 text-center text-sm font-medium" aria-live="polite">
+            {formatPeriod(period)}
           </span>
           <Button
             isIconOnly
             variant="light"
-            aria-label="เดือนถัดไป"
+            aria-label="รอบถัดไป"
             className="size-11 shrink-0"
-            onPress={() => moveMonth(1)}
+            isDisabled={isLoading}
+            onPress={() => setAnchor(endDateExclusive)}
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">
               <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
@@ -334,33 +334,34 @@ export default function PlanningPage() {
       <Card shadow="none" className={CARD}>
         <CardBody className="gap-3 p-4">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-muted">ใช้ไปเดือนนี้</span>
+            <span className="text-xs text-muted">ใช้ไปรอบนี้</span>
             <span className="text-sm tabular-nums">
               {isLoading ? 'กำลังโหลด...' : (
                 <>
-                  <span className={monthlyIncomeSatang !== null && over ? 'text-rose-600 dark:text-rose-400' : ''}>{formatTHB(spentTotal)}</span>
-                  {monthlyIncomeSatang !== null && <span className="text-muted"> / {formatTHB(limitTotal)}</span>}
+                  <span className={over ? 'text-rose-600 dark:text-rose-400' : ''}>{formatTHB(spentTotal)}</span>
+                  <span className="text-muted"> / {formatTHB(limitTotal)}</span>
                 </>
               )}
             </span>
           </div>
-          {!isLoading && monthlyIncomeSatang === null ? (
-            <Link href="/profile" className="text-xs text-muted underline underline-offset-2">
-              ยังไม่ได้ตั้งรายรับต่อเดือน — ตั้งได้ในโปรไฟล์
-            </Link>
-          ) : !isLoading && (
+          {!isLoading && (
             <>
               <span className="text-xs text-muted">
-                รายรับต่อเดือน {formatTHB(monthlyIncomeSatang ?? 0)} · ยกมาสะสม {formatTHB(carryoverSatang)} (ใช้ร่วมทุกหมวด)
+                รายรับรอบนี้ {formatTHB(incomeSatang)} · ยกมา {formatTHB(carryoverSatang)} (ใช้ร่วมทุกหมวด)
               </span>
-              <Progress aria-label="สัดส่วนการใช้งบรวม" value={totalPct} color={over ? 'danger' : 'primary'} size="sm" />
+              <Progress aria-label="สัดส่วนการใช้เงินรวม" value={totalPct} color={over ? 'danger' : 'primary'} size="sm" />
               <span className="text-xs text-muted">
-                {limitTotal === 0
-                  ? 'ยังไม่ได้ตั้งงบ — แตะหมวดด้านล่างเพื่อตั้งงบ'
-                  : over
-                    ? `เกินงบ ${formatTHB(Math.abs(remainingTotal))}`
-                    : `คงเหลืองบ ${formatTHB(remainingTotal)}`}
+                {over
+                  ? `ใช้เกินเงินที่มี ${formatTHB(Math.abs(remainingTotal))}`
+                  : limitTotal === 0
+                    ? 'ยังไม่มีรายรับในรอบนี้ — บันทึกรายรับเพื่อเริ่มวางแผน'
+                    : `คงเหลือ ${formatTHB(remainingTotal)}`}
               </span>
+              {!cycle && (
+                <Link href="/profile" className="flex min-h-11 items-center text-xs text-muted underline underline-offset-2">
+                  ตอนนี้นับตามเดือนปฏิทิน — ตั้งวันเงินเดือนเข้าได้ในโปรไฟล์
+                </Link>
+              )}
             </>
           )}
         </CardBody>
@@ -379,9 +380,14 @@ export default function PlanningPage() {
             เพิ่มหมวด
           </Button>
         </div>
+        {!isLoading && !isEditable && (
+          <p className="text-xs text-muted">แก้ไขได้เฉพาะรอบปัจจุบัน</p>
+        )}
         <Card shadow="none" className={CARD}>
           <CardBody className="divide-y divide-border p-0">
-            {expenseCategories.map((cat) => {
+            {!budgetsReady ? (
+              <p role="status" className="px-4 py-3 text-sm text-muted">กำลังโหลดงบ...</p>
+            ) : expenseCategories.map((cat) => {
               const children = subCategoriesOf(cat.name, categories);
               const parentSpent = spentByCategory.get(cat.name) ?? 0;
 
@@ -393,7 +399,7 @@ export default function PlanningPage() {
                     name={cat.name}
                     spent={parentSpent}
                     limit={limitByCategory.get(cat.name)}
-                    onPress={() => setEditing(cat.name)}
+                    onPress={isEditable ? () => setEditing(cat.name) : undefined}
                   />
                 );
               }
@@ -464,7 +470,7 @@ export default function PlanningPage() {
                         ariaLabel={`ตั้งหรือแก้งบหลักของ ${cat.name}`}
                         spent={parentSpent}
                         limit={limitByCategory.get(cat.name)}
-                        onPress={() => setEditing(cat.name)}
+                        onPress={isEditable ? () => setEditing(cat.name) : undefined}
                       />
                       {children.map((child) => (
                         <BudgetRow
@@ -473,7 +479,7 @@ export default function PlanningPage() {
                           name={child.name}
                           spent={spentBySub.get(subKey(cat.name, child.name)) ?? 0}
                           limit={limitByCategory.get(child.name)}
-                          onPress={() => setEditing(child.name)}
+                          onPress={isEditable ? () => setEditing(child.name) : undefined}
                         />
                       ))}
                       {unassigned > 0 && (

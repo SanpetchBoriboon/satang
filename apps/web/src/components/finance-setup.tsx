@@ -60,7 +60,6 @@ export function FinanceSetup({ onDone }: { onDone: () => void }) {
                     <dt>รายการ</dt><dd className="text-right">{preview.data.transactions.length}</dd>
                     <dt>หมวดหมู่</dt><dd className="text-right">{preview.data.categories.length}</dd>
                     <dt>งบประมาณ</dt><dd className="text-right">{preview.data.budgets.length}</dd>
-                    <dt>รายรับต่อเดือน</dt><dd className="text-right">{preview.data.profileSettings ? 'ตั้งไว้แล้ว' : 'ยังไม่ได้ตั้ง'}</dd>
                     <dt>วิธีจ่าย</dt><dd className="text-right">{preview.data.paymentMethods.length}</dd>
                     <dt>รายการประจำ</dt><dd className="text-right">{preview.data.recurringItems.length}</dd>
                     <dt>หนี้</dt><dd className="text-right">{preview.data.debts.length}</dd>

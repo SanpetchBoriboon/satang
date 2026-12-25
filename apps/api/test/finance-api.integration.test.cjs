@@ -16,6 +16,10 @@ test('finance API enforces account isolation, validation, origin and version che
   const port = server.address().port;
   await new Promise((resolve) => server.close(resolve));
   const origin = 'http://localhost:3000';
+  // An existing database still has the pre-period unique index; startup must replace it.
+  const legacy = await mongoose.createConnection(uri.toString()).asPromise();
+  await legacy.collection('budgets').createIndex({ userId: 1, category: 1 }, { unique: true });
+  await legacy.close();
   const child = spawn(process.execPath, ['dist/main.js'], {
     cwd: process.cwd(),
     env: { ...process.env, NODE_ENV: 'test', API_PORT: String(port), MONGODB_URI: uri.toString(), CORS_ORIGIN: origin, SESSION_SECRET: randomBytes(32).toString('hex') },
@@ -59,6 +63,25 @@ test('finance API enforces account isolation, validation, origin and version che
   const first = await register('first@example.com');
   const second = await register('second@example.com');
   const write = (path, cookie, body, extra = {}) => request(`finance/${path}`, { method: 'POST', cookie, body, ...extra });
+
+  assert.equal((await request('finance/budget-cycle')).status, 401);
+  assert.deepEqual(await (await request('finance/budget-cycle', { cookie: first.cookie })).json(), { data: null, version: null });
+  assert.equal((await write('budget-cycle', first.cookie, { startDay: 32 })).status, 400);
+  assert.equal((await write('budget-cycle', first.cookie, { startDay: 1, effectiveDate: '2000-01-01' })).status, 400);
+  const cycleResponse = await write('budget-cycle', first.cookie, { startDay: 25 });
+  assert.equal(cycleResponse.status, 201);
+  const cycle = await cycleResponse.json();
+  assert.equal(cycle.data.changes[0].startDay, 25);
+  assert.equal((await write('budget-cycle', first.cookie, { startDay: 1 })).status, 409);
+  assert.deepEqual(await (await request('finance/budget-cycle', { cookie: second.cookie })).json(), { data: null, version: null });
+  assert.equal((await request('finance/budget-cycle', { method: 'PUT', cookie: first.cookie, version: '"5"', body: { startDay: 1 } })).status, 409);
+  const changedCycleResponse = await request('finance/budget-cycle', { method: 'PUT', cookie: first.cookie, version: `"${cycle.version}"`, body: { startDay: 1 } });
+  assert.equal(changedCycleResponse.status, 200);
+  const changedCycle = await changedCycleResponse.json();
+  assert.equal(changedCycle.data.changes.length, 2);
+  assert.equal(changedCycle.data.changes[1].startDay, 1);
+  assert.ok(changedCycle.data.changes[1].effectiveDate > changedCycle.data.changes[0].effectiveDate);
+  assert.deepEqual(await (await request('finance/budget-cycle', { cookie: first.cookie })).json(), changedCycle);
 
   assert.equal((await request('finance/banks')).status, 401);
   assert.equal((await write('categories', first.cookie, { name: 'Food', kind: 'expense' }, { requestOrigin: 'http://evil.example' })).status, 403);
@@ -802,6 +825,30 @@ test('finance API enforces account isolation, validation, origin and version che
     assert.equal((await importFinance(importing, snapshot)).status, 503);
     assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: false, needsSetup: true });
     assert.deepEqual(await (await request('finance/categories', { cookie: importing.cookie })).json(), []);
+  }
+
+  // The second account's budgets were saved without a salary day, so they belong to the first period.
+  const periodDb = await mongoose.createConnection(uri.toString()).asPromise();
+  try {
+    const list = async (query = '') => (await request(`finance/budgets${query}`, { cookie: second.cookie })).json();
+    const before = await list();
+    assert.ok(before.some((item) => item.data.category === 'Food'));
+    await periodDb.collection('budgetcycles').insertOne({
+      userId: new mongoose.Types.ObjectId(second.user.id), changes: [{ effectiveDate: '2020-01-01', startDay: 1 }], __v: 0,
+    });
+    assert.deepEqual(await list(), []);
+    assert.deepEqual(await list('?periodStart=2020-01-15'), before);
+    const foodPath = 'finance/budgets/Food';
+    assert.equal((await request(foodPath, { method: 'DELETE', cookie: second.cookie, version: '"0"' })).status, 404);
+    assert.equal((await write('budgets', second.cookie, { category: 'Food', limitSatang: 900 })).status, 201);
+    assert.equal((await write('budgets', second.cookie, { category: 'Food', limitSatang: 900 })).status, 409);
+    assert.deepEqual(await list(), [{ data: { category: 'Food', limitSatang: 900 }, version: 0 }]);
+    assert.deepEqual(await list('?periodStart=2020-01-15'), before);
+    for (const query of ['?periodStart=2020-02-30', '?periodStart=', '?periodStart=2020-01-01&periodStart=2020-02-01']) {
+      assert.equal((await request(`finance/budgets${query}`, { cookie: second.cookie })).status, 400, query);
+    }
+  } finally {
+    await periodDb.close();
   }
 
   await request('auth/logout', { method: 'POST', cookie: first.cookie, body: {} });

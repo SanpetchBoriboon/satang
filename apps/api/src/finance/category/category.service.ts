@@ -1,9 +1,10 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { CategorySchema } from '@expense-planner/shared';
-import type { Budget, Category, Debt, RecurringItem, Transaction } from '@expense-planner/shared';
+import type { Budget, BudgetCycle, Category, Debt, RecurringItem, Transaction } from '@expense-planner/shared';
 import { randomUUID } from 'node:crypto';
 import { Model, type ClientSession } from 'mongoose';
+import { budgetScope, todayISO } from '../budget-cycle/budget-cycle.service';
 import { FinanceWriteService } from '../common/finance-write.service';
 import { expectedVersion, handleWriteError, parseInput, versionedView, type Owned } from '../common/finance-utils';
 
@@ -16,6 +17,7 @@ export class CategoryService implements OnModuleInit {
     @InjectModel('Debt') private readonly debtModel: Model<Owned<Debt>>,
     @InjectModel('Budget') private readonly budgetModel: Model<Owned<Budget>>,
     private readonly writes: FinanceWriteService,
+    @InjectModel('BudgetCycle') private readonly cycles: Model<Owned<BudgetCycle>>,
   ) {}
 
   async onModuleInit() {
@@ -33,7 +35,9 @@ export class CategoryService implements OnModuleInit {
   private async categoryIsReferenced(userId: string, name: string, session: ClientSession) {
     if (await this.categoryModel.exists({ userId, parent: name }).session(session)) return true;
     if (await this.transactionModel.exists({ userId, $or: [{ category: name }, { subcategory: name }] }).session(session)) return true;
-    if (await this.budgetModel.exists({ userId, category: name }).session(session)) return true;
+    // Only the current period blocks changes; otherwise any past budget would pin a category forever.
+    const periodStart = await budgetScope(this.cycles, userId, todayISO(), session);
+    if (await this.budgetModel.exists({ userId, periodStart, category: name }).session(session)) return true;
     if (await this.recurringModel.exists({ userId, category: name }).session(session)) return true;
     return Boolean(await this.debtModel.exists({ userId, category: name }).session(session));
   }

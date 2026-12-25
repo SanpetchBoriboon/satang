@@ -81,7 +81,7 @@ describe('finance API client', () => {
     await api.fetchTransactions();
     storage.setItem('expense-planner:active-user', 'bbbbbbbbbbbbbbbbbbbbbbbb');
     await expect(api.fetchTransactions()).rejects.toThrow('บัญชีเปลี่ยนไป');
-    await expect(api.saveMonthlyIncome(1)).rejects.toThrow('บัญชีเปลี่ยนไป');
+    await expect(api.saveBudgetCycle(1)).rejects.toThrow('บัญชีเปลี่ยนไป');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

@@ -1,4 +1,5 @@
 export { BudgetMongoSchema } from './budget/budget.schema';
+export { BudgetCycleMongoSchema } from './budget-cycle/budget-cycle.schema';
 export { CategoryMongoSchema } from './category/category.schema';
 export { DebtMongoSchema } from './debt/debt.schema';
 export { InvestmentPlanMongoSchema } from './investment-plan/investment-plan.schema';

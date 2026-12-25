@@ -23,6 +23,16 @@ export const formatFullDate = (iso: string) => FULL.format(toBangkokDate(iso));
 /** e.g. ธันวาคม 2569 — pass a Date pointing anywhere inside the month. */
 export const formatMonthYear = (date: Date) => MONTH_YEAR.format(date);
 
+export function addDays(iso: string, days: number): string {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/** e.g. 25 พ.ย. – 24 ธันวาคม 2569 */
+export const formatPeriod = ({ startDate, endDateExclusive }: { startDate: string; endDateExclusive: string }) =>
+  `${formatDay(startDate)} – ${formatFullDate(addDays(endDateExclusive, -1))}`;
+
 /** Today as `YYYY-MM-DD` in Bangkok — matches `<input type="date">`. */
 export const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
 

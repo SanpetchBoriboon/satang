@@ -114,35 +114,6 @@ export function subBudgetCap(
   return Math.max(0, parentBudgetSatang - used);
 }
 
-/**
- * Carries positive unused monthly budget forward, oldest month first.
- * A month with no spending still contributes its full budget.
- */
-export function calculateBudgetCarryoverSatang(
-  monthlyBudgetSatang: number,
-  monthlyExpensesSatang: number[],
-): number {
-  if (!Number.isSafeInteger(monthlyBudgetSatang) || monthlyBudgetSatang < 0) {
-    throw new RangeError('Monthly budget must be a non-negative safe integer number of satang');
-  }
-
-  let carryover = 0n;
-  const monthlyBudget = BigInt(monthlyBudgetSatang);
-  for (const expensesSatang of monthlyExpensesSatang) {
-    if (!Number.isSafeInteger(expensesSatang) || expensesSatang < 0) {
-      throw new RangeError('Monthly expenses must be non-negative safe integers in satang');
-    }
-
-    carryover = monthlyBudget + carryover - BigInt(expensesSatang);
-    if (carryover < 0n) carryover = 0n;
-  }
-
-  if (carryover > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new RangeError('Budget carryover exceeds the safe integer range');
-  }
-  return Number(carryover);
-}
-
 const SatangSchema = z.number().int().safe().nonnegative();
 const PositiveSatangSchema = SatangSchema.positive();
 const IsoDateSchema = z
@@ -283,18 +254,136 @@ export const TransactionSchema = z
   });
 export type Transaction = z.infer<typeof TransactionSchema>;
 
+export function budgetPeriodForDate(date: string, startDay: number): { startDate: string; endDateExclusive: string } {
+  if (!IsoDateSchema.safeParse(date).success || !Number.isInteger(startDay) || startDay < 1 || startDay > 31) {
+    throw new RangeError('Invalid budget date or start day');
+  }
+
+  const boundary = (offset: number) => {
+    const month = new Date(`${date.slice(0, 7)}-01T00:00:00Z`);
+    month.setUTCMonth(month.getUTCMonth() + offset + 1, 0);
+    month.setUTCDate(Math.min(startDay, month.getUTCDate()));
+    const result = month.toISOString().slice(0, 10);
+    if (!IsoDateSchema.safeParse(result).success) throw new RangeError('Budget period is outside the supported date range');
+    return result;
+  };
+  const current = boundary(0);
+  return date < current
+    ? { startDate: boundary(-1), endDateExclusive: current }
+    : { startDate: current, endDateExclusive: boundary(1) };
+}
+
+export const BudgetCycleSchema = z.object({
+  changes: z.array(z.object({
+    effectiveDate: IsoDateSchema,
+    startDay: z.number().int().min(1).max(31),
+    previousPeriodStart: IsoDateSchema.optional(),
+  }).strict()).min(1),
+}).superRefine(({ changes }, context) => {
+  for (let index = 1; index < changes.length; index++) {
+    if (changes[index - 1].effectiveDate >= changes[index].effectiveDate) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['changes', index, 'effectiveDate'], message: 'Dates must increase' });
+    }
+    if (!changes[index].previousPeriodStart || changes[index].previousPeriodStart! < changes[index - 1].effectiveDate ||
+        changes[index].previousPeriodStart! >= changes[index].effectiveDate) {
+      context.addIssue({ code: z.ZodIssueCode.custom, path: ['changes', index, 'previousPeriodStart'], message: 'Invalid previous period' });
+    }
+  }
+});
+export type BudgetCycle = z.infer<typeof BudgetCycleSchema>;
+
+/** `null` cycle = no salary day set yet, so periods are calendar months. */
+export function budgetPeriodForSchedule(date: string, cycle: BudgetCycle | null): { startDate: string; endDateExclusive: string } {
+  if (!cycle) return budgetPeriodForDate(date, 1);
+  if (!IsoDateSchema.safeParse(date).success || !BudgetCycleSchema.safeParse(cycle).success) {
+    throw new RangeError('Invalid budget cycle');
+  }
+  let activeIndex = 0;
+  for (let index = 1; index < cycle.changes.length && cycle.changes[index].effectiveDate <= date; index++) activeIndex = index;
+  const { startDay } = cycle.changes[activeIndex];
+  const period = budgetPeriodForDate(date, startDay);
+  const next = cycle.changes[activeIndex + 1];
+  if (!next) return period;
+  return next.previousPeriodStart && date >= next.previousPeriodStart
+    ? { startDate: next.previousPeriodStart, endDateExclusive: next.effectiveDate }
+    : period;
+}
+
+export function scheduleBudgetCycleChange(cycle: BudgetCycle, today: string, startDay: number): BudgetCycle {
+  if (!IsoDateSchema.safeParse(today).success || !BudgetCycleSchema.safeParse(cycle).success ||
+      !Number.isInteger(startDay) || startDay < 1 || startDay > 31 || today < cycle.changes[0].effectiveDate) {
+    throw new RangeError('Invalid budget cycle change');
+  }
+  const changes = cycle.changes.filter((change) => change.effectiveDate <= today);
+  const active = changes[changes.length - 1];
+  const normal = budgetPeriodForSchedule(today, { changes });
+  const current = budgetPeriodForSchedule(today, cycle);
+  const inExtension = current.startDate < normal.startDate;
+  if (active.startDay === startDay && !inExtension) return { changes };
+  const period = inExtension ? current : normal;
+  const next = budgetPeriodForDate(period.endDateExclusive, startDay);
+  const effectiveDate = next.startDate === period.endDateExclusive ? next.startDate : next.endDateExclusive;
+  return { changes: [...changes, { effectiveDate, startDay, previousPeriodStart: period.startDate }] };
+}
+
+/** Income dated after `today` does not count yet; expenses always do. */
+export function summarizeBudgetPeriod(
+  transactions: Pick<Transaction, 'date' | 'amountSatang'>[],
+  startDate: string,
+  endDateExclusive: string,
+  today: string,
+): { carryoverSatang: number; incomeSatang: number; expensesSatang: number; remainingSatang: number } {
+  if (!IsoDateSchema.safeParse(startDate).success || !IsoDateSchema.safeParse(endDateExclusive).success || startDate >= endDateExclusive) {
+    throw new RangeError('Invalid budget period');
+  }
+
+  let carryover = 0n;
+  let income = 0n;
+  let expenses = 0n;
+  for (const transaction of transactions) {
+    if (!IsoDateSchema.safeParse(transaction.date).success || !Number.isSafeInteger(transaction.amountSatang)) {
+      throw new RangeError('Invalid budget transaction');
+    }
+    const amount = BigInt(transaction.amountSatang);
+    if (amount > 0n && transaction.date > today) continue;
+    if (transaction.date < startDate) carryover += amount;
+    else if (transaction.date < endDateExclusive) {
+      if (amount > 0n) income += amount;
+      else expenses -= amount;
+    }
+  }
+  const exactNumber = (value: bigint) => {
+    if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) {
+      throw new RangeError('Budget total exceeds the safe satang range');
+    }
+    return Number(value);
+  };
+  return {
+    carryoverSatang: exactNumber(carryover),
+    incomeSatang: exactNumber(income),
+    expensesSatang: exactNumber(expenses),
+    remainingSatang: exactNumber(carryover + income - expenses),
+  };
+}
+
 export function summarizeMonthlyExpenses(
   transactions: Transaction[],
   month: string,
 ): { totalSatang: number; categories: { category: string; amountSatang: number }[] } {
+  return summarizeExpenses(transactions.filter((transaction) => transaction.date.startsWith(`${month}-`)));
+}
+
+function summarizeExpenses(
+  transactions: Transaction[],
+): { totalSatang: number; categories: { category: string; amountSatang: number }[] } {
   const amounts = new Map<string, bigint>();
   let total = 0n;
   for (const transaction of transactions) {
-    if (!transaction.date.startsWith(`${month}-`) || transaction.amountSatang >= 0) continue;
+    if (transaction.amountSatang >= 0) continue;
     if (!Number.isSafeInteger(transaction.amountSatang)) throw new RangeError('Invalid expense amount');
     const amount = BigInt(-transaction.amountSatang);
     total += amount;
-    if (total > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError('Monthly expenses exceed the safe satang range');
+    if (total > BigInt(Number.MAX_SAFE_INTEGER)) throw new RangeError('Expenses exceed the safe satang range');
     amounts.set(transaction.category, (amounts.get(transaction.category) ?? 0n) + amount);
   }
   return {
@@ -304,14 +393,15 @@ export function summarizeMonthlyExpenses(
   };
 }
 
-export function summarizeMonthlyBudgets(
+export function summarizePeriodBudgets(
   categories: Category[],
   budgets: Budget[],
   transactions: Transaction[],
-  month: string,
+  { startDate, endDateExclusive }: { startDate: string; endDateExclusive: string },
 ): { category: string; limitSatang: number; spentSatang: number }[] {
   const limits = new Map(budgets.map((budget) => [budget.category, budget.limitSatang]));
-  const spending = new Map(summarizeMonthlyExpenses(transactions, month).categories.map((item) => [item.category, item.amountSatang]));
+  const inPeriod = transactions.filter((item) => item.date >= startDate && item.date < endDateExclusive);
+  const spending = new Map(summarizeExpenses(inPeriod).categories.map((item) => [item.category, item.amountSatang]));
   return categories.filter((category) => category.kind === 'expense' && !category.parent).flatMap((category) => {
     const limit = parentBudgetLimit(
       limits.get(category.name),
