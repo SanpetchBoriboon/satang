@@ -78,6 +78,19 @@ Firebase ใช้ยืนยันบัญชี Google เท่านั้
 
 สคริปต์ส่ง `MONGODB_URI` และ `SESSION_SECRET` เป็น Fly secrets ผ่าน stdin และหยุดเมื่อค่าที่จำเป็นว่าง หลัง deploy ครั้งแรกให้ตรวจด้วย `fly ips list -a satang-api` ว่ามีเฉพาะ IP แบบ private
 
+### Release ผ่าน GitHub Actions
+
+`npm run release` (บน branch `main` ที่ไม่มีงานค้าง) จะเพิ่มเลขเวอร์ชันแบบ patch, commit, สร้าง tag `vX.Y.Z` และ push จากนั้น [release.yml](.github/workflows/release.yml) จะ test, build และ deploy ทั้ง API และเว็บ การ push `main` เฉย ๆ ไม่ build และไม่ deploy ถ้าต้องการ minor/major ใช้ `BUMP=minor npm run release`
+
+ตั้งค่า GitHub secrets ครั้งเดียว:
+
+```bash
+grep -E '^(MONGODB_URI|SESSION_SECRET|CORS_ORIGIN|FIREBASE_PROJECT_ID|NEXT_PUBLIC_FIREBASE_API_KEY|NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN)=' .env.production.local | gh secret set -f -
+fly tokens create org -o personal -x 8760h | gh secret set FLY_API_TOKEN  # หมดอายุใน 1 ปี
+```
+
+Atlas ต้องอนุญาตการเชื่อมต่อจาก Fly และต้องสร้างแอป `satang` กับ `satang-api` ไว้ก่อน (`fly apps create`)
+
 ## Quick start (local, without Docker)
 
 Needs a running MongoDB on `localhost:27017` (e.g. `docker compose up mongo`).

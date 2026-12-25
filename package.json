@@ -13,6 +13,9 @@
     "test": "turbo run test",
     "clean": "turbo run clean",
     "seed": "if [ -f .env ]; then set -a; . ./.env; set +a; fi; node scripts/seed-mock.cjs",
+    "release": "npm version ${BUMP:-patch} -m \"chore: release v%s\"",
+    "preversion": "test \"$(git branch --show-current)\" = main && git pull --ff-only",
+    "postversion": "git push --atomic --follow-tags",
     "deploy:api": "node --env-file=.env.production.local scripts/deploy.mjs api",
     "deploy:web": "node --env-file=.env.production.local scripts/deploy.mjs web"
   },

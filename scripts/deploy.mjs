@@ -1,4 +1,5 @@
-// ใช้ผ่าน `pnpm run deploy:api` / `pnpm run deploy:web` ซึ่งอ่านค่าจาก .env.production.local
+// ใช้ผ่าน `pnpm run deploy:api` / `pnpm run deploy:web` (อ่านค่าจาก .env.production.local)
+// หรือจาก .github/workflows/release.yml (อ่านค่าจาก GitHub secrets)
 import { spawnSync } from 'node:child_process';
 
 const target = process.argv[2];
@@ -6,7 +7,7 @@ if (target !== 'api' && target !== 'web') throw new Error('Usage: deploy.mjs api
 
 function value(name) {
   const text = process.env[name]?.trim();
-  if (!text) throw new Error(`${name} is empty in .env.production.local`);
+  if (!text) throw new Error(`${name} is empty (.env.production.local or GitHub secrets)`);
   return text;
 }
 
@@ -17,6 +18,8 @@ function fly(args, input) {
 }
 
 const deploy = ['deploy', '.', '--config', `apps/${target}/fly.toml`, '--ha=false'];
+// in CI the image is built on the GitHub runner instead of Fly's remote builder
+if (process.env.CI) deploy.push('--local-only');
 
 if (target === 'api') {
   if (value('NODE_ENV') !== 'production') throw new Error('NODE_ENV must be production');
