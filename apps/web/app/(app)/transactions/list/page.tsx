@@ -5,9 +5,9 @@ import { Button, Card, CardBody, Input, Pagination } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
 import type { Transaction } from '@expense-planner/shared';
 import { formatFullDate, formatMonthYear, isoFromParts, monthMatrix, todayISO } from '@/lib/date';
-import { createTransaction, fetchTransactions } from '@/lib/finance-api';
+import { createTransaction, fetchTransactionRows, type TransactionRow } from '@/lib/finance-api';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
-import { AddTransactionSheet } from '@/components/add-transaction-sheet';
+import { AddTransactionSheet, EditTransactionSheet } from '@/components/add-transaction-sheet';
 import { SectionTabs } from '@/components/section-tabs';
 
 type Filter = 'all' | 'expense' | 'income';
@@ -22,7 +22,8 @@ const amountClass = (satang: number) =>
 
 export default function TransactionsPage() {
   const today = todayISO();
-  const [items, setItems] = useState<Transaction[]>([]);
+  const [items, setItems] = useState<TransactionRow[]>([]);
+  const [editing, setEditing] = useState<TransactionRow | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
@@ -36,7 +37,7 @@ export default function TransactionsPage() {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
   const load = () =>
-    fetchTransactions()
+    fetchTransactionRows()
       .then(setItems)
       .catch((error: unknown) => notifyLoadFailed('รายการ', error));
 
@@ -47,7 +48,7 @@ export default function TransactionsPage() {
   async function addTransaction(tx: Transaction) {
     try {
       const created = await createTransaction(tx);
-      setItems((current) => [created, ...current]);
+      setItems((current) => [{ ...created, version: 0, editable: true }, ...current]);
       notifySaved('เพิ่มรายการแล้ว', `${created.name} ${formatTHB(created.amountSatang)}`);
       return true;
     } catch (error: unknown) {
@@ -94,7 +95,7 @@ export default function TransactionsPage() {
     return periodItems.filter((tx) => {
       if (filter === 'expense' && tx.amountSatang >= 0) return false;
       if (filter === 'income' && tx.amountSatang <= 0) return false;
-      return !q || `${tx.name} ${tx.category}`.toLowerCase().includes(q);
+      return !q || `${tx.name} ${tx.category} ${tx.subcategory ?? ''}`.toLowerCase().includes(q);
     });
   }, [periodItems, filter, query]);
 
@@ -105,7 +106,7 @@ export default function TransactionsPage() {
   );
 
   const groups = useMemo(() => {
-    const map = new Map<string, Transaction[]>();
+    const map = new Map<string, TransactionRow[]>();
     for (const tx of visible) {
       const list = map.get(tx.date);
       if (list) list.push(tx);
@@ -306,15 +307,15 @@ export default function TransactionsPage() {
               <Card shadow="none" className={CARD}>
                 <CardBody className="divide-y divide-border p-0">
                   {list.map((tx) => (
-                    <div key={tx.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                    <button key={tx.id} type="button" onClick={() => setEditing(tx)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10">
                       <span className="flex flex-col">
                         <span className="font-medium">{tx.name}</span>
-                        <span className="text-xs text-muted">{tx.category}</span>
+                        <span className="text-xs text-muted">{tx.category}{tx.subcategory && ` / ${tx.subcategory}`}</span>
                       </span>
                       <span className={`tabular-nums ${amountClass(tx.amountSatang)}`}>
                         {formatTHB(tx.amountSatang)}
                       </span>
-                    </div>
+                    </button>
                   ))}
                 </CardBody>
               </Card>
@@ -362,6 +363,7 @@ export default function TransactionsPage() {
         onClose={() => setIsAdding(false)}
         onSubmit={addTransaction}
       />
+      <EditTransactionSheet transaction={editing} onClose={() => setEditing(null)} onChanged={() => void load()} />
     </div>
   );
 }

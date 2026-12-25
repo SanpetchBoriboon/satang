@@ -8,7 +8,7 @@ import { FinanceWriteService } from '../common/finance-write.service';
 import { expectedVersion, handleWriteError, parseInput, type Owned } from '../common/finance-utils';
 
 export function validatePaymentFields(data: PaymentMethod): void {
-  for (const value of [data.name, data.detail, data.bankCode ?? '']) {
+  for (const value of [data.name, data.detail ?? '', data.bankCode ?? '']) {
     if ((value.match(/\p{Decimal_Number}/gu) ?? []).length > 4 || /cvv|cvc|security code|รหัสหลังบัตร/i.test(value)) {
       throw new BadRequestException('Payment method must not contain full numbers or security codes');
     }

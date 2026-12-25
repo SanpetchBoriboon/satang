@@ -36,6 +36,7 @@ function InvestmentForm({
   const [goal, setGoal] = useState(editor.plan?.goalSatang ? bahtText(editor.plan.goalSatang) : '');
   const [monthly, setMonthly] = useState(editor.plan?.monthlySatang ? bahtText(editor.plan.monthlySatang) : '');
   const [monthlyDay, setMonthlyDay] = useState(editor.plan?.monthlyDay?.toString() ?? '');
+  const [initial, setInitial] = useState(editor.plan?.initialSatang ? bahtText(editor.plan.initialSatang) : '');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(() =>
     editor.kind === 'contribution' && editor.initialDate !== undefined ? editor.initialDate : todayISO(),
@@ -58,6 +59,7 @@ function InvestmentForm({
         goalSatang,
         monthlySatang,
         monthlyDay: monthlyDay.trim() ? Number(monthlyDay) : undefined,
+        initialSatang: initial.trim() ? parseTHB(initial) : undefined,
         valuations: editor.plan?.valuations ?? [],
       });
       if (!parsed.success) {
@@ -94,6 +96,7 @@ function InvestmentForm({
             {editor.kind === 'plan' ? (
               <>
                 <Input label="ชื่อแผน" isRequired value={name} onValueChange={setName} />
+                <Input label="เงินที่ลงทุนอยู่ก่อนแล้ว (บาท)" description="ไม่บังคับ นับในยอดสะสม ไม่สร้างรายจ่าย" inputMode="decimal" value={initial} onValueChange={setInitial} />
                 <Input label="เป้าหมายเงินลงทุน (บาท)" description="ไม่บังคับ" inputMode="decimal" value={goal} onValueChange={setGoal} />
                 <Input label="เงินลงทุนต่อเดือน (บาท)" description="ไม่บังคับ เป็นเป้าหมาย ไม่ได้สร้างรายการอัตโนมัติ" inputMode="decimal" value={monthly} onValueChange={setMonthly} />
                 <Input label="วันที่ลงทุนประจำเดือน" description="ไม่บังคับ ระบุวันที่ 1–31 เดือนที่สั้นกว่าจะใช้วันสุดท้ายของเดือน" inputMode="numeric" value={monthlyDay} onValueChange={setMonthlyDay} />
@@ -140,7 +143,7 @@ export default function InvestmentsPage() {
     Promise.all([fetchInvestmentPlans(), fetchTransactions()])
       .then(([loadedPlans, loadedTransactions]) => {
         for (const plan of loadedPlans) {
-          calculateInvestmentSummary(loadedTransactions.filter((tx) => tx.investmentPlanId === plan.id));
+          calculateInvestmentSummary(loadedTransactions.filter((tx) => tx.investmentPlanId === plan.id), undefined, plan.initialSatang);
         }
         setPlans(loadedPlans);
         setTransactions(loadedTransactions);
@@ -249,7 +252,7 @@ export default function InvestmentsPage() {
         const contributions = transactions.filter((tx) => tx.investmentPlanId === plan.id);
         const valuations = [...plan.valuations].sort((a, b) => b.date.localeCompare(a.date));
         const latest = valuations[0];
-        const summary = calculateInvestmentSummary(contributions, latest);
+        const summary = calculateInvestmentSummary(contributions, latest, plan.initialSatang);
         const monthTotal = calculateInvestmentSummary(contributions.filter((tx) => tx.date.startsWith(todayISO().slice(0, 7)))).investedSatang;
         const newerContributions = latest && contributions.some((tx) => tx.date > latest.date);
         return (
@@ -260,7 +263,11 @@ export default function InvestmentsPage() {
                 <Button size="sm" variant="light" className="min-h-11" isDisabled={busy} onPress={() => setEditor({ kind: 'plan', plan })}>แก้ไข</Button>
               </div>
               <div className="grid grid-cols-2 gap-3 text-sm">
-                <div><p className="text-muted">ลงทุนสะสม</p><p className="font-medium tabular-nums">{formatTHB(summary.investedSatang)}</p></div>
+                <div>
+                  <p className="text-muted">ลงทุนสะสม</p>
+                  <p className="font-medium tabular-nums">{formatTHB(summary.investedSatang)}</p>
+                  {plan.initialSatang && <p className="text-xs text-muted">รวมยอดเดิม {formatTHB(plan.initialSatang)}</p>}
+                </div>
                 <div><p className="text-muted">เป้าหมายลงทุน</p><p className="tabular-nums">{plan.goalSatang ? formatTHB(plan.goalSatang) : 'ไม่ได้ตั้ง'}</p></div>
                 <div><p className="text-muted">ลงทุนเดือนนี้</p><p className="tabular-nums">{formatTHB(monthTotal)}</p></div>
                 <div><p className="text-muted">เป้าหมายต่อเดือน</p><p className="tabular-nums">{plan.monthlySatang ? formatTHB(plan.monthlySatang) : 'ไม่ได้ตั้ง'}</p></div>

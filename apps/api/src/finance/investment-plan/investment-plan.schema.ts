@@ -13,5 +13,6 @@ export const InvestmentPlanMongoSchema = financeSchema({
   goalSatang: Number,
   monthlySatang: Number,
   monthlyDay: Number,
+  initialSatang: Number,
   valuations: { type: [valuationSchema], required: true, default: undefined },
 }, InvestmentPlanSchema);

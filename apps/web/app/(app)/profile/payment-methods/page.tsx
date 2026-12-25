@@ -115,7 +115,7 @@ export default function PaymentMethodsPage() {
                     )}
                     <span className="flex flex-col">
                       <span className="text-sm font-medium">{method.name}</span>
-                      <span className="text-xs text-muted">{maskDetail(method.detail)}</span>
+                      {method.detail && <span className="text-xs text-muted">{maskDetail(method.detail)}</span>}
                     </span>
                   </button>
                 ))}
@@ -152,8 +152,15 @@ interface SheetProps {
   onDelete?: () => void;
 }
 
+/** ชื่อที่ใช้เมื่อผู้ใช้ไม่ตั้งชื่อเอง */
+const defaultName = (kind: PaymentMethod['kind'], bankCode?: string) =>
+  (bankCode && PAY_TO_BY_CODE.get(bankCode)?.name) || PAYMENT_KIND_LABEL[kind];
+
 function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProps) {
-  const [name, setName] = useState(initial?.name ?? '');
+  // ชื่อที่ตั้งให้อัตโนมัติแสดงเป็นช่องว่าง เพื่อให้เปลี่ยนตามธนาคาร/ประเภทที่เลือกใหม่
+  const [name, setName] = useState(
+    initial && initial.name !== defaultName(initial.kind, initial.bankCode) ? initial.name : '',
+  );
   const [detail, setDetail] = useState(initial?.detail ?? '');
   const [kind, setKind] = useState<PaymentMethod['kind']>(initial?.kind ?? 'card');
   const [bankCode, setBankCode] = useState(initial?.bankCode ?? THAI_BANKS[0].code);
@@ -162,8 +169,8 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
   /** true = กำลังโชว์ขั้นยืนยันลบ */
   const [confirming, setConfirming] = useState(false);
 
-  const nameError = name.trim() ? undefined : 'กรอกชื่อ';
   const detailError = detail.trim() ? undefined : 'กรอกรายละเอียด เช่น เลขท้ายบัญชี';
+
   /** ปลายทางที่เลือกได้ของชนิดนี้ — ว่าง = ไม่ต้องมีช่องให้เลือก */
   const providers = PROVIDERS[kind];
 
@@ -175,15 +182,16 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (nameError || detailError || saving) return;
+    if (detailError || saving) return;
 
     setSaving(true);
+    const provider = providers.length > 0 ? bankCode : undefined;
     const saved = await onSubmit({
       id: initial?.id ?? crypto.randomUUID(),
-      name: name.trim(),
+      name: name.trim() || defaultName(kind, provider),
       detail: detail.trim(),
       kind,
-      bankCode: providers.length > 0 ? bankCode : undefined,
+      bankCode: provider,
     });
     setSaving(false);
     if (saved) close();
@@ -230,13 +238,10 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
           <ModalHeader className="text-lg">{initial ? 'แก้ไขวิธีจ่าย' : 'เพิ่มวิธีจ่าย'}</ModalHeader>
           <ModalBody className="gap-4">
             <Input
-              label="ชื่อ"
-              isRequired
+              label="ชื่อ (ไม่บังคับ)"
               autoComplete="off"
               value={name}
               onValueChange={setName}
-              isInvalid={submitted && Boolean(nameError)}
-              errorMessage={submitted ? nameError : undefined}
             />
 
             <Input

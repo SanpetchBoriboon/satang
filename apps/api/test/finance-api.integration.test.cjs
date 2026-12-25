@@ -400,6 +400,14 @@ test('finance API enforces account isolation, validation, origin and version che
       assert.equal(await Payment.countDocuments({ userId: first.user.id, sourceId: debtId }), 1);
       assert.equal(await DebtTransaction.countDocuments({ userId: first.user.id, id: result.transaction.id }), 1);
       assert.equal((await request(`finance/transactions/${result.transaction.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
+      const { id: paidId, investmentPlanId: _plan, ...paid } = result.transaction;
+      const editPaid = (body) => request(`finance/transactions/${paidId}`, { method: 'PUT', cookie: first.cookie, version: '"0"', body });
+      for (const change of [{ amountSatang: -1 }, { date: '2020-01-01' }, { name: 'Other' }]) {
+        assert.equal((await editPaid({ ...paid, ...change })).status, 409);
+      }
+      const moved = await editPaid({ ...paid, category: 'อาหาร', subcategory: undefined });
+      assert.equal(moved.status, 200);
+      assert.equal((await moved.json()).data.category, 'อาหาร');
 
       const adjustment = { interestSatang: 300, principalSatang: 4700, remainingBalanceSatang: 400 };
       const adjusted = await request(payPath, { method: 'POST', cookie: first.cookie, version: '"1"', body: { amountSatang: 5000, adjustment } });
@@ -573,8 +581,10 @@ test('finance API enforces account isolation, validation, origin and version che
   assert.equal((await write('investment-plans', first.cookie, { ...planBody, valuations: [{ date: '9999-12-31', valueSatang: 1 }] })).status, 400);
   const editablePlan = await (await write('investment-plans', first.cookie, planBody)).json();
   const editablePlanPath = `finance/investment-plans/${editablePlan.data.id}`;
-  const updatedPlanBody = { ...planBody, valuations: [{ date: '2020-01-01', valueSatang: 12345 }] };
-  assert.equal((await request(editablePlanPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: updatedPlanBody })).status, 200);
+  const updatedPlanBody = { ...planBody, initialSatang: 500000, valuations: [{ date: '2020-01-01', valueSatang: 12345 }] };
+  const updatedPlan = await request(editablePlanPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: updatedPlanBody });
+  assert.equal(updatedPlan.status, 200);
+  assert.equal((await updatedPlan.json()).data.initialSatang, 500000);
   assert.equal((await request(editablePlanPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: updatedPlanBody })).status, 409);
   assert.equal((await request(editablePlanPath, { method: 'DELETE', cookie: first.cookie, version: '"1"' })).status, supportsTransactions ? 200 : 503);
 
@@ -584,6 +594,7 @@ test('finance API enforces account isolation, validation, origin and version che
   assert.equal((await write('payment-methods', first.cookie, { ...method, cvv: '123' })).status, 400);
   assert.equal((await write('payment-methods', first.cookie, { ...method, name: 'Card 1234567890123456' })).status, 400);
   assert.equal((await write('payment-methods', first.cookie, { ...method, detail: 'CVV 123' })).status, 400);
+  assert.equal((await write('payment-methods', first.cookie, { ...method, detail: undefined })).status, 400);
   const created = await write('payment-methods', first.cookie, method);
   assert.equal(created.status, 201);
   const { data, version } = await created.json();
@@ -680,7 +691,7 @@ test('finance API enforces account isolation, validation, origin and version che
   const investmentId = randomUUID();
   await Transaction.create({ ...transaction, userId: first.user.id, id: investmentId, investmentPlanId: 'plan', sourceKind: 'manual' });
   const investmentPath = `finance/transactions/${investmentId}`;
-  assert.equal((await request(investmentPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: transaction })).status, 409);
+  assert.equal((await request(investmentPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: { ...transaction, amountSatang: transaction.amountSatang - 1 } })).status, 409);
   assert.equal((await request(investmentPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
   assert.equal(await Transaction.countDocuments({ userId: first.user.id, id: investmentId }), 1);
   const restrictedIds = [investmentId];
@@ -689,7 +700,7 @@ test('finance API enforces account isolation, validation, origin and version che
     restrictedIds.push(id);
     await Transaction.create({ ...transaction, userId: first.user.id, id, sourceKind });
     const linkedPath = `finance/transactions/${id}`;
-    assert.equal((await request(linkedPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: transaction })).status, 409);
+    assert.equal((await request(linkedPath, { method: 'PUT', cookie: first.cookie, version: '"0"', body: { ...transaction, name: 'Changed' } })).status, 409);
     assert.equal((await request(linkedPath, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
   }
   const restricted = await (await request('finance/transactions?withVersion=true', { cookie: first.cookie })).json();

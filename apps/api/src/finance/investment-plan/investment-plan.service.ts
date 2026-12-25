@@ -3,12 +3,12 @@ import { InjectModel } from '@nestjs/mongoose';
 import { calculateInvestmentSummary, InvestmentContributionInputSchema, InvestmentPlanSchema, TransactionSchema } from '@expense-planner/shared';
 import type { InvestmentPlan, Transaction } from '@expense-planner/shared';
 import { randomUUID } from 'node:crypto';
-import { Model } from 'mongoose';
+import { Model, type ClientSession } from 'mongoose';
 import { CategoryService } from '../category/category.service';
 import { FinanceWriteService } from '../common/finance-write.service';
 import { assertObjectFields, expectedVersion, handleWriteError, parseInput, type Owned } from '../common/finance-utils';
 
-const editableFields = ['name', 'goalSatang', 'monthlySatang', 'monthlyDay', 'valuations'];
+const editableFields = ['name', 'goalSatang', 'monthlySatang', 'monthlyDay', 'initialSatang', 'valuations'];
 
 @Injectable()
 export class InvestmentPlanService implements OnModuleInit {
@@ -44,6 +44,19 @@ export class InvestmentPlanService implements OnModuleInit {
     return data;
   }
 
+  private async assertTotalInRange(userId: string, id: string, initialSatang: number | undefined,
+    session: ClientSession | null, added: Transaction[] = []) {
+    const existing = await this.transactionModel.find({ userId, investmentPlanId: id }).session(session);
+    try {
+      calculateInvestmentSummary(
+        [...existing.map((record) => TransactionSchema.parse(record.toObject())), ...added], undefined, initialSatang,
+      );
+    } catch (error) {
+      if (error instanceof RangeError) throw new BadRequestException('Invalid investment total');
+      throw error;
+    }
+  }
+
   async create(userId: string, body: unknown) {
     const data = this.parsePlan(body, randomUUID());
     try {
@@ -65,7 +78,8 @@ export class InvestmentPlanService implements OnModuleInit {
         const record = await this.planModel.findOne({ userId, id }).session(session);
         if (!record) throw new NotFoundException();
         if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
-        record.set({ name: data.name, goalSatang: data.goalSatang, monthlySatang: data.monthlySatang, monthlyDay: data.monthlyDay, valuations: data.valuations });
+        await this.assertTotalInRange(userId, id, data.initialSatang, session);
+        record.set({ name: data.name, goalSatang: data.goalSatang, monthlySatang: data.monthlySatang, monthlyDay: data.monthlyDay, initialSatang: data.initialSatang, valuations: data.valuations });
         await record.save({ session });
         return { data: InvestmentPlanSchema.parse(record.toObject()), version: record.__v };
       });
@@ -110,13 +124,7 @@ export class InvestmentPlanService implements OnModuleInit {
           id: randomUUID(), name: `ลงทุน ${plan.name}`, category: 'ลงทุน', date: input.date,
           amountSatang: -input.amountSatang, investmentPlanId: id,
         });
-        const existing = await this.transactionModel.find({ userId, investmentPlanId: id }).session(session);
-        try {
-          calculateInvestmentSummary([...existing.map((record) => TransactionSchema.parse(record.toObject())), data]);
-        } catch (error) {
-          if (error instanceof RangeError) throw new BadRequestException('Invalid investment total');
-          throw error;
-        }
+        await this.assertTotalInRange(userId, id, plan.initialSatang, session, [data]);
         // A contribution must advance the plan version even when its visible fields are unchanged.
         plan.markModified('name');
         await plan.save({ session });

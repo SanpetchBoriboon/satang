@@ -51,7 +51,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
     (expenseCategories.categories.some((item) => item.name === 'สมาชิกรายเดือน' && !item.parent) ? 'สมาชิกรายเดือน' : '');
   const [cycle, setCycle] = useState<Cycle>(initial?.cycle ?? 'monthly');
   const [nextDueDate, setNextDueDate] = useState(initial?.nextDueDate ?? todayISO());
-  const [paymentMethodId, setPaymentMethodId] = useState(initial?.paymentMethodId ?? sources[1]?.id ?? '');
+  const [paymentMethodId, setPaymentMethodId] = useState(initial?.paymentMethodId ?? '');
   const [autoPay, setAutoPay] = useState(initial?.autoPay ?? false);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -95,8 +95,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
       category,
       subcategory: picked.subcategory,
       nextDueDate,
-      // ไม่ตัดอัตโนมัติ = ไม่มีบัญชีให้ตัด
-      paymentMethodId: autoPay && paymentMethodId ? paymentMethodId : undefined,
+      paymentMethodId: paymentMethodId || undefined,
       autoPay,
     });
     setSaving(false);
@@ -185,21 +184,11 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
               errorMessage={submitted ? dateError : undefined}
             />
 
-            <Switch isSelected={autoPay} onValueChange={setAutoPay}>
-              ตัดชำระอัตโนมัติ
-            </Switch>
-            {autoPay && (
-              <p className="text-sm text-muted">
-                ใช้บันทึกว่าวิธีจ่ายตั้งตัดอัตโนมัติไว้ แอปไม่ตัดเงินจริงและต้องกดชำระแล้วเอง
-              </p>
-            )}
-
-            {/* เปิดตัดชำระอัตโนมัติก่อน จึงเลือกบัญชี/บัตรที่ให้ตัดได้ */}
             <Select
               popoverProps={MODAL_SELECT_POPOVER}
-              label="ตัดจาก"
+              label="จ่ายด้วย"
               isRequired={autoPay}
-              isDisabled={!autoPay || sourcesStatus !== 'ready' || sources.length === 0}
+              isDisabled={sourcesStatus !== 'ready' || sources.length === 0}
               isInvalid={submitted && sourcesStatus === 'ready' && paymentMethodError}
               errorMessage={submitted && paymentMethodError ? 'เลือกวิธีจ่าย' : undefined}
               selectedKeys={paymentMethodId ? [paymentMethodId] : []}
@@ -215,7 +204,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                           style={{ backgroundColor: PAY_TO_BY_CODE.get(source.bankCode)?.color }}
                         />
                       )}
-                      {source?.name} {source ? `(${maskDetail(source.detail)})` : ''}
+                      {source?.name} {source?.detail ? `(${maskDetail(source.detail)})` : ''}
                     </span>
                   );
                 })
@@ -229,7 +218,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                     {group.map((source) => (
                       <SelectItem
                         key={source.id}
-                        textValue={`${source.name} ${maskDetail(source.detail)}`}
+                        textValue={`${source.name} ${maskDetail(source.detail ?? '')}`}
                       >
                         <span className="flex items-center gap-2">
                           {source.bankCode && (
@@ -242,7 +231,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                           )}
                           <span className="flex flex-col">
                             <span>{source.name}</span>
-                            <span className="text-xs text-muted">{maskDetail(source.detail)}</span>
+                            {source.detail && <span className="text-xs text-muted">{maskDetail(source.detail)}</span>}
                           </span>
                         </span>
                       </SelectItem>
@@ -251,13 +240,21 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                 );
               })}
             </Select>
-            {autoPay && sourcesStatus === 'loading' && <p role="status" className="text-sm text-muted">กำลังโหลดวิธีจ่าย...</p>}
-            {autoPay && sourcesStatus === 'error' && <p role="alert" className="text-sm text-danger">โหลดวิธีจ่ายไม่สำเร็จ กรุณาโหลดหน้าใหม่</p>}
-            {autoPay && sourcesStatus === 'ready' && sources.length === 0 && (
+            {sourcesStatus === 'loading' && <p role="status" className="text-sm text-muted">กำลังโหลดวิธีจ่าย...</p>}
+            {sourcesStatus === 'error' && <p role="alert" className="text-sm text-danger">โหลดวิธีจ่ายไม่สำเร็จ กรุณาโหลดหน้าใหม่</p>}
+            {sourcesStatus === 'ready' && sources.length === 0 && (
               <p className="text-sm text-muted">
-                ยังไม่มีวิธีจ่าย กรุณาเพิ่มที่{' '}
+                ยังไม่มีวิธีจ่าย เพิ่มได้ที่{' '}
                 <Link href="/profile/payment-methods" className="text-ink underline underline-offset-2">โปรไฟล์ → วิธีจ่าย</Link>
-                {' '}แล้วกลับมาสร้างรายการอีกครั้ง
+              </p>
+            )}
+
+            <Switch isSelected={autoPay} onValueChange={setAutoPay}>
+              ตัดชำระอัตโนมัติ
+            </Switch>
+            {autoPay && (
+              <p className="text-sm text-muted">
+                ใช้บันทึกว่าวิธีจ่ายตั้งตัดอัตโนมัติไว้ แอปไม่ตัดเงินจริงและต้องกดชำระแล้วเอง
               </p>
             )}
           </ModalBody>

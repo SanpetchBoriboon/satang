@@ -12,6 +12,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "clean": "turbo run clean",
+    "seed": "if [ -f .env ]; then set -a; . ./.env; set +a; fi; node scripts/seed-mock.cjs",
     "deploy:api": "node --env-file=.env.production.local scripts/deploy.mjs api",
     "deploy:web": "node --env-file=.env.production.local scripts/deploy.mjs web"
   },

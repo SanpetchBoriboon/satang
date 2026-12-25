@@ -189,7 +189,8 @@ export const PaymentMethodSchema = z
   .object({
     id: z.string().min(1),
     name: z.string().trim().min(1),
-    detail: z.string().trim().min(1),
+    // ponytail: optional เฉพาะตอนอ่าน (มีรายการที่บันทึกโดยไม่มีรายละเอียด) การบันทึกยังบังคับที่ Mongoose -> กลับเป็น required เมื่อข้อมูลครบแล้ว
+    detail: z.string().trim().min(1).optional(),
     kind: z.enum(['cash', 'card', 'transfer', 'account', 'paylater']),
     bankCode: z.string().min(1).optional(),
   })
@@ -430,6 +431,8 @@ export const InvestmentPlanSchema = z.object({
   goalSatang: PositiveSatangSchema.optional(),
   monthlySatang: PositiveSatangSchema.optional(),
   monthlyDay: z.number().int().min(1).max(31).optional(),
+  /** เงินที่ลงทุนไว้ก่อนเริ่มใช้แอป — ไม่สร้างรายจ่าย */
+  initialSatang: PositiveSatangSchema.optional(),
   valuations: InvestmentValuationSchema.array().refine(
     (values) => new Set(values.map((value) => value.date)).size === values.length,
     'วันที่ประเมินต้องไม่ซ้ำกัน',
@@ -441,9 +444,13 @@ export type InvestmentPlan = z.infer<typeof InvestmentPlanSchema>;
 export function calculateInvestmentSummary(
   transactions: Transaction[],
   valuation?: InvestmentValuation,
+  initialSatang = 0,
 ): { investedSatang: number; returnSatang?: number } {
-  let total = 0n;
-  let atValuation = 0n;
+  if (!Number.isSafeInteger(initialSatang) || initialSatang < 0) {
+    throw new RangeError('Initial investment must be a non-negative safe integer');
+  }
+  let total = BigInt(initialSatang);
+  let atValuation = total;
   for (const transaction of transactions) {
     if (!Number.isSafeInteger(transaction.amountSatang) || transaction.amountSatang >= 0) {
       throw new RangeError('Investment contributions must be negative safe integer expenses');

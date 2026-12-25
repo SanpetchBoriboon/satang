@@ -16,14 +16,14 @@ export function maskDetail(detail: string): string {
 
 /** ปิดเลขเต็มก่อนออกจากเบราว์เซอร์ และไม่ยอมส่งรหัสความปลอดภัยของบัตร */
 export function maskPaymentMethod<T extends PaymentMethod>(method: T): T {
-  if ([method.name, method.detail, method.bankCode ?? ''].some((value) => /cvv|cvc|security code|รหัสหลังบัตร/i.test(value))) {
+  if ([method.name, method.detail ?? '', method.bankCode ?? ''].some((value) => /cvv|cvc|security code|รหัสหลังบัตร/i.test(value))) {
     throw new Error('วิธีจ่ายมีข้อมูลรหัสความปลอดภัยของบัตร จึงไม่ส่งไปยังระบบ');
   }
   let hidden = countDigits(method.name) - 4;
   return {
     ...method,
     name: method.name.replace(/\p{Decimal_Number}/gu, (digit) => (hidden-- > 0 ? '•' : digit)),
-    detail: countDigits(method.detail) > 4 ? maskDetail(method.detail) : method.detail,
+    detail: method.detail && countDigits(method.detail) > 4 ? maskDetail(method.detail) : method.detail,
   };
 }
 

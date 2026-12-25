@@ -135,6 +135,15 @@ export const createExpenseCategory = async (name: string) =>
   parse<Category>(CategorySchema, await financeRequest('categories', { method: 'POST', body: { name, kind: 'expense' } }));
 
 export const fetchTransactions = () => list('transactions', (value) => parse<Transaction>(TransactionSchema, value));
+/** editable = false คือรายการจากการชำระ/ลงทุน แก้ได้แค่หมวดหมู่ */
+export type TransactionRow = Stored<Transaction> & { editable: boolean };
+export const fetchTransactionRows = () => list('transactions?withVersion=true', (value): TransactionRow => ({
+  ...stored<Transaction>(TransactionSchema, value),
+  editable: (value as { editable?: unknown }).editable === true,
+}));
+export const updateTransaction = ({ id, name, category, subcategory, date, amountSatang }: Transaction, version: number) =>
+  financeRequest(`transactions/${encodeURIComponent(id)}`, { method: 'PUT', body: { name, category, subcategory, date, amountSatang }, version });
+export const deleteTransaction = (item: TransactionRow) => remove('transactions', item);
 export async function createTransaction({ name, category, subcategory, date, amountSatang }: Transaction) {
   return parse<Transaction>(TransactionSchema, await financeRequest('transactions', {
     method: 'POST', body: { name, category, subcategory, date, amountSatang },

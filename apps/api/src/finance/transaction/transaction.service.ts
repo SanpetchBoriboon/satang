@@ -99,11 +99,16 @@ export class TransactionService implements OnModuleInit {
         const record = await this.transactionModel.findOne({ userId, id }).session(session);
         if (!record) throw new NotFoundException();
         if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
-        if (!isEditable(record)) {
+        const editable = isEditable(record);
+        // Payment and investment amounts and dates are tied to their debt or plan; only the category may move.
+        const current = TransactionSchema.parse(record.toObject());
+        if (!editable && (data.name !== current.name || data.date !== current.date || data.amountSatang !== current.amountSatang)) {
           throw new ConflictException('Only manual transactions can be changed here');
         }
         await this.validateTransactionCategory(userId, data, session);
-        record.set({ name: data.name, category: data.category, subcategory: data.subcategory, date: data.date, amountSatang: data.amountSatang });
+        record.set(editable
+          ? { name: data.name, category: data.category, subcategory: data.subcategory, date: data.date, amountSatang: data.amountSatang }
+          : { category: data.category, subcategory: data.subcategory });
         await record.save({ session });
         return { data: TransactionSchema.parse(record.toObject()), version: record.__v };
       });

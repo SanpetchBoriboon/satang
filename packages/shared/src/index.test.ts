@@ -199,6 +199,13 @@ describe('investments', () => {
       .toEqual({ investedSatang: 15000, returnSatang: 1000 });
   });
 
+  it('counts money invested before tracking in the total and in returns', () => {
+    const transactions = [contribution(-5000, '2026-02-01')];
+    expect(calculateInvestmentSummary(transactions, { date: '2026-01-01', valueSatang: 12000 }, 10000))
+      .toEqual({ investedSatang: 15000, returnSatang: 2000 });
+    expect(() => calculateInvestmentSummary(transactions, undefined, Number.MAX_SAFE_INTEGER)).toThrow(RangeError);
+  });
+
   it('rejects invalid contributions, totals over the safe range and duplicate valuation dates', () => {
     expect(() => calculateInvestmentSummary([contribution(1, '2026-01-01')])).toThrow(RangeError);
     expect(() => calculateInvestmentSummary([

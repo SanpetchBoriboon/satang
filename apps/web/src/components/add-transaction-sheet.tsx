@@ -16,8 +16,8 @@ import {
 } from '@heroui/react';
 import { parseTHB } from '@expense-planner/shared';
 import type { Category, Transaction } from '@expense-planner/shared';
-import { fetchCategories } from '@/lib/finance-api';
-import { notifyLoadFailed } from '@/lib/toast';
+import { deleteTransaction, fetchCategories, updateTransaction, type TransactionRow } from '@/lib/finance-api';
+import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
 import { th } from '@/i18n/th';
 
@@ -34,18 +34,58 @@ interface Props {
   onClose: () => void;
   /** true = บันทึกสำเร็จ จึงปิดฟอร์ม */
   onSubmit: (tx: Transaction) => Promise<boolean>;
+  /** ส่งมาเมื่อแก้ไขรายการเดิม — ต้อง mount ใหม่ต่อรายการ (ใช้ key) */
+  initial?: TransactionRow;
+  onDelete?: () => Promise<boolean>;
 }
 
-export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
+/** ฟอร์มแก้ไข/ลบรายการที่บันทึกแล้ว ใช้ร่วมกันทั้งหน้าภาพรวมและหน้ารายการ */
+export function EditTransactionSheet({ transaction, onClose, onChanged }: {
+  transaction: TransactionRow | null;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
+  if (!transaction) return null;
+
+  /** โหลดใหม่แม้ล้มเหลว เพราะรายการอาจถูกแก้จากที่อื่นไปแล้ว */
+  async function write(action: () => Promise<unknown>, message: string) {
+    try {
+      await action();
+      notifySaved(message);
+      return true;
+    } catch (error: unknown) {
+      notifySaveFailed(error);
+      return false;
+    } finally {
+      onChanged();
+    }
+  }
+
+  return (
+    <AddTransactionSheet
+      key={transaction.id}
+      isOpen
+      initial={transaction}
+      onClose={onClose}
+      onSubmit={(tx) => write(() => updateTransaction(tx, transaction.version), 'บันทึกการแก้ไขแล้ว')}
+      onDelete={transaction.editable ? () => write(() => deleteTransaction(transaction), 'ลบรายการแล้ว') : undefined}
+    />
+  );
+}
+
+export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDelete }: Props) {
   const [categories, setCategories] = useState<Category[]>([]);
-  const [kind, setKind] = useState<Kind>('expense');
-  const [amount, setAmount] = useState('');
-  const [name, setName] = useState('');
-  const [category, setCategory] = useState('');
-  const [subcategory, setSubcategory] = useState(NO_SUB);
-  const [date, setDate] = useState(todayISO);
+  const [kind, setKind] = useState<Kind>(initial && initial.amountSatang > 0 ? 'income' : 'expense');
+  const [amount, setAmount] = useState(initial ? (Math.abs(initial.amountSatang) / 100).toFixed(2) : '');
+  const [name, setName] = useState(initial?.name ?? '');
+  const [category, setCategory] = useState(initial?.category ?? '');
+  const [subcategory, setSubcategory] = useState(initial?.subcategory ?? NO_SUB);
+  const [date, setDate] = useState(initial?.date ?? todayISO);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  /** รายการจากการชำระ/ลงทุน: ยอดกับวันที่ผูกกับหนี้/แผน แก้ได้แค่หมวดหมู่ */
+  const locked = initial?.editable === false;
 
   const topLevel = useMemo(
     () => ({
@@ -96,16 +136,50 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
 
     setSaving(true);
     const saved = await onSubmit({
-      id: crypto.randomUUID(),
-      name: name.trim(),
+      id: initial?.id ?? crypto.randomUUID(),
+      // ช่องที่ล็อกส่งค่าเดิมกลับไปตรง ๆ
+      name: locked ? initial.name : name.trim(),
       category,
       // "ไม่ระบุ" = ไม่มีหมวดย่อย นับเข้างบหมวดหลักอย่างเดียว
       subcategory: subcategory === NO_SUB ? undefined : subcategory,
       date,
-      amountSatang: kind === 'expense' ? -amountSatang : amountSatang,
+      amountSatang: locked ? initial.amountSatang : kind === 'expense' ? -amountSatang : amountSatang,
     });
     setSaving(false);
     if (saved) close();
+  }
+
+  async function handleDelete() {
+    setSaving(true);
+    const deleted = await onDelete?.();
+    setSaving(false);
+    if (deleted) close();
+    else setConfirming(false);
+  }
+
+  // ขั้นยืนยันลบ: แทนที่ฟอร์มทั้งใบเพื่อไม่ให้ซ้อน Modal
+  if (confirming && initial) {
+    return (
+      <Modal isOpen={isOpen} onOpenChange={(open) => !open && !saving && close()} size="lg">
+        <ModalContent>
+          <ModalHeader className="flex-col gap-1 text-lg">
+            ลบรายการนี้?
+            <span className="text-sm font-normal text-muted">{initial.name}</span>
+          </ModalHeader>
+          <ModalBody>
+            <p className="text-sm text-muted">ลบแล้วกู้คืนไม่ได้</p>
+          </ModalBody>
+          <ModalFooter>
+            <Button variant="light" className="min-h-11" isDisabled={saving} onPress={() => setConfirming(false)}>
+              {th.common.cancel}
+            </Button>
+            <Button color="danger" className="min-h-11" isLoading={saving} onPress={() => void handleDelete()}>
+              ลบรายการ
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+    );
   }
 
   return (
@@ -117,12 +191,14 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
               <path d="M6 6l12 12M18 6 6 18" strokeLinecap="round" />
             </svg>
           </Button>
-          <ModalHeader className="pr-16 text-lg">{th.transaction.add}</ModalHeader>
+          <ModalHeader className="pr-16 text-lg">{initial ? 'แก้ไขรายการ' : th.transaction.add}</ModalHeader>
           <ModalBody className="gap-5">
+            {locked && <p className="text-sm text-muted">รายการนี้มาจากการชำระหรือลงทุน แก้ได้เฉพาะหมวดหมู่</p>}
             <RadioGroup
               label={th.transaction.type}
               orientation="horizontal"
               value={kind}
+              isDisabled={locked}
               onValueChange={(value) => {
                 const next = value as Kind;
                 setKind(next);
@@ -141,6 +217,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
               autoComplete="off"
               startContent={<span className="text-muted">฿</span>}
               value={amount}
+              isDisabled={locked}
               onValueChange={setAmount}
               isInvalid={submitted && Boolean(amountError)}
               errorMessage={submitted ? amountError : undefined}
@@ -151,6 +228,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
               isRequired
               autoComplete="off"
               value={name}
+              isDisabled={locked}
               onValueChange={setName}
               isInvalid={submitted && Boolean(nameError)}
               errorMessage={submitted ? nameError : undefined}
@@ -189,9 +267,14 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
               </Select>
             )}
 
-            <Input label={th.transaction.date} isRequired type="date" value={date} onValueChange={setDate} />
+            <Input label={th.transaction.date} isRequired type="date" value={date} isDisabled={locked} onValueChange={setDate} />
           </ModalBody>
           <ModalFooter>
+            {onDelete && (
+              <Button color="danger" variant="light" className="mr-auto min-h-11" isDisabled={saving} onPress={() => setConfirming(true)}>
+                ลบ
+              </Button>
+            )}
             <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>
               {th.common.cancel}
             </Button>

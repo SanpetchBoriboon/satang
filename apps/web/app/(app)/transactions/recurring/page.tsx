@@ -71,14 +71,23 @@ function InvestmentCard({ plan, contributions, due, isFuture }: {
   isFuture: boolean;
 }) {
   const invested = calculateInvestmentSummary(contributions).investedSatang;
+  /** ครบ = ลงแล้วและถึงเป้ารายเดือน (ไม่ได้ตั้งเป้า ลงเท่าไรก็นับ) */
+  const done = invested > 0 && invested >= (plan.monthlySatang ?? 0);
   const params = new URLSearchParams({ contribute: plan.id, date: due ?? '' });
   return (
-    <Card shadow="none" className={CARD}>
+    <Card shadow="none" className={done ? PAID_CARD : CARD}>
       <CardBody className="gap-3 p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="font-medium">{plan.name}</p>
-            <p className="text-xs text-muted">แผนลงทุน · รายเดือน</p>
+            <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
+              <span>แผนลงทุน · รายเดือน</span>
+              {invested > 0 && (
+                <Chip size="sm" color={done ? 'success' : 'warning'} variant="flat" className="h-5 text-[10px]">
+                  {done ? 'ลงทุนเดือนนี้แล้ว' : 'ลงทุนแล้วบางส่วน'}
+                </Chip>
+              )}
+            </p>
           </div>
           <div className="text-right text-sm tabular-nums">
             <p>ลงทุนแล้ว {formatTHB(invested)}</p>
@@ -174,7 +183,7 @@ export default function RecurringPage() {
     ]).finally(() => setIsLoading(false));
   }, []);
 
-  /** วิธีจ่ายที่ผู้ใช้จัดการไว้ (หน้าโปรไฟล์) — ตัวเลือก "ตัดจาก" */
+  /** วิธีจ่ายที่ผู้ใช้จัดการไว้ (หน้าโปรไฟล์) — ตัวเลือก "จ่ายด้วย" */
   const methodById = useMemo(() => new Map(sources.map((m) => [m.id, m])), [sources]);
 
   const monthPrefix = `${year}-${pad(month)}`;
@@ -572,7 +581,7 @@ export default function RecurringPage() {
                   <div className="flex flex-col gap-2 border-t border-border pt-3 text-xs">
                     {method && (
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-muted">ตัดจาก</span>
+                        <span className="text-muted">{!isDebt && row.item.autoPay ? 'ตัดจาก' : 'จ่ายด้วย'}</span>
                         <span className="flex items-center gap-2 text-right">
                           {method.bankCode && (
                             <span
@@ -581,7 +590,7 @@ export default function RecurringPage() {
                             />
                           )}
                           <span className="text-ink">{method.name}</span>
-                          <span className="text-muted">({maskDetail(method.detail)})</span>
+                          {method.detail && <span className="text-muted">({maskDetail(method.detail)})</span>}
                         </span>
                       </div>
                     )}

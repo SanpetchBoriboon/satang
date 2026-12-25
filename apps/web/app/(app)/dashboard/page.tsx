@@ -6,10 +6,10 @@ import { Button, Card, CardBody } from '@heroui/react';
 import { budgetPeriodForSchedule, formatTHB, summarizeMonthlyExpenses, summarizePeriodBudgets } from '@expense-planner/shared';
 import type { Budget, BudgetCycle, Category, Debt, PaymentRecord, RecurringItem, Transaction } from '@expense-planner/shared';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
-import { AddTransactionSheet } from '@/components/add-transaction-sheet';
+import { AddTransactionSheet, EditTransactionSheet } from '@/components/add-transaction-sheet';
 import { formatFullDate, formatPeriod, isDueByMonth, todayISO } from '@/lib/date';
 import { PAYMENT_RECORD_LABEL } from '@/lib/finance';
-import { createTransaction, fetchBudgetCycle, fetchBudgets, fetchCategories, fetchDebts, fetchPayments, fetchRecurring, fetchTransactions } from '@/lib/finance-api';
+import { createTransaction, fetchBudgetCycle, fetchBudgets, fetchCategories, fetchDebts, fetchPayments, fetchRecurring, fetchTransactionRows, type TransactionRow } from '@/lib/finance-api';
 import { th } from '@/i18n/th';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
@@ -50,7 +50,8 @@ function groupByMonth(payments: PaymentRecord[]) {
 }
 
 export default function DashboardPage() {
-  const [items, setItems] = useState<Transaction[]>([]);
+  const [items, setItems] = useState<TransactionRow[]>([]);
+  const [editing, setEditing] = useState<TransactionRow | null>(null);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [recurring, setRecurring] = useState<RecurringItem[]>([]);
@@ -72,7 +73,7 @@ export default function DashboardPage() {
   }, [today]);
 
   const loadTransactions = () =>
-    fetchTransactions()
+    fetchTransactionRows()
       .then((loaded) => {
         setItems(loaded);
         setTransactionsError(false);
@@ -151,7 +152,7 @@ export default function DashboardPage() {
   async function addTransaction(tx: Transaction) {
     try {
       const created = await createTransaction(tx);
-      setItems((current) => [created, ...current].sort((a, b) => b.date.localeCompare(a.date)));
+      setItems((current) => [{ ...created, version: 0, editable: true }, ...current].sort((a, b) => b.date.localeCompare(a.date)));
       notifySaved(th.transaction.added, `${created.name} ${formatTHB(created.amountSatang)}`);
       return true;
     } catch (error: unknown) {
@@ -223,11 +224,11 @@ export default function DashboardPage() {
             ) : items.length === 0 ? (
               <p className="px-4 py-3 text-sm text-muted">{th.dashboard.noTransactions}</p>
             ) : items.slice(0, 5).map((item) => (
-              <div key={item.id} className="flex items-center justify-between gap-3 px-4 py-3">
+              <button key={item.id} type="button" onClick={() => setEditing(item)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10">
                 <span className="flex flex-col">
                   <span className="font-medium">{item.name}</span>
                   <span className="text-xs text-muted">
-                    {item.category} · {formatDay(item.date)}
+                    {item.category}{item.subcategory && ` / ${item.subcategory}`} · {formatDay(item.date)}
                   </span>
                 </span>
                 <span
@@ -239,7 +240,7 @@ export default function DashboardPage() {
                 >
                   {formatTHB(item.amountSatang)}
                 </span>
-              </div>
+              </button>
             ))}
           </CardBody>
         </Card>
@@ -433,6 +434,7 @@ export default function DashboardPage() {
         onClose={() => setIsAdding(false)}
         onSubmit={addTransaction}
       />
+      <EditTransactionSheet transaction={editing} onClose={() => setEditing(null)} onChanged={() => void loadTransactions()} />
     </div>
   );
 }

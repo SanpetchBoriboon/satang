@@ -21,7 +21,7 @@ const fields = {
   recurringItems: ['id', 'name', 'amountSatang', 'cycle', 'category', 'nextDueDate', 'lastPaidDate', 'paymentMethodId', 'autoPay'],
   debts: ['id', 'name', 'kind', 'outstandingSatang', 'totalSatang', 'minPaymentSatang', 'dueDate', 'lastPaidDate', 'category', 'bankCode', 'annualInterestRateBps', 'interestMethod', 'interestCalibration', 'installmentsTotal', 'installmentsPaid'],
   statements: ['id', 'debtId', 'cycleMonth', 'closingDate', 'dueDate', 'balanceSatang', 'minimumPaymentSatang', 'paidSatang'],
-  investmentPlans: ['id', 'name', 'goalSatang', 'monthlySatang', 'monthlyDay', 'valuations'],
+  investmentPlans: ['id', 'name', 'goalSatang', 'monthlySatang', 'monthlyDay', 'initialSatang', 'valuations'],
   payments: ['id', 'transactionId', 'sourceId', 'name', 'kind', 'amountSatang', 'paidAt', 'dueDate', 'balanceBeforeSatang', 'interestSatang', 'principalSatang', 'balanceAfterSatang', 'manuallyAdjusted'],
 } as const;
 
@@ -111,7 +111,7 @@ function validateRelations(data: FinanceImport) {
   }
   for (const plan of data.investmentPlans) {
     try {
-      calculateInvestmentSummary(data.transactions.filter((transaction) => transaction.investmentPlanId === plan.id));
+      calculateInvestmentSummary(data.transactions.filter((transaction) => transaction.investmentPlanId === plan.id), undefined, plan.initialSatang);
     } catch (error) {
       if (error instanceof RangeError) throw new ConflictException('Invalid investment total');
       throw error;
