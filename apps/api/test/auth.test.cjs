@@ -56,7 +56,12 @@ test('authentication, session revocation, validation and origin checks', async (
   assert.match(registered.headers.get('set-cookie'), /HttpOnly/i);
   assert.match(registered.headers.get('set-cookie'), /SameSite=Lax/i);
   assert.equal(registered.headers.get('cache-control'), 'no-store');
-  assert.equal((await request('me', undefined, cookie)).status, 200);
+  // Cookie expiry has one-second resolution, so wait before checking that a visit extends it.
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  const visit = await request('me', undefined, cookie);
+  assert.equal(visit.status, 200);
+  const expiry = (response) => Date.parse(/Expires=([^;]+)/i.exec(response.headers.get('set-cookie'))[1]);
+  assert.ok(expiry(visit) > expiry(registered));
   assert.equal((await request('register', { name: 'Test', email: 'user@example.com', password: 'password123' })).status, 409);
   const second = await request('register', { name: 'Second', email: 'second@example.com', password: 'password123' });
   assert.equal(second.status, 201);

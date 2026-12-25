@@ -48,7 +48,7 @@ docker compose up --build
 
 ตัวแปร `NEXT_PUBLIC_*` เปิดเผยใน browser และฝังใน web build จึงห้ามใส่ secrets และต้อง build ใหม่เมื่อเปลี่ยนค่า
 
-ใช้บัญชี email/password และ session ใน MongoDB; รหัสผ่านเก็บเป็น Argon2 hash และ session cookie เป็น HttpOnly ข้อมูลการเงินเก็บใน MongoDB แยกตามบัญชี เข้าสู่ระบบด้วย Google ได้เมื่อตั้งค่า Firebase แล้ว
+ใช้บัญชี email/password และ session ใน MongoDB; รหัสผ่านเก็บเป็น Argon2 hash และ session cookie เป็น HttpOnly มีอายุ 7 วันและต่ออายุใหม่ทุกครั้งที่ใช้งาน ข้อมูลการเงินเก็บใน MongoDB แยกตามบัญชี เข้าสู่ระบบด้วย Google ได้เมื่อตั้งค่า Firebase แล้ว
 
 ## เข้าสู่ระบบด้วย Google (Firebase)
 

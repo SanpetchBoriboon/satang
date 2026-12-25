@@ -45,6 +45,8 @@ async function bootstrap() {
     secret,
     resave: false,
     saveUninitialized: false,
+    // Every authenticated request restarts the 7-day lifetime (cookie and stored session).
+    rolling: true,
     store: MongoStore.create({ client: connection.getClient(), ttl: 7 * 24 * 60 * 60 }),
     cookie: { httpOnly: true, sameSite: 'lax', secure: production, maxAge: 7 * 24 * 60 * 60 * 1000 },
   }));
