@@ -45,6 +45,11 @@ export const isoFromParts = (year: number, month1: number, day: number) =>
 /** วันครบกำหนดเดือนนี้หรือก่อนหน้า รวมงวดค้างชำระ */
 export const isDueByMonth = (dueDate: string, today: string) => dueDate.slice(0, 7) <= today.slice(0, 7);
 
+/** ลำดับคงที่: วันที่ของเดือน แล้วชื่อ — ชำระแล้ววันครบกำหนดเลื่อนเดือน การ์ดก็ยังอยู่ที่เดิม */
+// ponytail: วันสิ้นเดือนที่ถูก clamp (31 -> 28) อาจสลับที่กับรายการใกล้กัน -> เก็บวันตั้งต้นแยกถ้าเป็นปัญหา
+export const compareDueDay = (a: { date: string; name: string }, b: { date: string; name: string }) =>
+  a.date.slice(8).localeCompare(b.date.slice(8)) || a.name.localeCompare(b.name, 'th');
+
 /** รอบที่คาดว่าจะครบกำหนดในเดือนที่เลือก ไม่ย้อนก่อนงวดถัดไป */
 export function recurringOccurrenceIn(dueDate: string, cycle: 'monthly' | 'yearly', year: number, month: number): string | null {
   const targetMonth = `${year}-${pad(month)}`;

@@ -32,14 +32,21 @@ export class CategoryService implements OnModuleInit {
     return category;
   }
 
+  /** หมวดของหนี้/รายการประจำ — หมวดย่อยต้องอยู่ใต้หมวดหลักที่เลือกเท่านั้น */
+  async validateExpense(userId: string, { category, subcategory }: { category?: string; subcategory?: string }, session: ClientSession | null) {
+    if (subcategory && !category) throw new BadRequestException('Subcategory not found');
+    if (category) await this.findCategory(userId, category, 'expense', undefined, session);
+    if (subcategory) await this.findCategory(userId, subcategory, 'expense', category, session);
+  }
+
   private async categoryIsReferenced(userId: string, name: string, session: ClientSession) {
     if (await this.categoryModel.exists({ userId, parent: name }).session(session)) return true;
     if (await this.transactionModel.exists({ userId, $or: [{ category: name }, { subcategory: name }] }).session(session)) return true;
     // Only the current period blocks changes; otherwise any past budget would pin a category forever.
     const periodStart = await budgetScope(this.cycles, userId, todayISO(), session);
     if (await this.budgetModel.exists({ userId, periodStart, category: name }).session(session)) return true;
-    if (await this.recurringModel.exists({ userId, category: name }).session(session)) return true;
-    return Boolean(await this.debtModel.exists({ userId, category: name }).session(session));
+    if (await this.recurringModel.exists({ userId, $or: [{ category: name }, { subcategory: name }] }).session(session)) return true;
+    return Boolean(await this.debtModel.exists({ userId, $or: [{ category: name }, { subcategory: name }] }).session(session));
   }
 
   async categories(userId: string, withVersion: unknown) {

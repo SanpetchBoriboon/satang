@@ -8,7 +8,7 @@ import { CategoryService } from '../category/category.service';
 import { FinanceWriteService } from '../common/finance-write.service';
 import { expectedVersion, handleWriteError, parseInput, type Owned } from '../common/finance-utils';
 
-const editableFields = ['name', 'amountSatang', 'cycle', 'category', 'nextDueDate', 'paymentMethodId', 'autoPay'];
+const editableFields = ['name', 'amountSatang', 'cycle', 'category', 'subcategory', 'nextDueDate', 'paymentMethodId', 'autoPay'];
 
 @Injectable()
 export class RecurringItemService implements OnModuleInit {
@@ -26,7 +26,7 @@ export class RecurringItemService implements OnModuleInit {
   }
 
   private async validateReferences(userId: string, data: RecurringItem, session: ClientSession | null) {
-    if (data.category) await this.categories.findCategory(userId, data.category, 'expense', undefined, session);
+    await this.categories.validateExpense(userId, data, session);
     if (data.paymentMethodId && !await this.methods.exists({ userId, id: data.paymentMethodId }).session(session)) {
       throw new BadRequestException('Payment method not found');
     }
@@ -67,7 +67,7 @@ export class RecurringItemService implements OnModuleInit {
         if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
         await this.validateReferences(userId, data, session);
         record.set({
-          name: data.name, amountSatang: data.amountSatang, cycle: data.cycle, category: data.category,
+          name: data.name, amountSatang: data.amountSatang, cycle: data.cycle, category: data.category, subcategory: data.subcategory,
           nextDueDate: data.nextDueDate, paymentMethodId: data.paymentMethodId, autoPay: data.autoPay,
         });
         await record.save({ session });
@@ -112,13 +112,14 @@ export class RecurringItemService implements OnModuleInit {
           throw new BadRequestException('Date does not match the recurring cycle');
         }
         const category = item.category ?? 'สมาชิกรายเดือน';
-        await this.categories.findCategory(userId, category, 'expense', undefined, session);
+        const { subcategory } = item;
+        await this.categories.validateExpense(userId, { category, subcategory }, session);
         const paidAt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
         const transactionId = randomUUID();
         record.set({ lastPaidDate: dueDate, nextDueDate: addCalendarMonths(dueDate, item.cycle === 'yearly' ? 12 : 1) });
         await record.save({ session });
         const transaction = new this.transactions({
-          userId, id: transactionId, name: item.name, category, date: paidAt,
+          userId, id: transactionId, name: item.name, category, subcategory, date: paidAt,
           amountSatang: -item.amountSatang, sourceKind: 'payment',
         });
         await transaction.save({ session });

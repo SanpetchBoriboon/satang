@@ -21,6 +21,8 @@ import {
   PAY_LATER,
   PAY_TO_BY_CODE,
 } from '@/lib/finance';
+import { MODAL_SELECT_POPOVER } from '@/lib/select';
+import { CategoryFields, useExpenseCategories } from '@/components/category-fields';
 
 const KINDS: DebtKind[] = ['credit-card', 'loan', 'installment'];
 
@@ -68,6 +70,10 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
   );
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? todayISO());
   const [bankCode, setBankCode] = useState(initial?.bankCode ?? THAI_BANKS[0].code);
+  const expenseCategories = useExpenseCategories(isOpen);
+  // ฟอร์มใหม่เริ่มที่ "ผ่อนชำระ"; หนี้เดิมที่ไม่มีหมวดแสดง "อื่น ๆ" ตามที่ระบบลงให้ตอนชำระ
+  const [picked, setPicked] = useState({ category: initial?.category, subcategory: initial?.subcategory });
+  const category = picked.category ?? (!initial && expenseCategories.categories.some((item) => item.name === 'ผ่อนชำระ' && !item.parent) ? 'ผ่อนชำระ' : 'อื่น ๆ');
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -135,7 +141,8 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
       annualRateError ||
       installmentProgressError ||
       nameError ||
-      dateError
+      dateError ||
+      expenseCategories.status !== 'ready'
     ) return;
     if (
       outstandingSatang === null ||
@@ -165,6 +172,8 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
       ...(installmentsPaidCount !== null ? { installmentsPaid: installmentsPaidCount } : {}),
       dueDate,
       bankCode,
+      category,
+      subcategory: picked.subcategory,
     });
     setSaving(false);
     if (saved) close();
@@ -186,7 +195,16 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
               errorMessage={submitted ? nameError : undefined}
             />
 
+            <CategoryFields
+              {...expenseCategories}
+              category={category}
+              subcategory={picked.subcategory}
+              submitted={submitted}
+              onChange={(next, sub) => setPicked({ category: next, subcategory: sub })}
+            />
+
             <Select
+              popoverProps={MODAL_SELECT_POPOVER}
               label="ประเภทหนี้"
               selectedKeys={[kind]}
               onSelectionChange={(keys) => {
@@ -204,6 +222,7 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
             </Select>
 
             <Select
+              popoverProps={MODAL_SELECT_POPOVER}
               label="วิธีคิดดอกเบี้ย"
               selectedKeys={[interestMethod]}
               onSelectionChange={(keys) =>
@@ -302,6 +321,7 @@ export function DebtSheet({ isOpen, onClose, onSubmit, initial }: Props) {
             />
 
             <Select
+              popoverProps={MODAL_SELECT_POPOVER}
               label="ชำระด้วย"
               isRequired
               selectedKeys={[bankCode]}

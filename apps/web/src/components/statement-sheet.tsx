@@ -15,6 +15,7 @@ import {
 import { formatTHB, parseTHB, StatementSchema } from '@expense-planner/shared';
 import type { Debt, Statement } from '@expense-planner/shared';
 import { addMonths, todayISO } from '@/lib/date';
+import { MODAL_SELECT_POPOVER } from '@/lib/select';
 
 interface Props {
   isOpen: boolean;
@@ -150,6 +151,7 @@ export function StatementSheet({ isOpen, onClose, onSubmit, onDelete, debts, ini
           <ModalHeader>{initial ? 'แก้ไขใบแจ้งยอด' : 'เพิ่มใบแจ้งยอด'}</ModalHeader>
           <ModalBody className="gap-4">
             <Select
+              popoverProps={MODAL_SELECT_POPOVER}
               label="หนี้ / บัตร"
               isRequired
               selectedKeys={debtId ? [debtId] : []}

@@ -7,6 +7,7 @@ export const RecurringItemMongoSchema = financeSchema({
   amountSatang: { type: Number, required: true },
   cycle: { type: String, required: true },
   category: { type: String, trim: true },
+  subcategory: { type: String, trim: true },
   nextDueDate: { type: String, required: true },
   lastPaidDate: String,
   paymentMethodId: String,

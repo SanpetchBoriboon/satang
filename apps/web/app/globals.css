@@ -113,3 +113,10 @@ body {
   background-color: rgb(var(--canvas));
   color: rgb(var(--ink));
 }
+
+/* A <form> wrapping modal header/body/footer must pass the flex height on, or ModalBody never scrolls. */
+[role='dialog'] > form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}

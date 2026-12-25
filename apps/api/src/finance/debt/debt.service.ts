@@ -10,7 +10,7 @@ import { assertObjectFields, expectedVersion, handleWriteError, parseInput, type
 
 const editableFields = [
   'name', 'kind', 'outstandingSatang', 'totalSatang', 'minPaymentSatang', 'dueDate',
-  'category', 'bankCode', 'annualInterestRateBps', 'interestMethod', 'interestCalibration',
+  'category', 'subcategory', 'bankCode', 'annualInterestRateBps', 'interestMethod', 'interestCalibration',
   'installmentsTotal', 'installmentsPaid',
 ];
 
@@ -47,7 +47,7 @@ export class DebtService implements OnModuleInit {
     const data = parseInput(body, editableFields, DebtSchema, randomUUID());
     try {
       return await this.writes.run(userId, async (session) => {
-        if (data.category) await this.categories.findCategory(userId, data.category, 'expense', undefined, session);
+        await this.categories.validateExpense(userId, data, session);
         const record = new this.debtModel({ ...data, userId });
         await record.save({ session });
         return { data: DebtSchema.parse(record.toObject()), version: record.__v };
@@ -68,11 +68,11 @@ export class DebtService implements OnModuleInit {
         const record = await this.debtModel.findOne({ userId, id }).session(session);
         if (!record) throw new NotFoundException();
         if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
-        if (data.category) await this.categories.findCategory(userId, data.category, 'expense', undefined, session);
+        await this.categories.validateExpense(userId, data, session);
         record.set({
           name: data.name, kind: data.kind, outstandingSatang: data.outstandingSatang,
           totalSatang: data.totalSatang, minPaymentSatang: data.minPaymentSatang, dueDate: data.dueDate,
-          category: data.category, bankCode: data.bankCode, annualInterestRateBps: data.annualInterestRateBps,
+          category: data.category, subcategory: data.subcategory, bankCode: data.bankCode, annualInterestRateBps: data.annualInterestRateBps,
           interestMethod: data.interestMethod, interestCalibration: data.interestCalibration,
           installmentsTotal: data.installmentsTotal, installmentsPaid: data.installmentsPaid,
         });
@@ -117,7 +117,8 @@ export class DebtService implements OnModuleInit {
         if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
         const debt = DebtSchema.parse(record.toObject());
         const category = debt.category ?? 'อื่น ๆ';
-        await this.categories.findCategory(userId, category, 'expense', undefined, session);
+        const { subcategory } = debt;
+        await this.categories.validateExpense(userId, { category, subcategory }, session);
 
         let result: ReturnType<typeof payDebtOnce>;
         try {
@@ -137,7 +138,7 @@ export class DebtService implements OnModuleInit {
         record.set({ ...result.next, lastPaidDate: debt.dueDate });
         await record.save({ session });
         const transaction = new this.transactionModel({
-          userId, id: transactionId, name: debt.name, category, date: paidAt,
+          userId, id: transactionId, name: debt.name, category, subcategory, date: paidAt,
           amountSatang: -result.paidSatang, sourceKind: 'payment',
         });
         await transaction.save({ session });

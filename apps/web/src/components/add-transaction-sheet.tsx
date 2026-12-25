@@ -18,6 +18,7 @@ import { parseTHB } from '@expense-planner/shared';
 import type { Category, Transaction } from '@expense-planner/shared';
 import { fetchCategories } from '@/lib/finance-api';
 import { notifyLoadFailed } from '@/lib/toast';
+import { MODAL_SELECT_POPOVER } from '@/lib/select';
 import { th } from '@/i18n/th';
 
 type Kind = 'expense' | 'income';
@@ -156,6 +157,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
             />
 
             <Select
+              popoverProps={MODAL_SELECT_POPOVER}
               label={th.transaction.category}
               isInvalid={submitted && !category}
               errorMessage={submitted && !category ? th.transaction.noCategories : undefined}
@@ -176,6 +178,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit }: Props) {
             {/* หมวดที่ไม่มีหมวดย่อย (เช่น "อื่น ๆ" หรือหมวดรายรับ) ไม่ต้องมีช่องนี้ */}
             {subs.length > 0 && (
               <Select
+                popoverProps={MODAL_SELECT_POPOVER}
                 label={th.transaction.subcategory}
                 selectedKeys={[subcategory]}
                 onSelectionChange={(keys) => setSubcategory(String(Array.from(keys)[0]))}

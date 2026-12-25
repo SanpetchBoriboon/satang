@@ -17,6 +17,7 @@ export const DebtMongoSchema = financeSchema({
   dueDate: { type: String, required: true },
   lastPaidDate: String,
   category: { type: String, trim: true },
+  subcategory: { type: String, trim: true },
   bankCode: { type: String, required: true },
   annualInterestRateBps: { type: Number, default: 0 },
   interestMethod: { type: String, default: 'reducing' },

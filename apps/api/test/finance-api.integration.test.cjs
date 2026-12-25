@@ -522,6 +522,14 @@ test('finance API enforces account isolation, validation, origin and version che
   };
   assert.equal((await write('debts', first.cookie, { ...debtBody, category: 'Private' })).status, 400);
   assert.equal((await write('debts', first.cookie, { ...debtBody, category: 'Coffee' })).status, 400);
+  assert.equal((await write('debts', first.cookie, { ...debtBody, subcategory: 'Food' })).status, 400);
+  assert.equal((await write('debts', first.cookie, { ...debtBody, category: undefined, subcategory: 'Coffee' })).status, 400);
+  if (supportsTransactions) {
+    const subDebt = await (await write('debts', first.cookie, { ...debtBody, subcategory: 'Coffee' })).json();
+    const paidSub = await request(`finance/debts/${subDebt.data.id}/payments`, { method: 'POST', cookie: first.cookie, version: '"0"', body: { amountSatang: 1000 } });
+    assert.equal(paidSub.status, 201);
+    assert.equal((await paidSub.json()).transaction.subcategory, 'Coffee');
+  }
   assert.equal((await write('debts', first.cookie, { ...debtBody, interestCalibration: { balanceSatang: 100, interestSatang: 1, extra: true } })).status, 400);
   const editableDebt = await (await write('debts', first.cookie, debtBody)).json();
   const editableDebtPath = `finance/debts/${editableDebt.data.id}`;
@@ -582,10 +590,12 @@ test('finance API enforces account isolation, validation, origin and version che
   assert.equal(version, 0);
   assert.equal(data.userId, undefined);
   assert.deepEqual(await (await request('finance/payment-methods', { cookie: second.cookie })).json(), []);
-  const recurringInput = { name: 'Stream', amountSatang: 100, cycle: 'monthly', category: 'Food', nextDueDate: '2026-01-31', autoPay: true, paymentMethodId: data.id };
+  const recurringInput = { name: 'Stream', amountSatang: 100, cycle: 'monthly', category: 'Food', subcategory: 'Coffee', nextDueDate: '2026-01-31', autoPay: true, paymentMethodId: data.id };
   assert.equal((await request('finance/recurring-items')).status, 401);
   assert.equal((await write('recurring-items', second.cookie, recurringInput)).status, 400);
   assert.equal((await write('recurring-items', first.cookie, { ...recurringInput, category: 'Coffee' })).status, 400);
+  assert.equal((await write('recurring-items', first.cookie, { ...recurringInput, category: undefined })).status, 400);
+  assert.equal((await write('recurring-items', first.cookie, { ...recurringInput, subcategory: 'Food' })).status, 400);
   assert.equal((await write('recurring-items', first.cookie, { ...recurringInput, lastPaidDate: '2026-01-31' })).status, 400);
   assert.equal((await write('recurring-items', first.cookie, { ...recurringInput, paymentMethodId: 'missing' })).status, 400);
   const recurringResponse = await write('recurring-items', first.cookie, recurringInput);
@@ -609,6 +619,8 @@ test('finance API enforces account isolation, validation, origin and version che
     assert.equal(paid.payment.dueDate, '2026-02-28');
     assert.equal(paid.payment.transactionId, paid.transaction.id);
     assert.equal(paid.transaction.amountSatang, -100);
+    assert.equal(paid.transaction.category, 'Food');
+    assert.equal(paid.transaction.subcategory, 'Coffee');
     assert.equal((await request(recurringPayPath, { method: 'POST', cookie: first.cookie, version: '"2"', body: { dueDate: '2026-02-28' } })).status, 409);
     assert.equal((await request(`finance/transactions/${paid.transaction.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 409);
     assert.equal((await request(recurringPath, { method: 'DELETE', cookie: first.cookie, version: '"2"' })).status, 200);

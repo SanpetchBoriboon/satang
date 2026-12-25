@@ -25,6 +25,7 @@ import {
   PAY_TO_BY_CODE,
   maskDetail,
 } from '@/lib/finance';
+import { MODAL_SELECT_POPOVER } from '@/lib/select';
 import { deletePaymentMethod, fetchPaymentMethods, savePaymentMethod, type Stored } from '@/lib/finance-api';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
@@ -250,6 +251,7 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
             />
 
             <Select
+              popoverProps={MODAL_SELECT_POPOVER}
               label="ประเภท"
               selectedKeys={[kind]}
               onSelectionChange={(keys) => {
@@ -266,6 +268,7 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
 
             {providers.length > 0 && (
               <Select
+                popoverProps={MODAL_SELECT_POPOVER}
                 label={kind === 'paylater' ? 'ผู้ให้บริการ' : 'ธนาคาร'}
                 isRequired
                 selectedKeys={[bankCode]}

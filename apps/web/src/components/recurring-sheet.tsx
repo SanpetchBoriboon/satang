@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import {
   Button,
@@ -16,11 +16,10 @@ import {
   Switch,
 } from '@heroui/react';
 import { bahtText, parseTHB } from '@expense-planner/shared';
-import type { Category, PaymentMethod, RecurringItem } from '@expense-planner/shared';
+import type { PaymentMethod, RecurringItem } from '@expense-planner/shared';
 import { CYCLE_LABEL, PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, PAY_TO_BY_CODE, maskDetail } from '@/lib/finance';
-import { fetchCategories } from '@/lib/finance-api';
-import { notifyLoadFailed } from '@/lib/toast';
-import { th } from '@/i18n/th';
+import { CategoryFields, useExpenseCategories } from '@/components/category-fields';
+import { MODAL_SELECT_POPOVER } from '@/lib/select';
 
 type Cycle = RecurringItem['cycle'];
 const CYCLES: Cycle[] = ['monthly', 'yearly'];
@@ -45,10 +44,11 @@ interface Props {
 export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, sources, sourcesStatus }: Props) {
   const [name, setName] = useState(initial?.name ?? '');
   const [amount, setAmount] = useState(initial ? bahtText(initial.amountSatang) : '');
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [categoriesLoading, setCategoriesLoading] = useState(true);
-  const [categoriesError, setCategoriesError] = useState(false);
-  const [category, setCategory] = useState(initial?.category ?? '');
+  const expenseCategories = useExpenseCategories(isOpen);
+  // รายการใหม่เริ่มที่ "สมาชิกรายเดือน" ถ้ายังมีหมวดนี้อยู่
+  const [picked, setPicked] = useState({ category: initial?.category, subcategory: initial?.subcategory });
+  const category = picked.category ??
+    (expenseCategories.categories.some((item) => item.name === 'สมาชิกรายเดือน' && !item.parent) ? 'สมาชิกรายเดือน' : '');
   const [cycle, setCycle] = useState<Cycle>(initial?.cycle ?? 'monthly');
   const [nextDueDate, setNextDueDate] = useState(initial?.nextDueDate ?? todayISO());
   const [paymentMethodId, setPaymentMethodId] = useState(initial?.paymentMethodId ?? sources[1]?.id ?? '');
@@ -57,35 +57,6 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
   const [saving, setSaving] = useState(false);
   /** true = กำลังโชว์ขั้นยืนยันลบ */
   const [confirming, setConfirming] = useState(false);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    let active = true;
-    setCategoriesLoading(true);
-    setCategoriesError(false);
-    fetchCategories()
-      .then((loaded) => {
-        if (!active) return;
-        const expenseCategories = loaded.filter((item) => item.kind === 'expense' && !item.parent);
-        setCategories(expenseCategories);
-        setCategory((current) => {
-          if (current && (current === initial?.category || expenseCategories.some((item) => item.name === current))) return current;
-          return expenseCategories.some((item) => item.name === 'สมาชิกรายเดือน') ? 'สมาชิกรายเดือน' : '';
-        });
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        setCategoriesError(true);
-        notifyLoadFailed(th.transaction.category, error);
-      })
-      .finally(() => {
-        if (active) setCategoriesLoading(false);
-      });
-    return () => { active = false; };
-  }, [initial?.category, isOpen]);
-
-  const categoryOptions = categories.map((item) => item.name);
-  if (initial?.category && !categoryOptions.includes(initial.category)) categoryOptions.unshift(initial.category);
 
   const amountSatang = parseTHB(amount);
   const amountError = !amount.trim()
@@ -112,7 +83,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (amountError || nameError || dateError || !amountSatang || !category || categoriesLoading || categoriesError || saving ||
+    if (amountError || nameError || dateError || !amountSatang || !category || expenseCategories.status !== 'ready' || saving ||
       (autoPay && (sourcesStatus !== 'ready' || paymentMethodError))) return;
 
     setSaving(true);
@@ -122,6 +93,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
       amountSatang,
       cycle,
       category,
+      subcategory: picked.subcategory,
       nextDueDate,
       // ไม่ตัดอัตโนมัติ = ไม่มีบัญชีให้ตัด
       paymentMethodId: autoPay && paymentMethodId ? paymentMethodId : undefined,
@@ -184,26 +156,16 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
               errorMessage={submitted ? amountError : undefined}
             />
 
-            <Select
-              label={th.transaction.category}
-              isRequired
-              isDisabled={categoriesLoading || categoriesError || categoryOptions.length === 0}
-              isInvalid={submitted && !category}
-              errorMessage={submitted && !category ? 'เลือกหมวดหมู่' : undefined}
-              description={categoriesLoading ? th.transaction.loadingCategories : undefined}
-              selectedKeys={category ? [category] : []}
-              onSelectionChange={(keys) => setCategory(String(Array.from(keys)[0] ?? ''))}
-            >
-              {categoryOptions.map((item) => (
-                <SelectItem key={item}>{item}</SelectItem>
-              ))}
-            </Select>
-            {categoriesError && <p role="alert" className="text-sm text-danger">โหลดหมวดหมู่ไม่สำเร็จ กรุณาปิดและเปิดฟอร์มอีกครั้ง</p>}
-            {!categoriesLoading && !categoriesError && categoryOptions.length === 0 && (
-              <p role="alert" className="text-sm text-danger">{th.transaction.noCategories}</p>
-            )}
+            <CategoryFields
+              {...expenseCategories}
+              category={category}
+              subcategory={picked.subcategory}
+              submitted={submitted}
+              onChange={(next, sub) => setPicked({ category: next, subcategory: sub })}
+            />
 
             <Select
+              popoverProps={MODAL_SELECT_POPOVER}
               label="รอบการชำระ"
               selectedKeys={[cycle]}
               onSelectionChange={(keys) => setCycle(Array.from(keys)[0] as Cycle)}
@@ -234,6 +196,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
 
             {/* เปิดตัดชำระอัตโนมัติก่อน จึงเลือกบัญชี/บัตรที่ให้ตัดได้ */}
             <Select
+              popoverProps={MODAL_SELECT_POPOVER}
               label="ตัดจาก"
               isRequired={autoPay}
               isDisabled={!autoPay || sourcesStatus !== 'ready' || sources.length === 0}

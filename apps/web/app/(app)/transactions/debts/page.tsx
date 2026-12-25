@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Button, Card, CardBody, Progress } from '@heroui/react';
 import { formatPercentBps, formatTHB } from '@expense-planner/shared';
 import type { Debt } from '@expense-planner/shared';
-import { formatDay } from '@/lib/date';
+import { formatDay, compareDueDay } from '@/lib/date';
 import { DEBT_KIND_LABEL } from '@/lib/finance';
 import { fetchDebts, payDebt, saveDebt, type Stored } from '@/lib/finance-api';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
@@ -51,7 +51,7 @@ export default function DebtsPage() {
 
   async function upsert(debt: Debt) {
     try {
-      const saved = await saveDebt(editing ? { ...debt, category: editing.category } : debt, editing?.version);
+      const saved = await saveDebt(debt, editing?.version);
       setDebts((current) => editing ? current.map((item) => (item.id === saved.id ? saved : item)) : [saved, ...current]);
       notifySaved(editing ? 'บันทึกการแก้ไขหนี้แล้ว' : 'เพิ่มหนี้แล้ว', saved.name);
       return true;
@@ -127,7 +127,7 @@ export default function DebtsPage() {
       <section className="flex flex-col gap-3">
         {isLoading ? (
           <p role="status" className="text-sm text-muted">กำลังโหลดหนี้...</p>
-        ) : debts.map((debt) => {
+        ) : [...debts].sort((a, b) => compareDueDay({ date: a.dueDate, name: a.name }, { date: b.dueDate, name: b.name })).map((debt) => {
           const pct = Math.round((debt.outstandingSatang / debt.totalSatang) * 100);
           const finished = debt.outstandingSatang === 0;
           const installmentStatus =

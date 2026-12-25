@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Button, Card, CardBody, Checkbox, Chip } from '@heroui/react';
 import { calculateDebtInterestSatang, calculateInvestmentSummary, formatTHB } from '@expense-planner/shared';
 import type { Debt, InvestmentPlan, PaymentMethod, RecurringItem, Transaction } from '@expense-planner/shared';
-import { formatDay, formatFullDate, formatMonthYear, isoFromParts, monthMatrix, recurringOccurrenceIn, todayISO } from '@/lib/date';
+import { compareDueDay, formatDay, formatFullDate, formatMonthYear, isoFromParts, monthMatrix, recurringOccurrenceIn, todayISO } from '@/lib/date';
 import { CYCLE_LABEL, DEBT_KIND_LABEL, PAY_TO_BY_CODE, maskDetail } from '@/lib/finance';
 import {
   deleteRecurring, fetchDebts, fetchInvestmentPlans, fetchPaymentMethods, fetchRecurring, fetchTransactions,
@@ -202,12 +202,16 @@ export default function RecurringPage() {
         if (due) rows.push({ type: 'debt', debt, due });
       }
     }
-    return rows.sort((a, b) => a.due.localeCompare(b.due));
+    return rows;
   }, [items, debts, year, month, monthPrefix]);
   const investmentRows: DisplayRow[] = investments
     .filter((plan): plan is InvestmentPlan & { monthlyDay: number } => plan.monthlyDay !== undefined)
     .map((plan) => ({ type: 'investment', plan, due: monthlyOccurrence(plan.monthlyDay, year, month) }));
-  const displayRows: DisplayRow[] = [...monthRows, ...investmentRows].sort((a, b) => a.due.localeCompare(b.due));
+  const sortKey = (row: DisplayRow) => ({
+    date: row.due,
+    name: row.type === 'recurring' ? row.item.name : row.type === 'debt' ? row.debt.name : row.plan.name,
+  });
+  const displayRows: DisplayRow[] = [...monthRows, ...investmentRows].sort((a, b) => compareDueDay(sortKey(a), sortKey(b)));
   const visible = selectedDate ? displayRows.filter((row) => row.due === selectedDate) : displayRows;
   const unscheduledInvestments = investments.filter((plan) => plan.monthlyDay === undefined);
   const contributionsFor = (plan: InvestmentPlan) =>
