@@ -1,6 +1,6 @@
 import { PayToSchema, THAI_BANKS } from '@expense-planner/shared';
 import type { Category, DebtKind, PaymentMethod, PaymentRecord, PayTo, RecurringItem } from '@expense-planner/shared';
-import { t } from '../i18n';
+import { displayName, t } from '../i18n';
 import { messages } from '../i18n/messages';
 
 /** หมวดย่อยของหมวดหลักหนึ่ง — ว่าง = หมวดนี้ไม่มีหมวดย่อย ตั้งงบเองได้ */
@@ -75,3 +75,5 @@ export const INSTALLMENT_PROVIDERS: PayTo[] = PayToSchema.array().parse([
 export const PAY_TO_BY_CODE = new Map<string, PayTo>(
   [...THAI_BANKS, ...PAY_LATER, ...INSTALLMENT_PROVIDERS].map((p) => [p.code, { code: p.code, name: p.name, color: p.color }] as const),
 );
+
+export const paymentProviderName = (code: string) => displayName(PAY_TO_BY_CODE.get(code)?.name ?? code);

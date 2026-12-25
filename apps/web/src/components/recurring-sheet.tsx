@@ -17,8 +17,9 @@ import {
 } from '@heroui/react';
 import { bahtText, parseTHB } from '@expense-planner/shared';
 import type { PaymentMethod, RecurringItem } from '@expense-planner/shared';
-import { CYCLE_LABEL, PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, PAY_TO_BY_CODE, maskDetail } from '@/lib/finance';
+import { CYCLE_LABEL, PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, maskDetail, paymentProviderName } from '@/lib/finance';
 import { CategoryFields, useExpenseCategories } from '@/components/category-fields';
+import { ProviderBadge } from '@/components/provider-badge';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
 import { displayName, t } from '@/i18n';
 
@@ -199,13 +200,8 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                   const source = sources.find((s) => s.id === item.key);
                   return (
                     <span key={item.key} className="flex items-center gap-2">
-                      {source?.bankCode && (
-                        <span
-                          className="size-2.5 rounded-full"
-                          style={{ backgroundColor: PAY_TO_BY_CODE.get(source.bankCode)?.color }}
-                        />
-                      )}
-                      {source && displayName(source.name)} {source?.detail ? `(${maskDetail(source.detail)})` : ''}
+                      {source?.bankCode && <ProviderBadge code={source.bankCode} />}
+                      {source && <span>{displayName(source.name)} {source.detail ? `(${maskDetail(source.detail)})` : ''}{source.bankCode && <span className="block text-xs text-muted">{paymentProviderName(source.bankCode)}</span>}</span>}
                     </span>
                   );
                 })
@@ -219,19 +215,13 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
                     {group.map((source) => (
                       <SelectItem
                         key={source.id}
-                        textValue={`${displayName(source.name)} ${maskDetail(source.detail ?? '')}`}
+                        textValue={`${displayName(source.name)} ${source.bankCode ? paymentProviderName(source.bankCode) : ''} ${maskDetail(source.detail ?? '')}`}
                       >
                         <span className="flex items-center gap-2">
-                          {source.bankCode && (
-                            <span
-                              className="size-2.5 rounded-full"
-                              style={{
-                                backgroundColor: PAY_TO_BY_CODE.get(source.bankCode)?.color,
-                              }}
-                            />
-                          )}
+                          {source.bankCode && <ProviderBadge code={source.bankCode} />}
                           <span className="flex flex-col">
                             <span>{displayName(source.name)}</span>
+                            {source.bankCode && <span className="text-xs text-muted">{paymentProviderName(source.bankCode)}</span>}
                             {source.detail && <span className="text-xs text-muted">{maskDetail(source.detail)}</span>}
                           </span>
                         </span>

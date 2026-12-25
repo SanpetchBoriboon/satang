@@ -15,6 +15,7 @@ import {
   SelectItem,
 } from '@heroui/react';
 import { BackLink } from '@/components/back-link';
+import { ProviderBadge } from '@/components/provider-badge';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { THAI_BANKS } from '@expense-planner/shared';
 import type { PaymentMethod, PayTo } from '@expense-planner/shared';
@@ -24,6 +25,7 @@ import {
   PAY_LATER,
   PAY_TO_BY_CODE,
   maskDetail,
+  paymentProviderName,
 } from '@/lib/finance';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
 import { deletePaymentMethod, fetchPaymentMethods, savePaymentMethod, type Stored } from '@/lib/finance-api';
@@ -116,17 +118,13 @@ export default function PaymentMethodsPage() {
                     key={method.id}
                     type="button"
                     onClick={() => open(method)}
-                    aria-label={t(`แก้ไข ${method.name}`, `Edit ${methodName(method)}`)}
+                    aria-label={`${t('แก้ไข', 'Edit')} ${methodName(method)}${method.bankCode ? `, ${paymentProviderName(method.bankCode)}` : ''}${method.detail ? `, ${maskDetail(method.detail)}` : ''}`}
                     className="flex min-h-11 items-center gap-2 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10"
                   >
-                    {method.bankCode && (
-                      <span
-                        className="size-2.5 shrink-0 rounded-full"
-                        style={{ backgroundColor: PAY_TO_BY_CODE.get(method.bankCode)?.color }}
-                      />
-                    )}
+                    {method.bankCode && <ProviderBadge code={method.bankCode} />}
                     <span className="flex flex-col">
                       <span className="text-sm font-medium">{methodName(method)}</span>
+                      {method.bankCode && <span className="text-xs text-muted">{paymentProviderName(method.bankCode)}</span>}
                       {method.detail && <span className="text-xs text-muted">{maskDetail(method.detail)}</span>}
                     </span>
                   </button>

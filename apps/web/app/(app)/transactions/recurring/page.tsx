@@ -6,13 +6,14 @@ import { Button, Card, CardBody, Checkbox, Chip } from '@heroui/react';
 import { calculateDebtInterestSatang, calculateInvestmentSummary, formatTHB } from '@expense-planner/shared';
 import type { Debt, InvestmentPlan, PaymentMethod, RecurringItem, Transaction } from '@expense-planner/shared';
 import { compareDueDay, formatDay, formatFullDate, formatMonthYear, isoFromParts, monthMatrix, recurringOccurrenceIn, todayISO } from '@/lib/date';
-import { CYCLE_LABEL, DEBT_KIND_LABEL, PAY_TO_BY_CODE, maskDetail } from '@/lib/finance';
+import { CYCLE_LABEL, DEBT_KIND_LABEL, maskDetail, paymentProviderName } from '@/lib/finance';
 import {
   deleteRecurring, fetchDebts, fetchInvestmentPlans, fetchPaymentMethods, fetchRecurring, fetchTransactions,
   payDebt as payDebtInstallment, payRecurring, saveRecurring, type Stored,
 } from '@/lib/finance-api';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { RecurringSheet } from '@/components/recurring-sheet';
+import { ProviderBadge } from '@/components/provider-badge';
 import { SectionTabs } from '@/components/section-tabs';
 import { displayName, locale, t } from '@/i18n';
 
@@ -591,15 +592,12 @@ export default function RecurringPage() {
                     {method && (
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-muted">{!isDebt && row.item.autoPay ? t('ตัดจาก', 'Charged to') : t('จ่ายด้วย', 'Pay with')}</span>
-                        <span className="flex items-center gap-2 text-right">
-                          {method.bankCode && (
-                            <span
-                              className="size-2.5 rounded-full"
-                              style={{ backgroundColor: PAY_TO_BY_CODE.get(method.bankCode)?.color }}
-                            />
-                          )}
-                          <span className="text-ink">{displayName(method.name)}</span>
-                          {method.detail && <span className="text-muted">({maskDetail(method.detail)})</span>}
+                        <span className="flex min-w-0 items-center gap-2 text-right">
+                          {method.bankCode && <ProviderBadge code={method.bankCode} />}
+                          <span className="min-w-0">
+                            <span className="block break-words text-ink">{displayName(method.name)} {method.detail && <span className="text-muted">({maskDetail(method.detail)})</span>}</span>
+                            {method.bankCode && <span className="block text-muted">{paymentProviderName(method.bankCode)}</span>}
+                          </span>
                         </span>
                       </div>
                     )}

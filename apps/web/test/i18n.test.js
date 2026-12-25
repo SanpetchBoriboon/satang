@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { displayName, setLang } from '../src/i18n';
 import { messages } from '../src/i18n/messages';
-import { CYCLE_LABEL } from '../src/lib/finance';
+import { CYCLE_LABEL, paymentProviderName } from '../src/lib/finance';
 
 afterEach(() => setLang('th'));
 
@@ -26,4 +26,12 @@ describe('English', () => {
     expect(displayName('อาหาร')).toBe('Food');
     expect(displayName('ข้าวแมว')).toBe('ข้าวแมว');
   });
+});
+
+it('displays the payment provider in the selected language and preserves unknown codes', () => {
+  expect(paymentProviderName('SCB')).toBe('ธนาคารไทยพาณิชย์');
+  setLang('en');
+  expect(paymentProviderName('SCB')).toBe('Siam Commercial Bank');
+  expect(paymentProviderName('SPAYLATER')).toBe('Shopee Pay Later');
+  expect(paymentProviderName('OTHER')).toBe('OTHER');
 });

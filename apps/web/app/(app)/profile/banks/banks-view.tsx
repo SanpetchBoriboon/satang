@@ -3,6 +3,7 @@
 import { Card, CardBody } from '@heroui/react';
 import type { Bank } from '@expense-planner/shared';
 import { BackLink } from '@/components/back-link';
+import { ProviderBadge } from '@/components/provider-badge';
 import { t } from '@/i18n';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
@@ -34,12 +35,7 @@ export function BanksView({ banks }: { banks: Bank[] | null }) {
         <CardBody className="divide-y divide-border p-0">
           {banks.map((bank) => (
             <div key={bank.code} className="flex items-center gap-3 px-4 py-3">
-              <span
-                className="flex size-10 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold text-white"
-                style={{ backgroundColor: bank.color }}
-              >
-                {bank.code}
-              </span>
+              <ProviderBadge code={bank.code} color={bank.color} />
               <span className="flex flex-col">
                 <span className="text-sm font-medium">{t(bank.name, bank.nameEn)}</span>
                 <span className="text-xs text-muted">{t(bank.nameEn, bank.name)}</span>
