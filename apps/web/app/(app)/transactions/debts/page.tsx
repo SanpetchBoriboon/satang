@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Button, Card, CardBody, Progress } from '@heroui/react';
 import { formatPercentBps, formatTHB } from '@expense-planner/shared';
 import type { Debt } from '@expense-planner/shared';
-import { formatDay, compareDueDay } from '@/lib/date';
+import { formatDay, compareDueDay, todayISO } from '@/lib/date';
 import { DEBT_KIND_LABEL } from '@/lib/finance';
 import { fetchDebts, payDebt, saveDebt, type Stored } from '@/lib/finance-api';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
@@ -175,6 +175,10 @@ export default function DebtsPage() {
                       {formatPercentBps(debt.annualInterestRateBps)}% · {installmentStatus}
                       {finished ? (
                         <span className="text-emerald-600 dark:text-emerald-400">{t('ผ่อนครบทุกงวดแล้ว', 'Fully paid off')}</span>
+                      ) : debt.dueDate < todayISO() ? (
+                        <span className="font-medium text-rose-600 dark:text-rose-400">
+                          {t(`เลยกำหนด ${formatDay(debt.dueDate)}`, `Overdue since ${formatDay(debt.dueDate)}`)}
+                        </span>
                       ) : (
                         t(`ครบกำหนด ${formatDay(debt.dueDate)}`, `Due ${formatDay(debt.dueDate)}`)
                       )}

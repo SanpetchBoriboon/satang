@@ -641,7 +641,7 @@ export default function RecurringPage() {
                       </div>
                     )}
 
-                    <span className="text-muted">
+                    <span className={!paid && !skipped && daysUntil(due, today) < 0 ? 'font-medium text-rose-600 dark:text-rose-400' : 'text-muted'}>
                       {t('ครบกำหนด', 'Due')} {formatDay(due)}
                       {!paid && !skipped && ` · ${dueLabel(daysUntil(due, today))}`}
                       {skipped && ` · ${t('งวดที่ต้องชำระคือ', 'Payment due is')} ${formatFullDate(row.type === 'debt' ? row.debt.dueDate : row.item.nextDueDate)}`}

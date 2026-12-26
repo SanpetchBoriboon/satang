@@ -48,6 +48,7 @@ Only weights 400–700 are loaded.
 | Caption, chip, nav label | `text-xs` — nothing smaller |
 
 - Money and other aligned numbers use `tabular-nums`.
+- Form fields are 16px on touch screens (set in `globals.css`), so iOS does not zoom on focus. Do not override it.
 - Exceptions: the marketing landing page, the sign-in forms and the bank logo badge.
 
 ## Per-phase discipline

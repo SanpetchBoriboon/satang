@@ -490,7 +490,14 @@ export default function DashboardPage() {
                   },
                 })}
               >
-                <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{item.name}</span>
+                <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
+                  {item.name}
+                  {item.due < today && (
+                    <span className="block text-xs text-rose-600 dark:text-rose-400">
+                      {t(`เลยกำหนด ${formatFullDate(item.due)}`, `Overdue since ${formatFullDate(item.due)}`)}
+                    </span>
+                  )}
+                </span>
                 <span className="shrink-0 whitespace-nowrap tabular-nums text-rose-600 dark:text-rose-400">
                   {formatTHB(-item.amountSatang)}
                 </span>
