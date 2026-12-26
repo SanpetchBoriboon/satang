@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { displayName, setLang } from '../src/i18n';
 import { messages } from '../src/i18n/messages';
-import { CYCLE_LABEL, PAYMENT_KIND_LABEL, paymentProviderName } from '../src/lib/finance';
+import { CYCLE_LABEL, PAYMENT_KIND_LABEL, paymentProviderName, transactionSearchSuggestions } from '../src/lib/finance';
 
 afterEach(() => setLang('th'));
 
@@ -37,4 +37,18 @@ it('displays the payment provider in the selected language and preserves unknown
   expect(paymentProviderName('SCB')).toBe('Siam Commercial Bank');
   expect(paymentProviderName('SPAYLATER')).toBe('Shopee Pay Later');
   expect(paymentProviderName('OTHER')).toBe('OTHER');
+});
+
+it('suggests unique matching names and categories for the selected transaction type', () => {
+  const items = [
+    { name: 'Coffee', category: 'อาหาร', subcategory: 'กาแฟ', amountSatang: -100 },
+    { name: 'Coffee', category: 'อาหาร', amountSatang: -200 },
+    { name: 'Salary', category: 'เงินเดือน', amountSatang: 300 },
+  ];
+  expect(transactionSearchSuggestions(items, 'expense', ' COF ')).toEqual(['Coffee']);
+  expect(transactionSearchSuggestions(items, 'income', 'coffee')).toEqual([]);
+  expect(transactionSearchSuggestions(items, 'all', 'กาแฟ')).toEqual(['กาแฟ']);
+  setLang('en');
+  expect(transactionSearchSuggestions(items, 'expense', 'food')).toEqual(['Food']);
+  expect(transactionSearchSuggestions(items, 'expense', 'อาหาร')).toEqual(['อาหาร']);
 });

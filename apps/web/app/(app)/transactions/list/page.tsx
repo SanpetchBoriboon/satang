@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, CardBody, Input, Pagination } from '@heroui/react';
+import { Autocomplete, AutocompleteItem, Button, Card, CardBody, Pagination } from '@heroui/react';
 import { formatTHB } from '@expense-planner/shared';
 import type { Transaction } from '@expense-planner/shared';
 import { formatFullDate, formatMonthYear, isoFromParts, monthMatrix, todayISO } from '@/lib/date';
@@ -9,7 +9,7 @@ import { createTransaction, fetchTransactionRows, type TransactionRow } from '@/
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { AddTransactionSheet, EditTransactionSheet } from '@/components/add-transaction-sheet';
 import { SectionTabs } from '@/components/section-tabs';
-import { paymentSuffix } from '@/lib/finance';
+import { paymentSuffix, transactionSearchSuggestions } from '@/lib/finance';
 import { displayName, t } from '@/i18n';
 
 type Filter = 'all' | 'expense' | 'income';
@@ -100,6 +100,11 @@ export default function TransactionsPage() {
       return !q || `${tx.name} ${tx.category} ${sub} ${displayName(tx.category)} ${displayName(sub)}`.toLowerCase().includes(q);
     });
   }, [periodItems, filter, query]);
+
+  const searchSuggestions = useMemo(
+    () => transactionSearchSuggestions(periodItems, filter, query),
+    [periodItems, filter, query],
+  );
 
   const income = periodItems.reduce((sum, tx) => (tx.amountSatang > 0 ? sum + tx.amountSatang : sum), 0);
   const expense = periodItems.reduce(
@@ -293,16 +298,24 @@ export default function TransactionsPage() {
       </div>
 
       <div className="flex min-w-0 flex-col gap-4">
-      <Input
+      <Autocomplete
         aria-label={t('ค้นหารายการ', 'Search transactions')}
         placeholder={t('ค้นหาชื่อหรือหมวดหมู่', 'Search name or category')}
-        value={query}
-        onValueChange={setQuery}
+        inputValue={query}
+        onInputChange={setQuery}
+        onSelectionChange={(key) => { if (key !== null) setQuery(String(key)); }}
+        menuTrigger="focus"
+        allowsCustomValue
         isClearable
         onClear={() => setQuery('')}
         size="lg"
-        classNames={{ inputWrapper: 'border border-border bg-surface shadow-sm' }}
-      />
+        inputProps={{ classNames: { inputWrapper: 'border border-border bg-surface shadow-sm' } }}
+        listboxProps={{ hideEmptyContent: false, emptyContent: t('ไม่พบคำแนะนำ', 'No suggestions found') }}
+      >
+        {searchSuggestions.map((option) => (
+          <AutocompleteItem key={option} textValue={option}>{option}</AutocompleteItem>
+        ))}
+      </Autocomplete>
       <div className="flex min-h-11 items-center justify-between gap-3">
         <p aria-live="polite" className="text-sm text-muted">
           <span className="font-medium text-ink max-xl:sr-only">{periodLabel} · </span>

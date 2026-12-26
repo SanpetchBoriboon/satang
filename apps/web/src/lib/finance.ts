@@ -7,6 +7,17 @@ import { messages } from '../i18n/messages';
 export const subCategoriesOf = (parent: string, categories: Category[]): Category[] =>
   categories.filter((cat) => cat.parent === parent);
 
+export function transactionSearchSuggestions(items: Transaction[], filter: 'all' | 'expense' | 'income', query: string): string[] {
+  const q = query.trim().toLowerCase();
+  const options = items
+    .filter((tx) => filter === 'all' || (filter === 'expense' ? tx.amountSatang < 0 : tx.amountSatang > 0))
+    .flatMap((tx) => [
+      tx.name, tx.category, displayName(tx.category),
+      ...(tx.subcategory ? [tx.subcategory, displayName(tx.subcategory)] : []),
+    ]);
+  return [...new Set(options)].filter((option) => option.toLowerCase().includes(q));
+}
+
 const countDigits = (text: string) => (text.match(/\p{Decimal_Number}/gu) ?? []).length;
 
 /** เลขบัญชี/บัตรสำหรับแสดงผล — เหลือ 4 ตัวท้าย เช่น `•••• 4455`; ค่าที่ไม่ใช่ตัวเลขคืนค่าเดิม */

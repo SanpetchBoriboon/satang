@@ -51,8 +51,10 @@ export function BottomNav() {
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:text-sm ${
-                  active ? 'font-semibold text-[#213f2c] dark:text-[#e7f2e7] lg:bg-[#e8f0e7] lg:dark:bg-[#2f4235]' : 'text-muted'
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] transition-colors lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:text-sm ${
+                  active
+                    ? 'font-semibold text-[#213f2c] dark:text-[#e7f2e7] lg:bg-[#e8f0e7] lg:hover:bg-[#dbe9dc] lg:dark:bg-[#2f4235] lg:dark:hover:bg-[#3b5541]'
+                    : 'text-muted lg:hover:bg-[#f1f5f0] lg:hover:text-[#213f2c] lg:dark:hover:bg-[#29392d] lg:dark:hover:text-[#e7f2e7]'
                 }`}
               >
                 <svg
