@@ -4,7 +4,7 @@ const { spawn } = require('node:child_process');
 const { randomUUID, randomBytes } = require('node:crypto');
 const net = require('node:net');
 const mongoose = require('mongoose');
-const { DEFAULT_CATEGORIES } = require('@expense-planner/shared');
+const { DEFAULT_CATEGORIES, paymentOf } = require('@expense-planner/shared');
 const { DebtMongoSchema, InvestmentPlanMongoSchema, PaymentRecordMongoSchema, RecurringItemMongoSchema, TransactionMongoSchema } = require('../dist/finance/finance.schemas');
 
 test('finance API enforces account isolation, validation, origin and version checks', async (t) => {
@@ -835,9 +835,34 @@ test('finance API enforces account isolation, validation, origin and version che
         await importDb.db.command({ collMod: 'categories', validator: {} });
       }
       assert.deepEqual(await (await request('finance/categories', { cookie: failing.cookie })).json(), []);
+      await importDb.db.command({ collMod: 'paymentmethods', validator: { $jsonSchema: { properties: { kind: { enum: ['cash'] } } } } });
+      try {
+        assert.equal((await startFresh(failing)).status, 500);
+      } finally {
+        await importDb.db.command({ collMod: 'paymentmethods', validator: {} });
+      }
+      assert.deepEqual(await (await request('finance/categories', { cookie: failing.cookie })).json(), []);
+      assert.deepEqual(await (await request('finance/payment-methods', { cookie: failing.cookie })).json(), []);
+      assert.deepEqual(await (await request('finance/import/status', { cookie: failing.cookie })).json(), { imported: false, needsSetup: true });
       assert.equal((await startFresh(failing)).status, 201);
       assert.deepEqual(await (await request('finance/categories', { cookie: failing.cookie })).json(), DEFAULT_CATEGORIES);
+      const defaultMethods = (await (await request('finance/payment-methods', { cookie: failing.cookie })).json()).map(({ data }) => data);
+      assert.deepEqual(defaultMethods.map(({ name, kind, bankCode }) => ({ name, kind, bankCode })), [
+        { name: 'เงินสด', kind: 'cash', bankCode: undefined },
+        { name: 'พร้อมเพย์', kind: 'transfer', bankCode: undefined },
+        { name: 'Shopee Pay Later', kind: 'paylater', bankCode: 'SPAYLATER' },
+      ]);
+      assert.equal(new Set(defaultMethods.map(({ id }) => id)).size, 3);
+      for (const method of defaultMethods) {
+        const response = await write('transactions', failing.cookie, {
+          name: 'Test payment', category: 'อาหาร', date: '2026-12-24', amountSatang: -100,
+          ...paymentOf(method),
+        });
+        assert.equal(response.status, 201);
+        assert.equal((await response.json()).paymentMethodId, method.id);
+      }
       assert.equal((await startFresh(failing)).status, 409);
+      assert.equal((await (await request('finance/payment-methods', { cookie: failing.cookie })).json()).length, 3);
       assert.deepEqual(await (await request('finance/import/status', { cookie: failing.cookie })).json(), { imported: false, needsSetup: false });
       assert.equal((await importFinance(failing, snapshot)).status, 409);
       assert.equal((await startFresh(first)).status, 409);
@@ -847,6 +872,8 @@ test('finance API enforces account isolation, validation, origin and version che
       const raceCategories = await (await request('finance/categories', { cookie: race.cookie })).json();
       const raceStatus = await (await request('finance/import/status', { cookie: race.cookie })).json();
       assert.deepEqual(raceCategories, raceStatus.imported ? snapshot.categories : DEFAULT_CATEGORIES);
+      const raceMethods = (await (await request('finance/payment-methods', { cookie: race.cookie })).json()).map(({ data }) => data);
+      assert.equal(raceMethods.length, raceStatus.imported ? 1 : 3);
       const attempts = await Promise.all([0, 1].map(() => importFinance(importing, snapshot)));
       assert.deepEqual(attempts.map((response) => response.status).sort(), [201, 409]);
       assert.deepEqual(await (await request('finance/import/status', { cookie: importing.cookie })).json(), { imported: true, needsSetup: false });
@@ -855,7 +882,8 @@ test('finance API enforces account isolation, validation, origin and version che
       assert.equal((await imported.findOne({ userId: importing.user.id, id: 'invest-tx' })).sourceKind, 'investment');
       assert.equal((await imported.findOne({ userId: importing.user.id, id: 'unknown-tx' })).sourceKind, undefined);
       assert.equal((await request('finance/transactions/unknown-tx', { method: 'DELETE', cookie: importing.cookie, version: '"0"' })).status, 409);
-      assert.equal((await (await request('finance/payment-methods', { cookie: importing.cookie })).json())[0].data.detail, '•••• 1234');
+      const importedMethods = (await (await request('finance/payment-methods', { cookie: importing.cookie })).json()).map(({ data }) => data);
+      assert.deepEqual(importedMethods, snapshot.paymentMethods);
       assert.equal((await previewImport(importing, snapshot)).status, 409);
     } finally {
       await importDb.close();

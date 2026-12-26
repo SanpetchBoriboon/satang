@@ -14,7 +14,7 @@ import {
   Select,
   SelectItem,
 } from '@heroui/react';
-import { BackLink } from '@/components/back-link';
+import { FinanceManagementBackLink } from '@/components/back-link';
 import { ProviderBadge } from '@/components/provider-badge';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { THAI_BANKS } from '@expense-planner/shared';
@@ -103,7 +103,7 @@ export default function PaymentMethodsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <BackLink href="/profile" label={t('โปรไฟล์', 'Profile')} />
+      <FinanceManagementBackLink />
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('วิธีจ่าย', 'Payment methods')}</h1>
         <Button color="primary" radius="full" className="min-h-11 px-6 font-medium" isDisabled={isLoading} onPress={() => open(null)}>

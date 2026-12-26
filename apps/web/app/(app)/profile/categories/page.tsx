@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, CardBody } from '@heroui/react';
 import type { Category, Transaction } from '@expense-planner/shared';
-import { BackLink } from '@/components/back-link';
+import { FinanceManagementBackLink } from '@/components/back-link';
 import { CategorySheet } from '@/components/category-sheet';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { subCategoriesOf } from '@/lib/finance';
@@ -119,7 +119,7 @@ export default function CategoriesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <BackLink href="/profile" label={t('โปรไฟล์', 'Profile')} />
+      <FinanceManagementBackLink />
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('หมวดหมู่', 'Categories')}</h1>
         <Button color="primary" radius="full" className="min-h-11 px-6 font-medium" isDisabled={isLoading} onPress={() => setIsAdding(true)}>

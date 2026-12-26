@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { t } from '@/i18n';
 
 /** Small back navigation used by the profile sub-pages. */
 export function BackLink({ href, label }: { href: string; label: string }) {
@@ -9,5 +10,14 @@ export function BackLink({ href, label }: { href: string; label: string }) {
       </svg>
       {label}
     </Link>
+  );
+}
+
+export function FinanceManagementBackLink() {
+  return (
+    <>
+      <div className="lg:hidden"><BackLink href="/profile" label={t('โปรไฟล์', 'Profile')} /></div>
+      <div className="hidden lg:block"><BackLink href="/finance" label={t('จัดการข้อมูล', 'Manage data')} /></div>
+    </>
   );
 }

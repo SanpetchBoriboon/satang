@@ -93,8 +93,8 @@ export function FinanceSetup({ onDone }: { onDone: () => void }) {
             <h2 className="text-base font-semibold">{t('เริ่มใหม่', 'Start fresh')}</h2>
             <p className="text-sm text-muted">
               {hasLocal
-                ? t('เริ่มด้วยบัญชีว่างและหมวดหมู่มาตรฐาน หลังจากนี้จะนำเข้าข้อมูลเดิมไม่ได้อีก', 'Start with an empty account and default categories. You will not be able to import the old data afterwards')
-                : t('เริ่มด้วยหมวดหมู่มาตรฐาน หากเคยบันทึกข้อมูลไว้ในเบราว์เซอร์อื่น ให้เข้าสู่ระบบจากเบราว์เซอร์นั้นก่อนเพื่อนำเข้า เพราะเลือกได้ครั้งเดียว', 'Start with the default categories. If you saved data in another browser, sign in there first to import it, because you can only choose once')}
+                ? t('เริ่มด้วยหมวดหมู่และวิธีจ่ายมาตรฐาน หลังจากนี้จะนำเข้าข้อมูลเดิมไม่ได้อีก', 'Start with default categories and payment methods. You will not be able to import the old data afterwards')
+                : t('เริ่มด้วยหมวดหมู่และวิธีจ่ายมาตรฐาน หากเคยบันทึกข้อมูลไว้ในเบราว์เซอร์อื่น ให้เข้าสู่ระบบจากเบราว์เซอร์นั้นก่อนเพื่อนำเข้า เพราะเลือกได้ครั้งเดียว', 'Start with default categories and payment methods. If you saved data in another browser, sign in there first to import it, because you can only choose once')}
             </p>
             {hasLocal && !confirmingFresh ? (
               <Button variant="flat" className="min-h-11" isDisabled={busy} onPress={() => setConfirmingFresh(true)}>

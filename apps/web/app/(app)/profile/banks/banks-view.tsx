@@ -2,7 +2,7 @@
 
 import { Card, CardBody } from '@heroui/react';
 import type { Bank } from '@expense-planner/shared';
-import { BackLink } from '@/components/back-link';
+import { FinanceManagementBackLink } from '@/components/back-link';
 import { ProviderBadge } from '@/components/provider-badge';
 import { t } from '@/i18n';
 
@@ -12,7 +12,7 @@ const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
 export function BanksView({ banks }: { banks: Bank[] | null }) {
   const header = (
     <>
-      <BackLink href="/profile" label={t('โปรไฟล์', 'Profile')} />
+      <FinanceManagementBackLink />
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('ธนาคาร', 'Banks')}</h1>
     </>
   );

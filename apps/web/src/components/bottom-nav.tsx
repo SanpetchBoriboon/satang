@@ -20,6 +20,7 @@ const ITEMS = [
   },
   // วางแผนการเงิน = section แยก (งบรายเดือน) ไม่ได้อยู่ใต้ "รายการ"
   { href: '/planning', get label() { return messages.navigation.planning; }, icon: 'M7 19V9M12 19V5M17 19v-6', matches: ['/planning', '/investments'] },
+  { href: '/finance', get label() { return t('จัดการข้อมูล', 'Manage data'); }, icon: 'M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M10 16v4', matches: ['/finance'], desktopOnly: true },
   {
     href: '/profile',
     get label() { return messages.navigation.profile; },
@@ -47,7 +48,7 @@ export function BottomNav() {
         {ITEMS.map((item) => {
           const active = item.matches.some((href) => pathname === href || pathname.startsWith(`${href}/`));
           return (
-            <li key={item.href} className="flex-1">
+            <li key={item.href} className={'desktopOnly' in item && item.desktopOnly ? 'hidden flex-1 lg:block' : 'flex-1'}>
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}

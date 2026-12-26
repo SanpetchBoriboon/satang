@@ -320,7 +320,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
               popoverProps={MODAL_SELECT_POPOVER}
               label={kind === 'expense' ? t('วิธีจ่าย', 'Paid by') : t('วิธีรับเงิน', 'Received by')}
               description={methods && options.length === 0
-                ? t('เพิ่มวิธีจ่ายได้ที่ โปรไฟล์ > วิธีจ่าย', 'Add methods in Profile > Payment methods')
+                ? t('เพิ่มวิธีจ่ายได้ในหน้าวิธีจ่าย', 'Add methods on the payment methods page')
                 : undefined}
               selectedKeys={selectedKey ? [selectedKey] : []}
               renderValue={(items) => items.map((item) => {

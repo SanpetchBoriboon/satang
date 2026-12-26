@@ -22,7 +22,7 @@ export function BudgetCycleSetting() {
     return fetchBudgetCycle()
       .then((loaded) => {
         setCycle(loaded);
-        setDay(loaded ? String(loaded.changes[loaded.changes.length - 1].startDay) : '');
+        setDay(loaded ? String(loaded.changes[loaded.changes.length - 1].startDay) : '1');
         setLoadFailed(false);
       })
       .catch((error: unknown) => {
@@ -76,6 +76,9 @@ export function BudgetCycleSetting() {
               'Budgets restart on this day, or the month’s last day if it lacks days 29–31. Changes apply from the next period; the current one runs until the new day.',
             )}
           </p>
+          {!cycle && !isLoading && !loadFailed && (
+            <p className="text-xs text-muted">{t('ยังไม่ได้ตั้งค่า ใช้วันที่ 1 เป็นค่าเริ่มต้น', 'Not set; the default is day 1')}</p>
+          )}
           {cycle && (
             <p className="text-xs text-muted">
               {t('รอบปัจจุบัน', 'Current period')} {formatPeriod(budgetPeriodForSchedule(today, cycle))}
@@ -87,7 +90,7 @@ export function BudgetCycleSetting() {
             color="primary"
             radius="full"
             className="min-h-11 lg:mt-auto lg:self-start lg:px-8"
-            isDisabled={!day || isLoading || isSaving || loadFailed}
+            isDisabled={!day || day === String(latest?.startDay ?? 1) || isLoading || isSaving || loadFailed}
             isLoading={isSaving}
           >
             {t('บันทึกวันเงินเดือนเข้า', 'Save payday')}

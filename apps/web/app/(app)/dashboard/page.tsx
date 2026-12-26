@@ -3,12 +3,15 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Button, Card, CardBody, CardFooter, CardHeader, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@heroui/react';
-import { budgetPeriodForSchedule, cardBillsDue, formatTHB, summarizeMonthlyExpenses, summarizePeriodBudgets } from '@expense-planner/shared';
+import { budgetPeriodForSchedule, formatTHB, summarizeMonthlyExpenses, summarizePeriodBudgets } from '@expense-planner/shared';
 import type { Budget, BudgetCycle, Category, Debt, PaymentMethod, PaymentRecord, RecurringItem, Transaction } from '@expense-planner/shared';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { AddTransactionSheet } from '@/components/add-transaction-sheet';
-import { formatFullDate, formatPeriod, isDueByMonth, todayISO } from '@/lib/date';
-import { maskDetail, PAYMENT_RECORD_LABEL, paymentSuffix } from '@/lib/finance';
+import { DuePayments } from '@/components/due-payments';
+import { PaymentHistory } from '@/components/payment-history';
+import { DASHBOARD_LIST_LIMIT, dueItems } from '@/lib/dashboard-lists';
+import { formatFullDate, formatPeriod, todayISO } from '@/lib/date';
+import { maskDetail, paymentSuffix } from '@/lib/finance';
 import { createTransaction, fetchBudgetCycle, fetchBudgets, fetchCategories, fetchDebts, fetchPaymentMethods, fetchPayments, fetchRecurring, fetchTransactionRows, type TransactionRow } from '@/lib/finance-api';
 import { displayName, locale, t } from '@/i18n';
 import { messages } from '@/i18n/messages';
@@ -18,50 +21,15 @@ const CHART_COLORS = ['#719473', '#bd987e', '#7696ad', '#bb808b', '#c4a754', '#8
 const BAND = 'bg-primary/20 px-5 py-3';
 const ROW = 'flex min-h-11 w-full items-center justify-between gap-3 px-5 py-3 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10';
 
-type Detail = { title: string; rows: [string, string][]; link?: { href: string; label: string } };
-
-function paymentDetail(payment: PaymentRecord): Detail {
-  const rows: Detail['rows'] = [
-    [messages.transaction.name, payment.name],
-    [messages.transaction.type, PAYMENT_RECORD_LABEL[payment.kind]],
-    [messages.transaction.amount, formatTHB(payment.amountSatang)],
-    [t('วันที่ชำระ', 'Paid on'), formatFullDate(payment.paidAt)],
-  ];
-  const { interestSatang, principalSatang, balanceBeforeSatang, balanceAfterSatang } = payment;
-  if (interestSatang !== undefined && principalSatang !== undefined && balanceAfterSatang !== undefined) {
-    rows.push(
-      [t('ดอกเบี้ย', 'Interest'), formatTHB(interestSatang)],
-      [t('เงินต้น', 'Principal'), formatTHB(principalSatang)],
-      [t('ยอดคงเหลือ', 'Balance'), `${balanceBeforeSatang !== undefined ? `${formatTHB(balanceBeforeSatang)} → ` : ''}${formatTHB(balanceAfterSatang)}`],
-    );
-    if (payment.manuallyAdjusted) rows.push([t('หมายเหตุ', 'Note'), t('ปรับยอดเอง', 'Manually adjusted')]);
-  }
-  return { title: t('รายละเอียดการชำระ', 'Payment details'), rows };
-}
-
 /** `YYYY-MM` -> "ธันวาคม 2569" */
 function formatMonth(key: string) {
   return new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' })
     .format(new Date(`${key}-01T00:00:00+07:00`));
 }
 
-/** ประวัติการชำระทั้งหมด จัดกลุ่มรายเดือน (ใหม่ -> เก่า) พร้อมยอดรวมที่จ่ายจริงในเดือนนั้น */
-function groupByMonth(payments: PaymentRecord[]) {
-  const groups = new Map<string, { totalSatang: number; items: PaymentRecord[] }>();
-  for (const payment of payments) {
-    const key = payment.paidAt.slice(0, 7);
-    const group = groups.get(key) ?? { totalSatang: 0, items: [] };
-    group.totalSatang += payment.amountSatang;
-    group.items.push(payment);
-    groups.set(key, group);
-  }
-  return [...groups.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
-}
-
 export default function DashboardPage() {
   const [items, setItems] = useState<TransactionRow[]>([]);
   const [selectedTransaction, setSelectedTransaction] = useState<TransactionRow | null>(null);
-  const [detail, setDetail] = useState<Detail | null>(null);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [recurring, setRecurring] = useState<RecurringItem[]>([]);
@@ -178,38 +146,7 @@ export default function DashboardPage() {
       ? `>${percentFormatter.format(0.9999)}`
       : percentFormatter.format(selectedSegment.percentage / 100));
   const toggleExpense = (category: string) => setSelectedExpense((current) => current === category ? null : category);
-  const paymentsByMonth = groupByMonth(payments);
-  const upcoming = [
-    ...debts
-      .filter((debt) =>
-        debt.outstandingSatang > 0 && isDueByMonth(debt.dueDate, today),
-      )
-      .map((debt) => ({
-        id: `debt:${debt.id}`,
-        name: debt.name,
-        due: debt.dueDate,
-        amountSatang: Math.min(debt.minPaymentSatang, debt.outstandingSatang),
-        href: '/transactions/debts',
-      })),
-    ...recurring
-      .filter((item) => isDueByMonth(item.nextDueDate, today))
-      .map((item) => ({
-        id: `recurring:${item.id}`,
-        name: item.name,
-        due: item.nextDueDate,
-        amountSatang: item.amountSatang,
-        href: `/transactions/recurring?month=${item.nextDueDate.slice(0, 7)}`,
-      })),
-    ...cardBillsDue(methods, items, today).map((bill) => ({
-      id: `card:${bill.method.id}:${bill.closingDate}`,
-      name: messages.dashboard.cardBill(
-        `${displayName(bill.method.name)}${bill.method.detail ? ` ${maskDetail(bill.method.detail)}` : ''}`,
-      ),
-      due: bill.dueDate,
-      amountSatang: bill.amountSatang,
-      href: '/transactions/list',
-    })),
-  ].sort((a, b) => a.due.localeCompare(b.due));
+  const upcoming = dueItems(debts, recurring, methods, items, today);
 
   async function addTransaction(tx: Transaction) {
     try {
@@ -442,7 +379,7 @@ export default function DashboardPage() {
               <p role="alert" className="px-5 py-3 text-sm text-danger">{messages.dashboard.transactionsFailed}</p>
             ) : items.length === 0 ? (
               <p className="px-5 py-3 text-sm text-muted">{messages.dashboard.noTransactions}</p>
-            ) : items.slice(0, 5).map((item) => (
+            ) : items.slice(0, DASHBOARD_LIST_LIMIT).map((item) => (
               <button key={item.id} type="button" onClick={() => setSelectedTransaction(item)} className={ROW}>
                 <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{item.name}</span>
                 <span
@@ -457,99 +394,22 @@ export default function DashboardPage() {
               </button>
             ))}
           </CardBody>
+          {!isLoading && !transactionsError && items.length > DASHBOARD_LIST_LIMIT && (
+            <CardFooter className="border-t border-border px-5 py-0">
+              <Link href="/transactions/list" className="flex min-h-11 items-center gap-2 text-sm font-semibold text-[#496c4d] hover:underline dark:text-[#b6d2b6]">
+                {t('ไปหน้ารายการ', 'Go to transactions')} <span aria-hidden="true">→</span>
+              </Link>
+            </CardFooter>
+          )}
         </Card>
       </section>
 
       <section className="flex flex-col gap-3 lg:self-stretch">
-        <Card shadow="none" className={`${CARD} flex-1`}>
-          <CardHeader className={BAND}>
-            <h2 className="text-sm font-semibold">{messages.dashboard.upcoming}</h2>
-          </CardHeader>
-          <CardBody className="divide-y divide-border p-0">
-            {isLoading ? (
-              <p role="status" className="px-5 py-3 text-sm text-muted">{messages.dashboard.upcomingLoading}</p>
-            ) : upcomingError ? (
-              <p role="alert" className="px-5 py-3 text-sm text-danger">{messages.dashboard.upcomingFailed}</p>
-            ) : upcoming.length === 0 ? (
-              <p className="px-5 py-3 text-sm text-muted">{messages.dashboard.noUpcoming}</p>
-            ) : upcoming.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={ROW}
-                onClick={() => setDetail({
-                  title: t('รายละเอียดที่ต้องชำระ', 'Payment due details'),
-                  rows: [
-                    [messages.transaction.name, item.name],
-                    [messages.transaction.amount, formatTHB(item.amountSatang)],
-                    [t('วันครบกำหนด', 'Due date'), formatFullDate(item.due)],
-                  ],
-                  link: {
-                    href: item.href,
-                    label: item.id.startsWith('card:') ? t('ดูรายการ', 'View transactions') : t('ไปหน้าชำระ', 'Go to pay'),
-                  },
-                })}
-              >
-                <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">
-                  {item.name}
-                  {item.due < today && (
-                    <span className="block text-xs text-rose-600 dark:text-rose-400">
-                      {t(`เลยกำหนด ${formatFullDate(item.due)}`, `Overdue since ${formatFullDate(item.due)}`)}
-                    </span>
-                  )}
-                </span>
-                <span className="shrink-0 whitespace-nowrap tabular-nums text-rose-600 dark:text-rose-400">
-                  {formatTHB(-item.amountSatang)}
-                </span>
-              </button>
-            ))}
-          </CardBody>
-        </Card>
+        <DuePayments items={upcoming} today={today} isLoading={isLoading} error={upcomingError || transactionsError} preview />
       </section>
 
       <section className="flex flex-col gap-3 lg:col-span-2">
-        <Card shadow="none" className={CARD}>
-          {/* With history, the first month band below doubles as the card title. */}
-          {(isLoading || paymentsError || paymentsByMonth.length === 0) && (
-            <CardHeader className={BAND}>
-              <h2 className="text-sm font-semibold">{messages.dashboard.paymentHistory}</h2>
-            </CardHeader>
-          )}
-          <CardBody className="divide-y divide-border p-0">
-            {isLoading ? (
-              <p role="status" className="px-5 py-3 text-sm text-muted">{messages.dashboard.paymentHistoryLoading}</p>
-            ) : paymentsError ? (
-              <p role="alert" className="px-5 py-3 text-sm text-danger">{messages.dashboard.paymentHistoryFailed}</p>
-            ) : paymentsByMonth.length === 0 ? (
-              <p className="px-5 py-3 text-sm text-muted">
-                {messages.dashboard.noPaymentHistory}
-              </p>
-            ) : (
-              paymentsByMonth.map(([month, group], index) => (
-                <div key={month} className="flex flex-col divide-y divide-border">
-                  <div className={`${BAND} flex items-center justify-between gap-3`}>
-                    {index === 0 ? (
-                      <h2 className="min-w-0 text-sm font-semibold">{messages.dashboard.paymentHistory}</h2>
-                    ) : (
-                      <span className="text-sm">{formatMonth(month)}</span>
-                    )}
-                    <span className="shrink-0 text-sm tabular-nums">
-                      {messages.dashboard.total(formatTHB(group.totalSatang))}
-                    </span>
-                  </div>
-                  {group.items.map((payment) => (
-                    <button key={payment.id} type="button" className={ROW} onClick={() => setDetail(paymentDetail(payment))}>
-                      <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{payment.name}</span>
-                      <span className="shrink-0 whitespace-nowrap tabular-nums text-rose-600 dark:text-rose-400">
-                        {formatTHB(-payment.amountSatang)}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ))
-            )}
-          </CardBody>
-        </Card>
+        <PaymentHistory payments={payments} isLoading={isLoading} error={paymentsError} preview />
       </section>
       </div>
 
@@ -619,27 +479,6 @@ export default function DashboardPage() {
           </ModalBody>
           <ModalFooter>
             <Button className="min-h-11" onPress={() => setSelectedTransaction(null)}>{messages.common.close}</Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-      <Modal isOpen={detail !== null} onOpenChange={(open) => !open && setDetail(null)} size="md" scrollBehavior="inside">
-        <ModalContent>
-          <ModalHeader>{detail?.title}</ModalHeader>
-          <ModalBody>
-            <dl className="divide-y divide-border text-sm">
-              {detail?.rows.map(([label, value]) => (
-                <div key={label} className="flex justify-between gap-4 py-3">
-                  <dt className="shrink-0 text-muted">{label}</dt>
-                  <dd className="min-w-0 text-right [overflow-wrap:anywhere]">{value}</dd>
-                </div>
-              ))}
-            </dl>
-          </ModalBody>
-          <ModalFooter>
-            <Button className="min-h-11" variant={detail?.link ? 'light' : 'solid'} onPress={() => setDetail(null)}>{messages.common.close}</Button>
-            {detail?.link && (
-              <Button as={Link} href={detail.link.href} color="primary" className="min-h-11">{detail.link.label}</Button>
-            )}
           </ModalFooter>
         </ModalContent>
       </Modal>

@@ -254,7 +254,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
             {sourcesStatus === 'ready' && sources.length === 0 && (
               <p className="text-sm text-muted">
                 {t('ยังไม่มีวิธีจ่าย เพิ่มได้ที่', 'No payment methods yet. Add one in')}{' '}
-                <Link href="/profile/payment-methods" className="text-ink underline underline-offset-2">{t('โปรไฟล์ → วิธีจ่าย', 'Profile → Payment methods')}</Link>
+                <Link href="/profile/payment-methods" className="text-ink underline underline-offset-2">{t('วิธีจ่าย', 'Payment methods')}</Link>
               </p>
             )}
 

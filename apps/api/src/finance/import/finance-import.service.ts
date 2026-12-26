@@ -7,6 +7,7 @@ import type {
   Budget, Category, Debt, FinanceImport, InvestmentPlan, PaymentMethod, PaymentRecord,
   ProfileSettings, RecurringItem, Statement, Transaction,
 } from '@expense-planner/shared';
+import { randomUUID } from 'node:crypto';
 import { Model, type ClientSession } from 'mongoose';
 import { User } from '../../auth/user.schema';
 import { FinanceWriteService } from '../common/finance-write.service';
@@ -186,6 +187,12 @@ export class FinanceImportService {
         if (!session) throw new ServiceUnavailableException('Starting fresh requires a MongoDB replica set');
         await this.ensureEmpty(userId, session);
         const categories = await this.categories.insertMany(DEFAULT_CATEGORIES.map((category) => ({ ...category, userId })), { session });
+        const methods: Omit<PaymentMethod, 'id'>[] = [
+          { name: 'เงินสด', kind: 'cash' },
+          { name: 'พร้อมเพย์', kind: 'transfer' },
+          { name: 'Shopee Pay Later', kind: 'paylater', bankCode: 'SPAYLATER' },
+        ];
+        await this.methods.insertMany(methods.map((method) => ({ ...method, id: randomUUID(), userId })), { session });
         return { categoriesCreated: categories.length };
       });
     } catch (error) {
