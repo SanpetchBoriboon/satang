@@ -180,7 +180,7 @@ export default function LoanCalculatorPage() {
           </section>
 
           <section className="flex flex-col gap-2">
-            <h2 className="text-sm font-medium text-muted">{t('ตารางผ่อนชำระ', 'Payment schedule')}</h2>
+            <h2 className="text-base font-semibold">{t('ตารางผ่อนชำระ', 'Payment schedule')}</h2>
             <Card shadow="none" className={CARD}>
               <CardBody className="overflow-x-auto p-0">
                 <table className="w-full min-w-[28rem] text-right text-xs">

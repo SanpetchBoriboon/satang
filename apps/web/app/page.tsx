@@ -55,7 +55,7 @@ export default function LandingPage() {
             <rect x="1055" y="254" width="292" height="252" rx="28" fill="#c6d9c2" fillOpacity=".08" stroke="#d7e8d2" strokeOpacity=".5" />
             <circle cx="1201" cy="376" r="73" fill="none" stroke="#fff" strokeOpacity=".2" strokeWidth="22" />
             <circle cx="1201" cy="376" r="73" fill="none" stroke="#d9e8bd" strokeWidth="22" strokeDasharray="255 460" strokeLinecap="round" transform="rotate(-90 1201 376)" />
-            <text x="1201" y="394" textAnchor="middle" fill="#e8efd9" fontSize="55" fontFamily="sans-serif">฿</text>
+            <text x="1201" y="394" textAnchor="middle" fill="#e8efd9" fontSize="55">฿</text>
           </g>
           <g fill="#bed9ba" opacity=".1">
             <rect x="399" y="759" width="70" height="141" rx="12" />

@@ -1,37 +1,41 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Select, SelectItem } from '@heroui/react';
+import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Radio, RadioGroup, Select, SelectItem } from '@heroui/react';
+import type { Category } from '@expense-planner/shared';
 import { displayName, t } from '@/i18n';
+import { messages } from '@/i18n/messages';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   /** true = บันทึกสำเร็จ จึงปิดฟอร์ม */
-  onSubmit: (name: string, parent?: string) => Promise<boolean>;
-  existingNames: string[];
-  /** หมวดรายจ่ายหลัก — เลือกไว้ = เพิ่มเป็นหมวดย่อย */
-  parents: string[];
+  onSubmit: (name: string, kind: Category['kind'], parent?: string) => Promise<boolean>;
+  categories: Category[];
 }
 
 const normalizeName = (name: string) => name.trim().normalize('NFC').toLocaleLowerCase();
 
-export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames, parents }: Props) {
+export function CategorySheet({ isOpen, onClose, onSubmit, categories }: Props) {
   const [name, setName] = useState('');
+  const [kind, setKind] = useState<Category['kind']>('expense');
   const [parent, setParent] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  /** หมวดหลักของประเภทที่เลือก — เลือกไว้ = เพิ่มเป็นหมวดย่อย */
+  const parents = categories.filter((cat) => cat.kind === kind && !cat.parent).map((cat) => cat.name);
   const trimmedName = name.trim();
   const nameError = !trimmedName
     ? t('กรอกชื่อหมวด', 'Enter a category name')
-    : existingNames.some((existing) => normalizeName(existing) === normalizeName(trimmedName))
+    : categories.some((existing) => normalizeName(existing.name) === normalizeName(trimmedName))
       ? t('มีหมวดชื่อนี้แล้ว', 'This category already exists')
       : undefined;
 
   function close() {
     setName('');
+    setKind('expense');
     setParent('');
     setSubmitted(false);
     onClose();
@@ -42,7 +46,7 @@ export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames,
     setSubmitted(true);
     if (nameError || saving) return;
     setSaving(true);
-    const saved = await onSubmit(trimmedName, parent || undefined);
+    const saved = await onSubmit(trimmedName, kind, parent || undefined);
     setSaving(false);
     if (saved) close();
   }
@@ -52,10 +56,22 @@ export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames,
       <ModalContent>
         <form onSubmit={handleSubmit} noValidate>
           <ModalHeader className="flex-col gap-1 text-lg">
-            {t('เพิ่มหมวดรายจ่าย', 'Add expense category')}
-            <span className="text-sm font-normal text-muted">{t('หมวดใหม่จะปรากฏใน Planning และเลือกใช้กับรายการรายจ่ายได้', 'It will appear in Planning and can be used for expenses')}</span>
+            {t('เพิ่มหมวด', 'Add category')}
+            <span className="text-sm font-normal text-muted">{t('หมวดใหม่จะเลือกใช้ตอนบันทึกรายการได้', 'You can choose it when adding a transaction')}</span>
           </ModalHeader>
           <ModalBody>
+            <RadioGroup
+              label={messages.transaction.type}
+              orientation="horizontal"
+              value={kind}
+              onValueChange={(value) => {
+                setKind(value as Category['kind']);
+                setParent('');
+              }}
+            >
+              <Radio value="expense">{messages.transaction.expense}</Radio>
+              <Radio value="income">{messages.transaction.income}</Radio>
+            </RadioGroup>
             <Input
               label={t('ชื่อหมวด', 'Category name')}
               isRequired

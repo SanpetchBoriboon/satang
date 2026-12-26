@@ -24,7 +24,7 @@ export function SectionTabs() {
             href={tab.href}
             aria-current={active ? 'page' : undefined}
             className={`flex min-h-11 flex-1 items-center justify-center rounded-full text-sm transition-colors ${
-              active ? 'bg-ink font-medium text-canvas' : 'text-muted'
+              active ? 'bg-ink font-medium text-canvas dark:bg-primary/20 dark:text-ink' : 'text-muted'
             }`}
           >
             {tab.label}

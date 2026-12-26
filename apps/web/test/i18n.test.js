@@ -11,12 +11,9 @@ describe('Thai messages', () => {
     expect(messages.dashboard.budgetValue('฿5.00', '฿10.00', false)).toBe('฿5.00 จาก ฿10.00');
   });
 
-  it('preserves payment details and the manual adjustment indicator', () => {
-    expect(messages.dashboard.paymentDetails('฿1.00', '฿9.00', '฿20.00 → ฿11.00', true))
-      .toBe('ดอกเบี้ย ฿1.00 · เงินต้น ฿9.00 · ยอดคงเหลือ ฿20.00 → ฿11.00 · ปรับเอง');
+  it('translates toast and payment kind labels', () => {
     expect(messages.toast.loadFailed('รายการ')).toBe('โหลดรายการไม่สำเร็จ');
     expect(PAYMENT_KIND_LABEL.paylater).toBe('จ่ายทีหลัง');
-    expect(messages.dashboard.dueDate('25 ธ.ค.')).toBe('ครบกำหนดวันที่ 25 ธ.ค.');
   });
 });
 

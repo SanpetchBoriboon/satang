@@ -161,24 +161,24 @@ export default function TransactionsPage() {
             disabled={isLoading}
             aria-pressed={filter === key}
             onClick={() => setFilter((current) => (current === key ? 'all' : key))}
-            className={`flex min-h-32 min-w-0 flex-col justify-between gap-4 rounded-[1.5rem] border p-5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:p-6 ${
+            className={`flex min-h-32 min-w-0 flex-col justify-between gap-4 rounded-[1.5rem] border-2 bg-surface p-5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:p-6 ${
               key === 'all' ? 'col-span-2 lg:col-span-1' : ''
-            } ${filter === key
-              ? 'border-transparent bg-[#365d42] text-white shadow-[0_12px_30px_-16px_rgba(39,78,49,0.65)]'
-              : 'border-border bg-surface shadow-[0_8px_30px_-20px_rgba(39,56,43,0.2)] hover:shadow-md'}`}
+            } ${filter !== key
+              ? 'border-border shadow-[0_8px_30px_-20px_rgba(39,56,43,0.2)] hover:shadow-md'
+              : `shadow-md ${key === 'income' ? 'border-emerald-700 dark:border-emerald-400' : key === 'expense' ? 'border-rose-700 dark:border-rose-400' : 'border-ink dark:border-muted'}`}`}
           >
-            <span className={`flex items-center gap-2 text-sm font-medium ${filter === key ? 'text-white/85' : 'text-muted'}`}>
+            <span className="flex items-center gap-2 text-sm font-medium text-muted">
               {key !== 'all' && (
-                <span aria-hidden="true" className={`flex size-8 shrink-0 items-center justify-center rounded-full text-base ${filter === key ? 'bg-white/15 text-white' : key === 'income' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'}`}>
+                <span aria-hidden="true" className={`flex size-8 shrink-0 items-center justify-center rounded-full text-base ${key === 'income' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-400/15 dark:text-rose-300'}`}>
                   {key === 'income' ? '↗' : '↘'}
                 </span>
               )}
               {label}
             </span>
-            <span className={`max-w-full break-all font-semibold tracking-tight tabular-nums ${key === 'all' ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-2xl'} ${filter === key ? 'text-white' : key === 'income' ? 'text-emerald-700 dark:text-emerald-400' : key === 'expense' ? 'text-rose-700 dark:text-rose-400' : 'text-ink'}`}>
+            <span className={`max-w-full break-all font-semibold tracking-tight tabular-nums ${key === 'all' ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-2xl'} ${key === 'income' ? 'text-emerald-700 dark:text-emerald-400' : key === 'expense' ? 'text-rose-700 dark:text-rose-400' : 'text-ink'}`}>
               {isLoading ? '–' : formatTHB(amount)}
             </span>
-            <span className={`text-xs max-lg:sr-only ${filter === key ? 'text-white/85' : 'text-muted'}`}>{hint}</span>
+            <span className="text-xs text-muted max-lg:sr-only">{hint}</span>
           </button>
         ))}
       </div>
@@ -277,7 +277,7 @@ export default function TransactionsPage() {
                       aria-pressed={isSelected}
                       className={`flex aspect-square flex-col items-center justify-center gap-0.5 rounded-md text-sm transition-colors ${
                         isSelected
-                          ? 'bg-ink font-medium text-canvas'
+                          ? 'bg-ink font-medium text-canvas dark:bg-primary dark:text-primary-foreground'
                           : isToday
                             ? 'bg-black/5 dark:bg-white/10'
                             : 'hover:bg-black/5 dark:hover:bg-white/10'
@@ -348,12 +348,12 @@ export default function TransactionsPage() {
             <section key={date}>
               <Card shadow="none" className={CARD}>
                 <CardBody className="divide-y divide-border p-0">
-                  <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm text-muted lg:px-6">
-                    <h2 className="font-medium">{formatFullDate(date)}</h2>
+                  <div className="flex items-center justify-between gap-3 bg-primary/20 px-4 py-3 text-sm text-ink lg:px-6">
+                    <h2 className="text-base text-ink">{formatFullDate(date)}</h2>
                     <span className="tabular-nums">{t('รวม', 'Total')} {formatTHB(list.reduce((sum, tx) => sum + tx.amountSatang, 0))}</span>
                   </div>
                   {list.map((tx) => (
-                    <button key={tx.id} type="button" onClick={() => setEditing(tx)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10 lg:px-6">
+                    <button key={tx.id} type="button" onClick={() => setEditing(tx)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10 lg:px-6">
                       <span className="flex min-w-0 flex-col">
                         <span className="break-words font-medium">{tx.name}</span>
                         <span className="text-xs text-muted">{displayName(tx.category)}{tx.subcategory && ` / ${displayName(tx.subcategory)}`}{paymentSuffix(tx)}</span>

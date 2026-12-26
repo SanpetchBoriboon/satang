@@ -87,13 +87,30 @@ body:has(.app-theme) {
   --heroui-success-900: var(--heroui-primary-900);
 }
 
+/* Near-neutral charcoal with a hint of green; the accent colour carries the brand, not the backgrounds. */
 .dark body:has(.app-theme) {
-  --canvas: 27 33 29;
-  --surface: 36 47 39;
-  --ink: 229 238 229;
-  --muted: 175 190 175;
-  --border: 59 78 61;
-  --heroui-content1: 136 13% 16.3%;
+  --canvas: 17 20 18;
+  --surface: 26 31 28;
+  --ink: 232 237 233;
+  --muted: 158 170 161;
+  --border: 44 52 47;
+  /* HeroUI's inputs, selects, progress tracks and dialogs use these; its zinc greys clash with the theme. */
+  --heroui-content1: 144 9% 11.2%;
+  --heroui-content2: 144 9% 15%;
+  --heroui-content3: 144 9% 19%;
+  --heroui-content4: 144 9% 23%;
+  --heroui-default: 144 9% 25%;
+  --heroui-default-foreground: 132 12% 92%;
+  --heroui-default-50: 144 9% 13%;
+  --heroui-default-100: 144 9% 15.5%;
+  --heroui-default-200: 144 9% 20%;
+  --heroui-default-300: 144 9% 27%;
+  --heroui-default-400: 144 8% 38%;
+  --heroui-default-500: 141 8% 64%;
+  --heroui-default-600: 141 9% 74%;
+  --heroui-default-700: 138 10% 83%;
+  --heroui-default-800: 132 11% 89%;
+  --heroui-default-900: 132 12% 93%;
   --heroui-primary: 120 20% 71%;
   --heroui-primary-foreground: 140 10% 12%;
   --heroui-primary-50: 135 18% 15%;

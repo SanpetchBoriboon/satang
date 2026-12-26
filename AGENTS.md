@@ -31,6 +31,25 @@ This repo follows the **Ponytail** ruleset: write less code.
 
 Write tests for the calculation code.
 
+## Typography (`apps/web`)
+
+One font everywhere: the `font-sans` app font (IBM Plex Sans Thai). Do not set another family.
+Only weights 400–700 are loaded.
+
+| Use | Classes |
+|---|---|
+| Page title (`h1`) | `text-3xl font-semibold tracking-tight sm:text-4xl` |
+| Section / card heading (`h2`) | `text-base font-semibold`; dashboard card headings are `text-sm font-semibold` inside the card on a `bg-primary/20` band (month and total on a band are `text-sm` too) |
+| Month / date header above rows | `text-base` (not bold) on a `bg-primary/20` band (its total: `text-sm text-ink`) |
+| Sub-group label (e.g. category group) | `text-sm font-medium text-muted` |
+| Main total | `text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl` |
+| Secondary total (income / expense) | `text-lg font-semibold tracking-tight tabular-nums sm:text-2xl` |
+| Body, list rows (name and amount) | `text-sm` |
+| Caption, chip, nav label | `text-xs` — nothing smaller |
+
+- Money and other aligned numbers use `tabular-nums`.
+- Exceptions: the marketing landing page, the sign-in forms and the bank logo badge.
+
 ## Per-phase discipline
 
 - Keep each phase's diff small.

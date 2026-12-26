@@ -90,11 +90,11 @@ function InvestmentCard({ plan, contributions, due, isFuture }: {
       <CardBody className="gap-3 p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <p className="font-medium">{plan.name}</p>
+            <p className="text-sm font-medium">{plan.name}</p>
             <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
               <span>{t('แผนลงทุน · รายเดือน', 'Investment plan · Monthly')}</span>
               {invested > 0 && (
-                <Chip size="sm" color={done ? 'success' : 'warning'} variant="flat" className="h-5 text-[10px]">
+                <Chip size="sm" color={done ? 'success' : 'warning'} variant="flat" className="h-5 text-xs">
                   {done ? t('ลงทุนเดือนนี้แล้ว', 'Invested this month') : t('ลงทุนแล้วบางส่วน', 'Partly invested')}
                 </Chip>
               )}
@@ -455,7 +455,7 @@ export default function RecurringPage() {
                         setIsPickerOpen(false);
                       }}
                       className={`flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-md text-sm transition-colors ${
-                        isSelected ? 'bg-ink font-medium text-canvas' : 'hover:bg-black/5 dark:hover:bg-white/10'
+                        isSelected ? 'bg-ink font-medium text-canvas dark:bg-primary dark:text-primary-foreground' : 'hover:bg-black/5 dark:hover:bg-white/10'
                       }`}
                     >
                       <span>{label}</span>
@@ -487,7 +487,7 @@ export default function RecurringPage() {
                       onClick={() => setSelectedDate((current) => current === date ? null : date)}
                       className={`flex min-h-[45px] min-w-[45px] flex-col items-center justify-center gap-0.5 rounded-md text-sm ${
                         selectedDate === date
-                          ? 'bg-ink font-medium text-canvas'
+                          ? 'bg-ink font-medium text-canvas dark:bg-primary dark:text-primary-foreground'
                           : date === today
                             ? 'bg-black/5 dark:bg-white/10'
                             : 'hover:bg-black/5 dark:hover:bg-white/10'
@@ -507,7 +507,7 @@ export default function RecurringPage() {
       <Card shadow="none" className={CARD}>
         <CardBody className="gap-1 p-4">
           <span className="text-xs text-muted">{t('ยอดที่ต้องจ่ายในเดือนนี้', 'Due this month')}</span>
-          <span className="text-2xl font-semibold tabular-nums">
+          <span className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl">
             {isLoading ? t('กำลังโหลด...', 'Loading...') : formatTHB(dueTotal)}
           </span>
           <span className="text-xs text-muted">
@@ -546,7 +546,7 @@ export default function RecurringPage() {
               type="button"
               aria-pressed={statusFilter === key}
               onClick={() => setStatusFilter(key)}
-              className="min-h-11 rounded-full border border-border px-4 text-sm aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:font-medium aria-pressed:text-canvas"
+              className="min-h-11 rounded-full border border-border px-4 text-sm aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:font-medium aria-pressed:text-canvas dark:aria-pressed:border-primary dark:aria-pressed:bg-primary/20 dark:aria-pressed:text-ink"
             >
               {label}
             </button>
@@ -601,28 +601,28 @@ export default function RecurringPage() {
                 <CardBody className="gap-3 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <span className="flex flex-col gap-1">
-                      <span className="font-medium">{isDebt ? row.debt.name : row.item.name}</span>
+                      <span className="text-sm font-medium">{isDebt ? row.debt.name : row.item.name}</span>
                       <span className="flex flex-wrap items-center gap-2 text-xs text-muted">
                         <span>{kindLabel}</span>
                         {isDebt && (
-                          <Chip size="sm" variant="flat" className="h-5 text-[10px]">
-                            {t('หนี้', 'Debt')}
+                          <Chip size="sm" variant="flat" className="h-5 text-xs">
+                            {t('ภาระหนี้', 'Debt')}
                           </Chip>
                         )}
                         {!isDebt && row.item.autoPay && (
-                          <Chip size="sm" variant="flat" className="h-5 text-[10px]">
+                          <Chip size="sm" variant="flat" className="h-5 text-xs">
                             {t('ตัดอัตโนมัติ', 'Auto-pay')}
                           </Chip>
                         )}
                         {paid && (
-                          <Chip size="sm" color="success" variant="flat" className="h-5 text-[10px]">
+                          <Chip size="sm" color="success" variant="flat" className="h-5 text-xs">
                             {t('จ่ายแล้ว', 'Paid')}
                           </Chip>
                         )}
                       </span>
                     </span>
                     <span className="flex flex-col items-end gap-1">
-                      <span className="font-medium tabular-nums">{formatTHB(amountSatang)}</span>
+                      <span className="text-sm font-medium tabular-nums">{formatTHB(amountSatang)}</span>
                       <span className="text-xs text-muted">{amountNote}</span>
                     </span>
                   </div>
@@ -682,7 +682,7 @@ export default function RecurringPage() {
 
       {!isLoading && !selectedDate && unscheduledInvestments.length > 0 && (
         <section className="flex flex-col gap-3" aria-label={t('แผนลงทุนที่ยังไม่ได้ตั้งวัน', 'Investment plans without a day')}>
-          <h2 className="text-sm font-medium text-muted">{t('แผนลงทุนที่ยังไม่ได้ตั้งวัน', 'Investment plans without a day')}</h2>
+          <h2 className="text-base font-semibold">{t('แผนลงทุนที่ยังไม่ได้ตั้งวัน', 'Investment plans without a day')}</h2>
           {unscheduledInvestments.map((plan) => (
             <InvestmentCard key={plan.id} plan={plan} contributions={contributionsFor(plan)} isFuture={isFuture} />
           ))}

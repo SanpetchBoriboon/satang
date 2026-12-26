@@ -40,7 +40,7 @@ export function BottomNav() {
         <Image src={logo} alt="" width={44} height={44} className="size-11 shrink-0 rounded-2xl object-cover" />
         <span className="flex min-w-0 flex-col">
           <span className="text-base font-semibold leading-tight tracking-tight text-ink">{APP_NAME}</span>
-          <span className="mt-1 text-[11px] leading-tight text-muted">{t('พื้นที่จัดการเงินของคุณ', 'Your money space')}</span>
+          <span className="mt-1 text-xs leading-tight text-muted">{t('พื้นที่จัดการเงินของคุณ', 'Your money space')}</span>
         </span>
       </div>
       <ul className="mx-auto flex w-full max-w-md lg:flex-col lg:gap-1">
@@ -51,7 +51,7 @@ export function BottomNav() {
               <Link
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] transition-colors lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:text-sm ${
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs transition-colors lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:text-sm ${
                   active
                     ? 'font-semibold text-[#213f2c] dark:text-[#e7f2e7] lg:bg-[#e8f0e7] lg:hover:bg-[#dbe9dc] lg:dark:bg-[#2f4235] lg:dark:hover:bg-[#3b5541]'
                     : 'text-muted lg:hover:bg-[#f1f5f0] lg:hover:text-[#213f2c] lg:dark:hover:bg-[#29392d] lg:dark:hover:text-[#e7f2e7]'

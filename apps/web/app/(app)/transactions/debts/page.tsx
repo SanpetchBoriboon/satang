@@ -96,7 +96,7 @@ export default function DebtsPage() {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex items-center justify-between gap-4">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('หนี้', 'Debts')}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('ภาระหนี้', 'Debts')}</h1>
         <Button color="primary" radius="full" className="hidden min-h-11 px-6 font-medium lg:flex" isDisabled={isLoading} onPress={openAdd}>
           + {t('เพิ่มหนี้', 'Add debt')}
         </Button>
@@ -107,7 +107,7 @@ export default function DebtsPage() {
       <Card shadow="none" className={CARD}>
         <CardBody className="gap-1 p-4">
           <span className="text-xs text-muted">{t('ยอดค้างชำระรวม', 'Total outstanding')}</span>
-          <span className="text-2xl font-semibold tabular-nums text-rose-600 dark:text-rose-400">
+          <span className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl text-rose-600 dark:text-rose-400">
             {isLoading ? t('กำลังโหลด...', 'Loading...') : formatTHB(total)}
           </span>
           <span className="text-xs text-muted">
@@ -165,7 +165,7 @@ export default function DebtsPage() {
                   type="button"
                   onClick={() => openEdit(debt)}
                   aria-label={t(`แก้ไข ${debt.name}`, `Edit ${debt.name}`)}
-                  className="flex min-h-11 w-full items-start justify-between gap-3 text-left"
+                  className="flex min-h-11 w-full items-start justify-between gap-3 text-left text-sm"
                 >
                   <span className="flex flex-col">
                     <span className="font-medium">{debt.name}</span>

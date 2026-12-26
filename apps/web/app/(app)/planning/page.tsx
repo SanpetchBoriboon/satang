@@ -99,7 +99,7 @@ function BudgetRow({
       }`}
     >
       <span className="flex w-full items-center justify-between gap-3">
-        <span className={indent && !emphasis ? 'text-sm' : 'font-medium'}>{name}</span>
+        <span className={indent && !emphasis ? 'text-sm' : 'text-sm font-medium'}>{name}</span>
         <span className="flex items-center gap-1.5">
           {limit === undefined ? (
             // บอกตรง ๆ ว่ายังไม่มีงบและแตะเพื่อสร้าง
@@ -343,7 +343,7 @@ export default function PlanningPage() {
               <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
                 <div>
                   <p className="text-sm text-muted">{over ? t('ใช้เกินเงินที่มี', 'Over available money') : t('คงเหลือรอบนี้', 'Left this period')}</p>
-                  <p className={`text-3xl font-semibold tabular-nums lg:text-4xl ${over ? 'text-rose-600 dark:text-rose-400' : ''}`}>
+                  <p className={`text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl ${over ? 'text-rose-600 dark:text-rose-400' : ''}`}>
                     {formatTHB(Math.abs(remainingTotal))}
                   </p>
                 </div>
@@ -376,7 +376,7 @@ export default function PlanningPage() {
 
       <section className="flex min-w-0 flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold">{t('งบตามหมวด', 'Category budgets')}</h2>
+          <h2 className="text-base font-semibold">{t('งบตามหมวด', 'Category budgets')}</h2>
           <Link href="/profile/categories" className="flex min-h-11 items-center text-sm text-muted underline underline-offset-2">
             {t('จัดการหมวดหมู่', 'Manage categories')}
           </Link>
@@ -432,7 +432,7 @@ export default function PlanningPage() {
                   >
                     <span className="flex w-full items-center justify-between gap-3">
                       <span className="flex items-baseline gap-2">
-                        <span className="font-medium">{displayName(cat.name)}</span>
+                        <span className="text-sm font-medium">{displayName(cat.name)}</span>
                         <span className="text-xs text-muted">{t(`${children.length} หมวดย่อย`, `${children.length} sub`)}</span>
                       </span>
                       <span className="flex items-center gap-1.5">

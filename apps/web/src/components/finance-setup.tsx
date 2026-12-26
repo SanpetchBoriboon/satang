@@ -44,7 +44,7 @@ export function FinanceSetup({ onDone }: { onDone: () => void }) {
     <main className="app-theme min-h-dvh bg-canvas px-5 py-10">
       <div className="mx-auto flex w-full max-w-md flex-col gap-5">
         <header className="flex flex-col gap-2">
-          <h1 className="text-3xl font-semibold tracking-tight">{t('เตรียมข้อมูลการเงิน', 'Set up your financial data')}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('เตรียมข้อมูลการเงิน', 'Set up your financial data')}</h1>
           <p className="text-sm text-muted">{t('ข้อมูลการเงินจะเก็บไว้กับบัญชีของคุณ และเปิดดูได้จากทุกอุปกรณ์ที่เข้าสู่ระบบ', 'Your financial data is stored with your account and available on every device you sign in to')}</p>
         </header>
 
@@ -53,7 +53,7 @@ export function FinanceSetup({ onDone }: { onDone: () => void }) {
         {hasLocal && (
           <Card shadow="none" className={CARD}>
             <CardBody className="gap-3 p-4">
-              <h2 className="font-medium">{t('พบข้อมูลเดิมในเบราว์เซอร์นี้', 'Old data found in this browser')}</h2>
+              <h2 className="text-base font-semibold">{t('พบข้อมูลเดิมในเบราว์เซอร์นี้', 'Old data found in this browser')}</h2>
               {preview ? (
                 <div role="status" className="flex flex-col gap-3 text-sm">
                   <p>{t('ตรวจแล้วไม่พบความขัดแย้ง ข้อมูลที่จะนำเข้า:', 'No conflicts found. Data to be imported:')}</p>
@@ -63,7 +63,7 @@ export function FinanceSetup({ onDone }: { onDone: () => void }) {
                     <dt>{t('งบประมาณ', 'Budgets')}</dt><dd className="text-right">{preview.data.budgets.length}</dd>
                     <dt>{t('วิธีจ่าย', 'Payment methods')}</dt><dd className="text-right">{preview.data.paymentMethods.length}</dd>
                     <dt>{t('รายการประจำ', 'Recurring items')}</dt><dd className="text-right">{preview.data.recurringItems.length}</dd>
-                    <dt>{t('หนี้', 'Debts')}</dt><dd className="text-right">{preview.data.debts.length}</dd>
+                    <dt>{t('ภาระหนี้', 'Debts')}</dt><dd className="text-right">{preview.data.debts.length}</dd>
                     <dt>{t('ใบแจ้งยอด', 'Statements')}</dt><dd className="text-right">{preview.data.statements.length}</dd>
                     <dt>{t('แผนลงทุน', 'Investment plans')}</dt><dd className="text-right">{preview.data.investmentPlans.length}</dd>
                     <dt>{t('ประวัติชำระ', 'Payment history')}</dt><dd className="text-right">{preview.data.payments.length}</dd>
@@ -90,7 +90,7 @@ export function FinanceSetup({ onDone }: { onDone: () => void }) {
 
         <Card shadow="none" className={CARD}>
           <CardBody className="gap-3 p-4">
-            <h2 className="font-medium">{t('เริ่มใหม่', 'Start fresh')}</h2>
+            <h2 className="text-base font-semibold">{t('เริ่มใหม่', 'Start fresh')}</h2>
             <p className="text-sm text-muted">
               {hasLocal
                 ? t('เริ่มด้วยบัญชีว่างและหมวดหมู่มาตรฐาน หลังจากนี้จะนำเข้าข้อมูลเดิมไม่ได้อีก', 'Start with an empty account and default categories. You will not be able to import the old data afterwards')

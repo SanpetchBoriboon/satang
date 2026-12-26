@@ -104,7 +104,7 @@ export default function StatementsPage() {
       <header className="flex flex-col gap-1">
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{t('ใบแจ้งยอด', 'Statements')}</h1>
         <p className="text-sm text-muted">{t('ยอดค้างจากใบแจ้งยอดทั้งหมด', 'Unpaid across all statements')}</p>
-        <p className="text-2xl font-semibold tabular-nums text-rose-600 dark:text-rose-400">
+        <p className="text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl text-rose-600 dark:text-rose-400">
           {isLoading ? t('กำลังโหลด...', 'Loading...') : formatTHB(remainingTotal)}
         </p>
       </header>
@@ -153,7 +153,7 @@ export default function StatementsPage() {
                       )}
                       className="flex min-h-11 flex-1 flex-col items-start justify-center gap-1 text-left"
                     >
-                      <span className="font-medium">{debt?.name ?? t('ไม่พบข้อมูลหนี้', 'Debt not found')}</span>
+                      <span className="text-sm font-medium">{debt?.name ?? t('ไม่พบข้อมูลหนี้', 'Debt not found')}</span>
                       <span className="text-xs text-muted">
                         {t('รอบ', 'Cycle')} {statement.cycleMonth} · {t('ปิดยอด', 'Closed')} {formatDay(statement.closingDate)}
                       </span>

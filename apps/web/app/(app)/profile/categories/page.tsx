@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react';
 import { Button, Card, CardBody } from '@heroui/react';
 import type { Category, Transaction } from '@expense-planner/shared';
 import { BackLink } from '@/components/back-link';
-import { ExpenseCategorySheet } from '@/components/expense-category-sheet';
+import { CategorySheet } from '@/components/category-sheet';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { subCategoriesOf } from '@/lib/finance';
-import { createExpenseCategory, fetchCategories, fetchTransactions } from '@/lib/finance-api';
+import { createCategory, fetchCategories, fetchTransactions } from '@/lib/finance-api';
 import { displayName, t } from '@/i18n';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
@@ -54,7 +54,7 @@ function CategoryList({
 }) {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-medium text-muted">{title}</h2>
+      <h2 className="text-base font-semibold">{title}</h2>
       <Card shadow="none" className={CARD}>
         <CardBody className="divide-y divide-border p-0">
           {categories.filter((cat) => cat.kind === kind && !cat.parent).map((cat) => {
@@ -91,9 +91,9 @@ export default function CategoriesPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
 
-  async function addCategory(name: string, parent?: string) {
+  async function addCategory(name: string, kind: Category['kind'], parent?: string) {
     try {
-      const created = await createExpenseCategory(name, parent);
+      const created = await createCategory(name, kind, parent);
       setCategories((current) => [...current, created]);
       notifySaved(t('เพิ่มหมวดแล้ว', 'Category added'), displayName(created.name));
       return true;
@@ -131,12 +131,11 @@ export default function CategoriesPage() {
         <CategoryList title={t('รายจ่าย', 'Expenses')} categories={categories} kind="expense" transactions={transactions} />
         <CategoryList title={t('รายรับ', 'Income')} categories={categories} kind="income" transactions={transactions} />
       </div>
-      <ExpenseCategorySheet
+      <CategorySheet
         isOpen={isAdding}
         onClose={() => setIsAdding(false)}
         onSubmit={addCategory}
-        existingNames={categories.map((category) => category.name)}
-        parents={categories.filter((cat) => cat.kind === 'expense' && !cat.parent).map((cat) => cat.name)}
+        categories={categories}
       />
     </div>
   );

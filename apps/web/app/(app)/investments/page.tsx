@@ -261,7 +261,7 @@ export default function InvestmentsPage() {
           <Card key={plan.id} id={`investment-${plan.id}`} shadow="none" className="rounded-3xl border border-border bg-surface shadow-sm">
             <CardBody className="gap-4 p-4">
               <div className="flex items-start justify-between gap-3">
-                <h2 className="text-lg font-semibold">{plan.name}</h2>
+                <h2 className="text-base font-semibold">{plan.name}</h2>
                 <Button size="sm" variant="light" className="min-h-11" isDisabled={busy} onPress={() => setEditor({ kind: 'plan', plan })}>{t('แก้ไข', 'Edit')}</Button>
               </div>
               <div className="grid grid-cols-2 gap-3 text-sm">

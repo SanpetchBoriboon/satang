@@ -58,6 +58,8 @@ export default function PaymentMethodsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState<Stored<PaymentMethod> | null>(null);
+  /** เปลี่ยนทุกครั้งที่เปิด เพื่อให้ฟอร์มเริ่มจากค่าล่าสุด ไม่ค้างของเดิม */
+  const [formId, setFormId] = useState(0);
 
   const load = () =>
     fetchPaymentMethods()
@@ -70,6 +72,7 @@ export default function PaymentMethodsPage() {
 
   function open(method: Stored<PaymentMethod> | null) {
     setEditing(method);
+    setFormId((n) => n + 1);
     setIsOpen(true);
   }
 
@@ -122,7 +125,7 @@ export default function PaymentMethodsPage() {
         if (group.length === 0) return null;
         return (
           <section key={kind} className="mb-6 flex break-inside-avoid flex-col gap-2">
-            <h2 className="text-sm font-medium text-muted">{PAYMENT_KIND_LABEL[kind]} · {group.length}</h2>
+            <h2 className="text-base font-semibold">{PAYMENT_KIND_LABEL[kind]} · {group.length}</h2>
             <Card shadow="none" className={CARD}>
               <CardBody className="divide-y divide-border p-0">
                 {group.map((method) => (
@@ -135,7 +138,7 @@ export default function PaymentMethodsPage() {
                   >
                     {method.bankCode && <ProviderBadge code={method.bankCode} />}
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="break-words font-medium">{methodName(method)}</span>
+                      <span className="break-words text-sm font-medium">{methodName(method)}</span>
                       {method.bankCode && <span className="text-xs text-muted">{paymentProviderName(method.bankCode)}</span>}
                       {method.detail && <span className="text-xs text-muted">{maskDetail(method.detail)}</span>}
                       {method.statementDay !== undefined && (
@@ -155,7 +158,7 @@ export default function PaymentMethodsPage() {
       </div>
 
       <MethodSheet
-        key={editing?.id ?? 'new'}
+        key={formId}
         isOpen={isOpen}
         onClose={() => setIsOpen(false)}
         onSubmit={upsert}

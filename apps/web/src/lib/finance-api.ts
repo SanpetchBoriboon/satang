@@ -136,8 +136,8 @@ const remove = (path: string, item: Stored<{ id: string }>) =>
   financeRequest(`${path}/${encodeURIComponent(item.id)}`, { method: 'DELETE', version: item.version });
 
 export const fetchCategories = () => list('categories', (value) => parse<Category>(CategorySchema, value));
-export const createExpenseCategory = async (name: string, parent?: string) =>
-  parse<Category>(CategorySchema, await financeRequest('categories', { method: 'POST', body: { name, kind: 'expense', parent } }));
+export const createCategory = async (name: string, kind: Category['kind'], parent?: string) =>
+  parse<Category>(CategorySchema, await financeRequest('categories', { method: 'POST', body: { name, kind, parent } }));
 
 export const fetchTransactions = () => list('transactions', (value) => parse<Transaction>(TransactionSchema, value));
 /** editable = false คือรายการจากการชำระ/ลงทุน แก้ได้แค่หมวดหมู่ */

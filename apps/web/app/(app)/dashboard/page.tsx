@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Button, Card, CardBody, CardFooter, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@heroui/react';
+import { Button, Card, CardBody, CardFooter, CardHeader, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@heroui/react';
 import { budgetPeriodForSchedule, cardBillsDue, formatTHB, summarizeMonthlyExpenses, summarizePeriodBudgets } from '@expense-planner/shared';
 import type { Budget, BudgetCycle, Category, Debt, PaymentMethod, PaymentRecord, RecurringItem, Transaction } from '@expense-planner/shared';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
@@ -15,10 +15,28 @@ import { messages } from '@/i18n/messages';
 
 const CARD = 'rounded-[1.5rem] border border-border bg-surface shadow-[0_8px_30px_-20px_rgba(39,56,43,0.2)]';
 const CHART_COLORS = ['#719473', '#bd987e', '#7696ad', '#bb808b', '#c4a754', '#8e88a4'];
+const BAND = 'bg-primary/20 px-5 py-3';
+const ROW = 'flex min-h-11 w-full items-center justify-between gap-3 px-5 py-3 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10';
 
-function formatDay(iso: string) {
-  return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' })
-    .format(new Date(`${iso}T00:00:00+07:00`));
+type Detail = { title: string; rows: [string, string][]; link?: { href: string; label: string } };
+
+function paymentDetail(payment: PaymentRecord): Detail {
+  const rows: Detail['rows'] = [
+    [messages.transaction.name, payment.name],
+    [messages.transaction.type, PAYMENT_RECORD_LABEL[payment.kind]],
+    [messages.transaction.amount, formatTHB(payment.amountSatang)],
+    [t('วันที่ชำระ', 'Paid on'), formatFullDate(payment.paidAt)],
+  ];
+  const { interestSatang, principalSatang, balanceBeforeSatang, balanceAfterSatang } = payment;
+  if (interestSatang !== undefined && principalSatang !== undefined && balanceAfterSatang !== undefined) {
+    rows.push(
+      [t('ดอกเบี้ย', 'Interest'), formatTHB(interestSatang)],
+      [t('เงินต้น', 'Principal'), formatTHB(principalSatang)],
+      [t('ยอดคงเหลือ', 'Balance'), `${balanceBeforeSatang !== undefined ? `${formatTHB(balanceBeforeSatang)} → ` : ''}${formatTHB(balanceAfterSatang)}`],
+    );
+    if (payment.manuallyAdjusted) rows.push([t('หมายเหตุ', 'Note'), t('ปรับยอดเอง', 'Manually adjusted')]);
+  }
+  return { title: t('รายละเอียดการชำระ', 'Payment details'), rows };
 }
 
 /** `YYYY-MM` -> "ธันวาคม 2569" */
@@ -43,6 +61,7 @@ function groupByMonth(payments: PaymentRecord[]) {
 export default function DashboardPage() {
   const [items, setItems] = useState<TransactionRow[]>([]);
   const [selectedTransaction, setSelectedTransaction] = useState<TransactionRow | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [recurring, setRecurring] = useState<RecurringItem[]>([]);
@@ -210,7 +229,7 @@ export default function DashboardPage() {
       <header className="flex flex-wrap items-end justify-between gap-5">
         <div>
           <p className="text-xs font-semibold tracking-[0.18em] text-[#587859] dark:text-[#b6d2b6]">{messages.dashboard.eyebrow}</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl lg:text-[2.5rem]">{messages.dashboard.title}</h1>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{messages.dashboard.title}</h1>
           <p className="mt-2 text-sm leading-6 text-muted">{messages.dashboard.monthDescription(formatMonth(today.slice(0, 7)))}</p>
         </div>
         <Button color="primary" className="hidden min-h-11 px-6 font-semibold shadow-md shadow-[#496c4d]/15 lg:flex" radius="full" isDisabled={isLoading || transactionsError} onPress={() => setIsAdding(true)}>
@@ -231,7 +250,7 @@ export default function DashboardPage() {
         <Card shadow="none" className={CARD}>
           <CardBody className="min-h-32 justify-between gap-4 p-5 sm:p-6">
             <span className="flex items-center gap-2 text-sm font-medium text-muted">
-              <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-emerald-50 text-base text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">↗</span>
+              <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-emerald-50 text-base text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300">↗</span>
               {messages.dashboard.totalIncome}
             </span>
             <span className="break-all text-lg font-semibold tracking-tight tabular-nums text-emerald-700 dark:text-emerald-400 sm:text-2xl">
@@ -242,7 +261,7 @@ export default function DashboardPage() {
         <Card shadow="none" className={CARD}>
           <CardBody className="min-h-32 justify-between gap-4 p-5 sm:p-6">
             <span className="flex items-center gap-2 text-sm font-medium text-muted">
-              <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-rose-50 text-base text-rose-700 dark:bg-rose-950 dark:text-rose-300">↘</span>
+              <span aria-hidden="true" className="flex size-8 items-center justify-center rounded-full bg-rose-50 text-base text-rose-700 dark:bg-rose-400/15 dark:text-rose-300">↘</span>
               {messages.dashboard.totalExpense}
             </span>
             <span className="break-all text-lg font-semibold tracking-tight tabular-nums text-rose-700 dark:text-rose-400 sm:text-2xl">
@@ -254,9 +273,11 @@ export default function DashboardPage() {
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
       <section className="flex flex-col gap-3 lg:self-stretch">
-        <h2 className="px-1 text-base font-semibold text-ink">{messages.dashboard.expenseTitle(formatMonth(today.slice(0, 7)))}</h2>
         <Card shadow="none" className={`${CARD} flex-1`}>
-          <CardBody className="gap-6 p-5 sm:p-6 lg:justify-center">
+          <CardHeader className={BAND}>
+            <h2 className="text-sm font-semibold">{messages.dashboard.expenseTitle(formatMonth(today.slice(0, 7)))}</h2>
+          </CardHeader>
+          <CardBody className="gap-6 p-5 lg:justify-center">
             {isLoading ? (
               <p role="status" className="text-sm text-muted">{messages.dashboard.expenseLoading}</p>
             ) : transactionsError ? (
@@ -292,8 +313,8 @@ export default function DashboardPage() {
                     <div
                       ref={expenseTooltip}
                       data-expense-control
-                      className={`relative z-10 w-full rounded-xl text-left text-[#17241a] shadow-lg ${tooltipAbove ? 'order-first' : 'order-last'}`}
-                      style={{ backgroundColor: selectedSegment.color }}
+                      className={`relative z-10 w-full rounded-xl border-2 bg-surface text-left text-ink shadow-lg ${tooltipAbove ? 'order-first' : 'order-last'}`}
+                      style={{ borderColor: selectedSegment.color }}
                     >
                       <div className="max-h-40 overflow-auto rounded-xl">
                         <div className="flex items-start justify-between gap-1 pl-3">
@@ -301,13 +322,12 @@ export default function DashboardPage() {
                             <div className="text-xs font-medium">
                               <span className="break-words">{displayName(selectedSegment.category)}</span>
                             </div>
-                            <p className="mt-1 break-all text-sm font-semibold tabular-nums">{formatTHB(selectedSegment.amountSatang)}</p>
-                            <p className="mt-0.5 text-xs">{selectedShare} {t('ของรายจ่ายเดือนนี้', 'of this month’s expenses')}</p>
+                             <p className="mt-1 text-sm font-semibold tabular-nums">{selectedShare} {t('ของรายจ่ายเดือนนี้', 'of this month’s expenses')}</p>
                           </div>
                           <button
                             type="button"
                             aria-label={messages.common.close}
-                            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-xl leading-none hover:bg-black/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#17241a]"
+                            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-xl leading-none hover:bg-black/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current dark:hover:bg-white/10"
                             onClick={() => {
                               selectedExpenseButton.current?.focus();
                               setSelectedExpense(null);
@@ -350,9 +370,11 @@ export default function DashboardPage() {
       </section>
 
       <section className="flex flex-col gap-3 lg:self-stretch">
-        <h2 className="px-1 text-base font-semibold text-ink">{messages.dashboard.budgetTitle(formatPeriod(budgetPeriod))}</h2>
         <Card shadow="none" className={`${CARD} flex-1`}>
-          <CardBody className="divide-y divide-border px-5 py-2 sm:px-6">
+          <CardHeader className={BAND}>
+            <h2 className="text-sm font-semibold">{messages.dashboard.budgetTitle(formatPeriod(budgetPeriod))}</h2>
+          </CardHeader>
+          <CardBody className="divide-y divide-border px-5 py-2">
             {isLoading ? (
               <p role="status" className="text-sm text-muted">{messages.dashboard.budgetLoading}</p>
             ) : budgetError || transactionsError ? (
@@ -400,7 +422,7 @@ export default function DashboardPage() {
               );
             })}
           </CardBody>
-          <CardFooter className="border-t border-border px-5 py-0 sm:px-6">
+          <CardFooter className="border-t border-border px-5 py-0">
             <Link href="/planning" className="flex min-h-11 items-center gap-2 text-sm font-semibold text-[#496c4d] hover:underline dark:text-[#b6d2b6]">
               {messages.dashboard.viewBudget} <span aria-hidden="true">→</span>
             </Link>
@@ -408,18 +430,20 @@ export default function DashboardPage() {
         </Card>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="px-1 text-base font-semibold text-ink">{messages.dashboard.recentTransactions}</h2>
-        <Card shadow="none" className={CARD}>
+      <section className="flex flex-col gap-3 lg:self-stretch">
+        <Card shadow="none" className={`${CARD} flex-1`}>
+          <CardHeader className={BAND}>
+            <h2 className="text-sm font-semibold">{messages.dashboard.recentTransactions}</h2>
+          </CardHeader>
           <CardBody className="divide-y divide-border p-0">
             {isLoading ? (
-              <p role="status" className="px-4 py-3 text-sm text-muted">{messages.dashboard.transactionsLoading}</p>
+              <p role="status" className="px-5 py-3 text-sm text-muted">{messages.dashboard.transactionsLoading}</p>
             ) : transactionsError ? (
-              <p role="alert" className="px-4 py-3 text-sm text-danger">{messages.dashboard.transactionsFailed}</p>
+              <p role="alert" className="px-5 py-3 text-sm text-danger">{messages.dashboard.transactionsFailed}</p>
             ) : items.length === 0 ? (
-              <p className="px-4 py-3 text-sm text-muted">{messages.dashboard.noTransactions}</p>
+              <p className="px-5 py-3 text-sm text-muted">{messages.dashboard.noTransactions}</p>
             ) : items.slice(0, 5).map((item) => (
-              <button key={item.id} type="button" onClick={() => setSelectedTransaction(item)} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10">
+              <button key={item.id} type="button" onClick={() => setSelectedTransaction(item)} className={ROW}>
                 <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{item.name}</span>
                 <span
                   className={`shrink-0 whitespace-nowrap tabular-nums ${
@@ -436,84 +460,83 @@ export default function DashboardPage() {
         </Card>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="px-1 text-base font-semibold text-ink">{messages.dashboard.upcoming}</h2>
-        <Card shadow="none" className={CARD}>
+      <section className="flex flex-col gap-3 lg:self-stretch">
+        <Card shadow="none" className={`${CARD} flex-1`}>
+          <CardHeader className={BAND}>
+            <h2 className="text-sm font-semibold">{messages.dashboard.upcoming}</h2>
+          </CardHeader>
           <CardBody className="divide-y divide-border p-0">
             {isLoading ? (
-              <p role="status" className="px-4 py-3 text-sm text-muted">{messages.dashboard.upcomingLoading}</p>
+              <p role="status" className="px-5 py-3 text-sm text-muted">{messages.dashboard.upcomingLoading}</p>
             ) : upcomingError ? (
-              <p role="alert" className="px-4 py-3 text-sm text-danger">{messages.dashboard.upcomingFailed}</p>
+              <p role="alert" className="px-5 py-3 text-sm text-danger">{messages.dashboard.upcomingFailed}</p>
             ) : upcoming.length === 0 ? (
-              <p className="px-4 py-3 text-sm text-muted">{messages.dashboard.noUpcoming}</p>
+              <p className="px-5 py-3 text-sm text-muted">{messages.dashboard.noUpcoming}</p>
             ) : upcoming.map((item) => (
-              <Link
+              <button
                 key={item.id}
-                href={item.href}
-                aria-label={item.id.startsWith('card:') ? undefined : messages.dashboard.payItem(item.name)}
-                className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 hover:bg-black/5 dark:hover:bg-white/10"
+                type="button"
+                className={ROW}
+                onClick={() => setDetail({
+                  title: t('รายละเอียดที่ต้องชำระ', 'Payment due details'),
+                  rows: [
+                    [messages.transaction.name, item.name],
+                    [messages.transaction.amount, formatTHB(item.amountSatang)],
+                    [t('วันครบกำหนด', 'Due date'), formatFullDate(item.due)],
+                  ],
+                  link: {
+                    href: item.href,
+                    label: item.id.startsWith('card:') ? t('ดูรายการ', 'View transactions') : t('ไปหน้าชำระ', 'Go to pay'),
+                  },
+                })}
               >
-                <span className="flex flex-col">
-                  <span className="font-medium">{item.name}</span>
-                  <span className="text-xs text-muted">{messages.dashboard.dueDate(formatFullDate(item.due))}</span>
+                <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{item.name}</span>
+                <span className="shrink-0 whitespace-nowrap tabular-nums text-rose-600 dark:text-rose-400">
+                  {formatTHB(-item.amountSatang)}
                 </span>
-                <span className="flex items-center gap-2">
-                  <span className="tabular-nums">{formatTHB(item.amountSatang)}</span>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" className="size-4 text-muted">
-                    <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </span>
-              </Link>
+              </button>
             ))}
           </CardBody>
         </Card>
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="px-1 text-base font-semibold text-ink">{messages.dashboard.paymentHistory}</h2>
+      <section className="flex flex-col gap-3 lg:col-span-2">
         <Card shadow="none" className={CARD}>
+          {/* With history, the first month band below doubles as the card title. */}
+          {(isLoading || paymentsError || paymentsByMonth.length === 0) && (
+            <CardHeader className={BAND}>
+              <h2 className="text-sm font-semibold">{messages.dashboard.paymentHistory}</h2>
+            </CardHeader>
+          )}
           <CardBody className="divide-y divide-border p-0">
             {isLoading ? (
-              <p role="status" className="px-4 py-3 text-sm text-muted">{messages.dashboard.paymentHistoryLoading}</p>
+              <p role="status" className="px-5 py-3 text-sm text-muted">{messages.dashboard.paymentHistoryLoading}</p>
             ) : paymentsError ? (
-              <p role="alert" className="px-4 py-3 text-sm text-danger">{messages.dashboard.paymentHistoryFailed}</p>
+              <p role="alert" className="px-5 py-3 text-sm text-danger">{messages.dashboard.paymentHistoryFailed}</p>
             ) : paymentsByMonth.length === 0 ? (
-              <p className="px-4 py-3 text-sm text-muted">
+              <p className="px-5 py-3 text-sm text-muted">
                 {messages.dashboard.noPaymentHistory}
               </p>
             ) : (
-              paymentsByMonth.map(([month, group]) => (
+              paymentsByMonth.map(([month, group], index) => (
                 <div key={month} className="flex flex-col divide-y divide-border">
-                  <div className="flex items-center justify-between gap-3 px-4 py-2">
-                    <span className="text-xs font-medium text-ink">{formatMonth(month)}</span>
-                    <span className="text-xs text-muted tabular-nums">
+                  <div className={`${BAND} flex items-center justify-between gap-3`}>
+                    {index === 0 ? (
+                      <h2 className="min-w-0 text-sm font-semibold">{messages.dashboard.paymentHistory}</h2>
+                    ) : (
+                      <span className="text-sm">{formatMonth(month)}</span>
+                    )}
+                    <span className="shrink-0 text-sm tabular-nums">
                       {messages.dashboard.total(formatTHB(group.totalSatang))}
                     </span>
                   </div>
                   {group.items.map((payment) => (
-                    <div key={payment.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                      <span className="flex flex-col">
-                        <span className="font-medium">{payment.name}</span>
-                        <span className="text-xs text-muted">
-                          {PAYMENT_RECORD_LABEL[payment.kind]} · {formatDay(payment.paidAt)}
-                        </span>
-                        {payment.interestSatang !== undefined &&
-                          payment.principalSatang !== undefined &&
-                          payment.balanceAfterSatang !== undefined && (
-                            <span className="text-xs text-muted">
-                              {messages.dashboard.paymentDetails(
-                                formatTHB(payment.interestSatang),
-                                formatTHB(payment.principalSatang),
-                                `${payment.balanceBeforeSatang !== undefined ? `${formatTHB(payment.balanceBeforeSatang)} → ` : ''}${formatTHB(payment.balanceAfterSatang)}`,
-                                Boolean(payment.manuallyAdjusted),
-                              )}
-                            </span>
-                          )}
-                      </span>
-                      <span className="tabular-nums text-rose-600 dark:text-rose-400">
+                    <button key={payment.id} type="button" className={ROW} onClick={() => setDetail(paymentDetail(payment))}>
+                      <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{payment.name}</span>
+                      <span className="shrink-0 whitespace-nowrap tabular-nums text-rose-600 dark:text-rose-400">
                         {formatTHB(-payment.amountSatang)}
                       </span>
-                    </div>
+                    </button>
                   ))}
                 </div>
               ))
@@ -589,6 +612,27 @@ export default function DashboardPage() {
           </ModalBody>
           <ModalFooter>
             <Button className="min-h-11" onPress={() => setSelectedTransaction(null)}>{messages.common.close}</Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+      <Modal isOpen={detail !== null} onOpenChange={(open) => !open && setDetail(null)} size="md" scrollBehavior="inside">
+        <ModalContent>
+          <ModalHeader>{detail?.title}</ModalHeader>
+          <ModalBody>
+            <dl className="divide-y divide-border text-sm">
+              {detail?.rows.map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-4 py-3">
+                  <dt className="shrink-0 text-muted">{label}</dt>
+                  <dd className="min-w-0 text-right [overflow-wrap:anywhere]">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </ModalBody>
+          <ModalFooter>
+            <Button className="min-h-11" variant={detail?.link ? 'light' : 'solid'} onPress={() => setDetail(null)}>{messages.common.close}</Button>
+            {detail?.link && (
+              <Button as={Link} href={detail.link.href} color="primary" className="min-h-11">{detail.link.label}</Button>
+            )}
           </ModalFooter>
         </ModalContent>
       </Modal>

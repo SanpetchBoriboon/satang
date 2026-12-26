@@ -51,7 +51,7 @@ export default function ProfilePage() {
       </Card>
 
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium text-muted">{t('จัดการข้อมูล', 'Manage data')}</h2>
+        <h2 className="text-base font-semibold">{t('จัดการข้อมูล', 'Manage data')}</h2>
         <div className="grid gap-3 lg:grid-cols-3 lg:gap-6">
           {LINKS.map((link) => (
             <Link
@@ -73,12 +73,12 @@ export default function ProfilePage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="flex min-w-0 flex-col gap-2">
-          <h2 className="text-sm font-medium text-muted">{t('การเงิน', 'Finance')}</h2>
+          <h2 className="text-base font-semibold">{t('การเงิน', 'Finance')}</h2>
           <BudgetCycleSetting />
         </section>
 
         <section className="flex min-w-0 flex-col gap-2">
-          <h2 className="text-sm font-medium text-muted">{t('ทั่วไป', 'General')}</h2>
+          <h2 className="text-base font-semibold">{t('ทั่วไป', 'General')}</h2>
           <Card shadow="none" className={`flex-1 ${CARD}`}>
             <CardBody className="divide-y divide-border p-0">
               <div className="flex min-h-16 flex-1 items-center justify-between gap-3 px-4 py-2 lg:px-6">

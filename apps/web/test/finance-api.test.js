@@ -55,7 +55,7 @@ describe('finance API client', () => {
     await Promise.all([api.fetchTransactions(), api.fetchTransactions()]);
     await api.fetchTransactions();
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    await expect(api.createExpenseCategory('x')).rejects.toThrow('HTTP 500');
+    await expect(api.createCategory('x', 'income')).rejects.toThrow('HTTP 500');
     await api.fetchTransactions();
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
