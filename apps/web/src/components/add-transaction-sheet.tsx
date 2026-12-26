@@ -17,7 +17,7 @@ import {
 import { parseTHB, paymentOf, THAI_BANKS } from '@expense-planner/shared';
 import type { Category, PaymentMethod, Transaction } from '@expense-planner/shared';
 import { deleteTransaction, fetchCategories, fetchPaymentMethods, updateTransaction, type TransactionRow } from '@/lib/finance-api';
-import { DEBT_CATEGORY, maskDetail, PAYMENT_KIND_LABEL, paymentProviderName, paymentSuffix } from '@/lib/finance';
+import { DEBT_CATEGORY, maskDetail, PAYMENT_KIND_LABEL, PAY_TO_BY_CODE, paymentProviderName, paymentSuffix } from '@/lib/finance';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
 import { displayName, t } from '@/i18n';
@@ -131,10 +131,18 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
   // บัตรเครดิตและจ่ายทีหลังใช้รับเงินไม่ได้
   const usable = (methods ?? []).filter((method) => kind === 'expense' || (method.kind !== 'card' && method.kind !== 'paylater'));
   const selected = usable.find((method) => method.id === payment.paymentMethodId);
-  const options = usable.map((method) => ({ key: method.id, label: methodLabel(method) }));
+  const options = usable.map((method) => ({
+    key: method.id,
+    label: methodLabel(method),
+    color: method.bankCode ? PAY_TO_BY_CODE.get(method.bankCode)?.color : undefined,
+  }));
   // รายการที่วิธีจ่ายถูกลบไปแล้ว (หรือยังโหลดไม่เสร็จ) ยังต้องเห็นค่าเดิม
   if (!selected && payment.paymentKind) {
-    options.push({ key: CURRENT, label: paymentSuffix(payment).slice(' · '.length) });
+    options.push({
+      key: CURRENT,
+      label: paymentSuffix(payment).slice(' · '.length),
+      color: payment.bankCode ? PAY_TO_BY_CODE.get(payment.bankCode)?.color : undefined,
+    });
   }
   const selectedKey = selected?.id ?? (payment.paymentKind ? CURRENT : undefined);
 
@@ -315,6 +323,15 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
                 ? t('เพิ่มวิธีจ่ายได้ที่ โปรไฟล์ > วิธีจ่าย', 'Add methods in Profile > Payment methods')
                 : undefined}
               selectedKeys={selectedKey ? [selectedKey] : []}
+              renderValue={(items) => items.map((item) => {
+                const option = options.find((entry) => entry.key === item.key);
+                return (
+                  <span key={item.key} className="flex min-w-0 items-center gap-2">
+                    {option?.color && <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: option.color }} />}
+                    <span className="truncate">{option?.label}</span>
+                  </span>
+                );
+              })}
               onSelectionChange={(keys) => {
                 const key = Array.from(keys)[0];
                 if (key === CURRENT) return;
@@ -323,7 +340,12 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
               }}
             >
               {options.map((option) => (
-                <SelectItem key={option.key} textValue={option.label}>{option.label}</SelectItem>
+                <SelectItem key={option.key} textValue={option.label}>
+                  <span className="flex items-center gap-2">
+                    {option.color && <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: option.color }} />}
+                    <span>{option.label}</span>
+                  </span>
+                </SelectItem>
               ))}
             </Select>
 

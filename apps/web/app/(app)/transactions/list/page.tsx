@@ -143,28 +143,37 @@ export default function TransactionsPage() {
       <div
         role="group"
         aria-label={t('กรองประเภทรายการ', 'Filter by type')}
-        className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-6 xl:grid-cols-[24rem_minmax(0,1fr)_minmax(0,1fr)]"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4"
       >
         {([
-          ['all', t('คงเหลือ', 'Net'), t('ดูทั้งหมด', 'Show all'), income - expense, income < expense ? amountClass(-1) : ''],
-          ['income', t('รายรับ', 'Income'), t('ดูเฉพาะรายรับ', 'Income only'), income, amountClass(1)],
-          ['expense', t('รายจ่าย', 'Expense'), t('ดูเฉพาะรายจ่าย', 'Expenses only'), expense, amountClass(-1)],
-        ] as const).map(([key, label, hint, amount, color]) => (
+          ['all', t('คงเหลือ', 'Net'), t('ดูทั้งหมด', 'Show all'), income - expense],
+          ['income', t('รายรับ', 'Income'), t('ดูเฉพาะรายรับ', 'Income only'), income],
+          ['expense', t('รายจ่าย', 'Expense'), t('ดูเฉพาะรายจ่าย', 'Expenses only'), expense],
+        ] as const).map(([key, label, hint, amount]) => (
           <button
             key={key}
             type="button"
             disabled={isLoading}
             aria-pressed={filter === key}
             onClick={() => setFilter((current) => (current === key ? 'all' : key))}
-            className={`flex min-w-0 gap-1 rounded-3xl border bg-surface px-4 py-3 text-left shadow-sm transition-colors lg:px-6 lg:py-4 ${
-              key === 'all' ? 'col-span-2 items-center justify-between lg:col-span-1 lg:flex-col lg:items-start' : 'flex-col'
-            } ${filter === key ? 'border-ink ring-1 ring-ink' : 'border-border hover:border-muted'}`}
+            className={`flex min-h-32 min-w-0 flex-col justify-between gap-4 rounded-[1.5rem] border p-5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink sm:p-6 ${
+              key === 'all' ? 'col-span-2 lg:col-span-1' : ''
+            } ${filter === key
+              ? 'border-transparent bg-[#365d42] text-white shadow-[0_12px_30px_-16px_rgba(39,78,49,0.65)]'
+              : 'border-border bg-surface shadow-[0_8px_30px_-20px_rgba(39,56,43,0.2)] hover:shadow-md'}`}
           >
-            <span className="text-sm text-muted">{label}</span>
-            <span className={`max-w-full truncate text-lg font-semibold tabular-nums lg:text-2xl ${color}`}>
+            <span className={`flex items-center gap-2 text-sm font-medium ${filter === key ? 'text-white/85' : 'text-muted'}`}>
+              {key !== 'all' && (
+                <span aria-hidden="true" className={`flex size-8 shrink-0 items-center justify-center rounded-full text-base ${filter === key ? 'bg-white/15 text-white' : key === 'income' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300'}`}>
+                  {key === 'income' ? '↗' : '↘'}
+                </span>
+              )}
+              {label}
+            </span>
+            <span className={`max-w-full break-all font-semibold tracking-tight tabular-nums ${key === 'all' ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-2xl'} ${filter === key ? 'text-white' : key === 'income' ? 'text-emerald-700 dark:text-emerald-400' : key === 'expense' ? 'text-rose-700 dark:text-rose-400' : 'text-ink'}`}>
               {isLoading ? '–' : formatTHB(amount)}
             </span>
-            <span className="text-xs text-muted max-lg:sr-only">{hint}</span>
+            <span className={`text-xs max-lg:sr-only ${filter === key ? 'text-white/85' : 'text-muted'}`}>{hint}</span>
           </button>
         ))}
       </div>

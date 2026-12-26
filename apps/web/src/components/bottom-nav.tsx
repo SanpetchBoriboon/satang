@@ -52,8 +52,8 @@ export function BottomNav() {
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
                 className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] lg:min-h-11 lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:text-sm ${
-                  active ? 'text-ink' : 'text-muted'
-                } ${active ? 'lg:bg-[#e8f0e7] lg:text-[#385a40] lg:dark:bg-[#2f4235] lg:dark:text-[#d4e5d3]' : ''}`}
+                  active ? 'font-semibold text-[#213f2c] dark:text-[#e7f2e7] lg:bg-[#e8f0e7] lg:dark:bg-[#2f4235]' : 'text-muted'
+                }`}
               >
                 <svg
                   viewBox="0 0 24 24"
