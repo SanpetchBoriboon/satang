@@ -1,21 +1,25 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@heroui/react';
-import { t } from '@/i18n';
+import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Select, SelectItem } from '@heroui/react';
+import { displayName, t } from '@/i18n';
+import { MODAL_SELECT_POPOVER } from '@/lib/select';
 
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   /** true = บันทึกสำเร็จ จึงปิดฟอร์ม */
-  onSubmit: (name: string) => Promise<boolean>;
+  onSubmit: (name: string, parent?: string) => Promise<boolean>;
   existingNames: string[];
+  /** หมวดรายจ่ายหลัก — เลือกไว้ = เพิ่มเป็นหมวดย่อย */
+  parents: string[];
 }
 
 const normalizeName = (name: string) => name.trim().normalize('NFC').toLocaleLowerCase();
 
-export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames }: Props) {
+export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames, parents }: Props) {
   const [name, setName] = useState('');
+  const [parent, setParent] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -28,6 +32,7 @@ export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames 
 
   function close() {
     setName('');
+    setParent('');
     setSubmitted(false);
     onClose();
   }
@@ -37,7 +42,7 @@ export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames 
     setSubmitted(true);
     if (nameError || saving) return;
     setSaving(true);
-    const saved = await onSubmit(trimmedName);
+    const saved = await onSubmit(trimmedName, parent || undefined);
     setSaving(false);
     if (saved) close();
   }
@@ -61,6 +66,17 @@ export function ExpenseCategorySheet({ isOpen, onClose, onSubmit, existingNames 
               isInvalid={submitted && Boolean(nameError)}
               errorMessage={submitted ? nameError : undefined}
             />
+            <Select
+              popoverProps={MODAL_SELECT_POPOVER}
+              label={t('หมวดหลัก (ไม่บังคับ)', 'Parent category (optional)')}
+              description={t('เลือกเมื่อต้องการเพิ่มเป็นหมวดย่อย', 'Choose one to add a subcategory')}
+              selectedKeys={parent ? [parent] : []}
+              onSelectionChange={(keys) => setParent(String(Array.from(keys)[0] ?? ''))}
+            >
+              {parents.map((item) => (
+                <SelectItem key={item} textValue={displayName(item)}>{displayName(item)}</SelectItem>
+              ))}
+            </Select>
           </ModalBody>
           <ModalFooter>
             <Button variant="light" className="min-h-11" isDisabled={saving} onPress={close}>

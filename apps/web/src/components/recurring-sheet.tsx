@@ -17,7 +17,7 @@ import {
 } from '@heroui/react';
 import { bahtText, parseTHB } from '@expense-planner/shared';
 import type { PaymentMethod, RecurringItem } from '@expense-planner/shared';
-import { CYCLE_LABEL, PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, maskDetail, PAY_TO_BY_CODE, paymentProviderName } from '@/lib/finance';
+import { CYCLE_LABEL, DEBT_CATEGORY, PAYMENT_KIND_LABEL, PAYMENT_KIND_ORDER, maskDetail, PAY_TO_BY_CODE, paymentProviderName } from '@/lib/finance';
 import { CategoryFields, useExpenseCategories } from '@/components/category-fields';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
 import { displayName, t } from '@/i18n';
@@ -158,6 +158,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
 
             <CategoryFields
               {...expenseCategories}
+              categories={expenseCategories.categories.filter((item) => item.name !== DEBT_CATEGORY)}
               category={category}
               subcategory={picked.subcategory}
               submitted={submitted}
@@ -262,7 +263,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
             </Switch>
             {autoPay && (
               <p className="text-sm text-muted">
-                {t('ใช้บันทึกว่าวิธีจ่ายตั้งตัดอัตโนมัติไว้ แอปไม่ตัดเงินจริงและต้องกดชำระแล้วเอง', 'Notes that auto-pay is set up. The app doesn’t charge you; you still mark it paid.')}
+                {t('เมื่อถึงวันครบกำหนด แอปจะบันทึกเป็นรายจ่ายให้ตอนเปิดแอป รวมรอบที่ค้าง และลบรายการนั้นไม่ได้ (แอปไม่ได้ตัดเงินจริง)', 'When due, the app records the expense the next time you open it, including missed periods. Those entries can’t be deleted. No money is actually charged.')}
               </p>
             )}
           </ModalBody>

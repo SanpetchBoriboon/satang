@@ -136,6 +136,21 @@ test('finance API enforces account isolation, validation, origin and version che
       await lockDb.close();
     }
 
+    const cardResponse = await write('payment-methods', first.cookie, { name: 'Card', kind: 'card', bankCode: 'KBANK', statementDay: 25, dueDay: 10 });
+    assert.equal(cardResponse.status, 201);
+    const { data: card } = await cardResponse.json();
+    assert.deepEqual([card.statementDay, card.dueDay], [25, 10]);
+    const charge = { name: 'Card charge', category: 'อาหาร', date: '2026-12-24', amountSatang: -1, paymentKind: 'card', bankCode: 'KBANK', paymentMethodId: card.id };
+    assert.equal((await write('transactions', first.cookie, { ...charge, bankCode: 'SCB' })).status, 400);
+    assert.equal((await write('transactions', first.cookie, { ...charge, paymentKind: 'transfer' })).status, 400);
+    assert.equal((await write('transactions', second.cookie, { ...charge, category: 'Food' })).status, 400);
+    const charged = await write('transactions', first.cookie, charge);
+    assert.equal(charged.status, 201);
+    const chargedData = await charged.json();
+    assert.equal(chargedData.paymentMethodId, card.id);
+    assert.equal((await request(`finance/transactions/${chargedData.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 200);
+    assert.equal((await request(`finance/payment-methods/${card.id}`, { method: 'DELETE', cookie: first.cookie, version: '"0"' })).status, 200);
+
     const categoryVersion = `"${categoryInfo.version}"`;
     assert.equal((await request(categoryPath, { method: 'PUT', cookie: first.cookie, version: categoryVersion, body: { name: 'Meals', kind: 'expense' } })).status, 409);
     assert.equal((await request(categoryPath, { method: 'DELETE', cookie: first.cookie, version: categoryVersion })).status, 409);
@@ -594,7 +609,6 @@ test('finance API enforces account isolation, validation, origin and version che
   assert.equal((await write('payment-methods', first.cookie, { ...method, cvv: '123' })).status, 400);
   assert.equal((await write('payment-methods', first.cookie, { ...method, name: 'Card 1234567890123456' })).status, 400);
   assert.equal((await write('payment-methods', first.cookie, { ...method, detail: 'CVV 123' })).status, 400);
-  assert.equal((await write('payment-methods', first.cookie, { ...method, detail: undefined })).status, 400);
   const created = await write('payment-methods', first.cookie, method);
   assert.equal(created.status, 201);
   const { data, version } = await created.json();
@@ -630,6 +644,9 @@ test('finance API enforces account isolation, validation, origin and version che
     assert.equal(paid.payment.dueDate, '2026-02-28');
     assert.equal(paid.payment.transactionId, paid.transaction.id);
     assert.equal(paid.transaction.amountSatang, -100);
+    // Auto-pay recorded late is still dated on its due date.
+    assert.equal(paid.transaction.date, '2026-02-28');
+    assert.equal(paid.payment.paidAt, '2026-02-28');
     assert.equal(paid.transaction.category, 'Food');
     assert.equal(paid.transaction.subcategory, 'Coffee');
     assert.equal((await request(recurringPayPath, { method: 'POST', cookie: first.cookie, version: '"2"', body: { dueDate: '2026-02-28' } })).status, 409);

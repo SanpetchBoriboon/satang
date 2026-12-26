@@ -64,7 +64,9 @@ export const messages = {
     budgetTitle: (month: string) => t(`งบประมาณ · ${month}`, `Budget · ${month}`),
     get budgetLoading() { return t('กำลังโหลดงบประมาณ...', 'Loading budgets...'); },
     get budgetFailed() { return t('โหลดงบประมาณไม่สำเร็จ', 'Could not load budgets'); },
-    get noBudgets() { return t('ยังไม่ได้ตั้งงบประมาณ', 'No budgets set yet'); },
+    get noBudgets() { return t('ยังไม่มีรายจ่ายหรืองบประมาณในรอบนี้', 'No expenses or budgets this period'); },
+    get noLimit() { return t('ไม่ได้ตั้งงบ', 'No budget'); },
+    cardBill: (card: string) => t(`บิลบัตรเครดิต ${card}`, `Credit card bill ${card}`),
     get overBudget() { return t('เกินงบ', 'Over budget'); },
     budgetLabel: (category: string) => t(`งบ ${category}`, `${category} budget`),
     budgetValue: (spent: string, limit: string, over: boolean) =>

@@ -12,6 +12,7 @@ import {
   payDebt as payDebtInstallment, payRecurring, saveRecurring, type Stored,
 } from '@/lib/finance-api';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
+import { runAutoPay } from '@/lib/auto-pay';
 import { RecurringSheet } from '@/components/recurring-sheet';
 import { ProviderBadge } from '@/components/provider-badge';
 import { SectionTabs } from '@/components/section-tabs';
@@ -144,6 +145,7 @@ export default function RecurringPage() {
   const [investments, setInvestments] = useState<InvestmentPlan[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [investmentError, setInvestmentError] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'unpaid'>('all');
 
   useEffect(() => {
     const selectedMonth = new URLSearchParams(window.location.search).get('month');
@@ -231,7 +233,6 @@ export default function RecurringPage() {
     name: row.type === 'recurring' ? row.item.name : row.type === 'debt' ? row.debt.name : row.plan.name,
   });
   const displayRows: DisplayRow[] = [...monthRows, ...investmentRows].sort((a, b) => compareDueDay(sortKey(a), sortKey(b)));
-  const visible = selectedDate ? displayRows.filter((row) => row.due === selectedDate) : displayRows;
   const unscheduledInvestments = investments.filter((plan) => plan.monthlyDay === undefined);
   const contributionsFor = (plan: InvestmentPlan) =>
     transactions.filter((tx) => tx.investmentPlanId === plan.id && tx.date.startsWith(monthPrefix));
@@ -239,6 +240,11 @@ export default function RecurringPage() {
   for (const row of displayRows) dueCounts.set(row.due, (dueCounts.get(row.due) ?? 0) + 1);
 
   const isPaid = (row: Row) => paidIn(rowLastPaid(row), monthPrefix);
+
+  // แผนลงทุนไม่มีสถานะชำระ จึงแสดงเฉพาะใน "ทั้งหมด"
+  const visible = displayRows.filter((row) =>
+    (!selectedDate || row.due === selectedDate) &&
+    (statusFilter === 'all' || (row.type !== 'investment' && isPaid(row) === (statusFilter === 'paid'))));
 
   /** ยอดที่ต้องจ่ายของรอบนี้ — หนี้จ่ายเป็นงวด (ยอดขั้นต่ำ) ไม่ใช่ยอดคงเหลือทั้งหมด */
   const dueSatang = (row: Row) =>
@@ -295,7 +301,10 @@ export default function RecurringPage() {
       setYear(Number(saved.nextDueDate.slice(0, 4)));
       setMonth(Number(saved.nextDueDate.slice(5, 7)));
       setSelectedDate(null);
+      setStatusFilter('all');
       notifySaved(editing ? t('บันทึกการแก้ไขแล้ว', 'Changes saved') : t('เพิ่มรายการประจำแล้ว', 'Recurring item added'), saved.name);
+      // เปิดตัดอัตโนมัติและถึงกำหนดแล้ว บันทึกรายจ่ายทันที
+      if (saved.autoPay && saved.nextDueDate <= today) void runAutoPay().then(loadRecurring);
       return true;
     } catch (error: unknown) {
       notifySaveFailed(error);
@@ -526,11 +535,32 @@ export default function RecurringPage() {
 
       <div className="flex min-w-0 flex-col gap-6">
       <section className="flex flex-col gap-3" aria-label={t('รายการครบกำหนด', 'Due items')}>
+        <div role="group" aria-label={t('กรองสถานะการชำระ', 'Filter by payment status')} className="flex flex-wrap gap-2">
+          {([
+            ['all', t('ทั้งหมด', 'All')],
+            ['paid', t('จ่ายแล้ว', 'Paid')],
+            ['unpaid', t('ค้างจ่าย', 'Unpaid')],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={statusFilter === key}
+              onClick={() => setStatusFilter(key)}
+              className="min-h-11 rounded-full border border-border px-4 text-sm aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:font-medium aria-pressed:text-canvas"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {isLoading ? (
           <p role="status" className="text-sm text-muted">{t('กำลังโหลดรายการ...', 'Loading items...')}</p>
         ) : visible.length === 0 ? (
           <p className="text-sm text-muted">
-            {selectedDate ? t('ไม่มีรายการครบกำหนดในวันที่เลือก', 'Nothing due on this date') : t('ไม่มีรายการที่ต้องจ่ายในเดือนนี้', 'Nothing to pay this month')}
+            {statusFilter === 'paid'
+              ? t('ไม่มีรายการที่จ่ายแล้ว', 'No paid items')
+              : statusFilter === 'unpaid'
+                ? t('ไม่มีรายการค้างจ่าย', 'No unpaid items')
+                : selectedDate ? t('ไม่มีรายการครบกำหนดในวันที่เลือก', 'Nothing due on this date') : t('ไม่มีรายการที่ต้องจ่ายในเดือนนี้', 'Nothing to pay this month')}
           </p>
         ) : (
           visible.map((row) => {

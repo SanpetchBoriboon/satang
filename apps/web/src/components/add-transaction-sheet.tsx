@@ -14,15 +14,27 @@ import {
   Select,
   SelectItem,
 } from '@heroui/react';
-import { parseTHB } from '@expense-planner/shared';
-import type { Category, Transaction } from '@expense-planner/shared';
-import { deleteTransaction, fetchCategories, updateTransaction, type TransactionRow } from '@/lib/finance-api';
+import { parseTHB, paymentOf, THAI_BANKS } from '@expense-planner/shared';
+import type { Category, PaymentMethod, Transaction } from '@expense-planner/shared';
+import { deleteTransaction, fetchCategories, fetchPaymentMethods, updateTransaction, type TransactionRow } from '@/lib/finance-api';
+import { DEBT_CATEGORY, maskDetail, PAYMENT_KIND_LABEL, paymentProviderName, paymentSuffix } from '@/lib/finance';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
 import { displayName, t } from '@/i18n';
 import { messages } from '@/i18n/messages';
 
 type Kind = 'expense' | 'income';
+type Payment = Pick<Transaction, 'paymentKind' | 'bankCode' | 'paymentMethodId'>;
+
+/** ตัวเลือกแทนค่าเดิมของรายการที่ไม่มีในโปรไฟล์ */
+const CURRENT = '__current';
+
+/** เช่น `บัตรเครดิต · ธนาคารกสิกรไทย •••• 4455` — ชื่อที่ซ้ำกับชนิดหรือธนาคารแสดงครั้งเดียว */
+const methodLabel = ({ kind, name, bankCode, detail }: PaymentMethod) =>
+  [
+    [...new Set([PAYMENT_KIND_LABEL[kind], displayName(name), bankCode && paymentProviderName(bankCode)].filter(Boolean))].join(' · '),
+    detail && maskDetail(detail),
+  ].filter(Boolean).join(' ');
 
 /** ตัวเลือก "ไม่ระบุหมวดย่อย" — ตั้งใจไม่ให้ชนกับชื่อหมวดย่อย */
 const NO_SUB = 'ไม่ระบุ';
@@ -82,6 +94,12 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
   const [category, setCategory] = useState(initial?.category ?? '');
   const [subcategory, setSubcategory] = useState(initial?.subcategory ?? NO_SUB);
   const [date, setDate] = useState(initial?.date ?? todayISO);
+  const [payment, setPayment] = useState<Payment>(() => ({
+    paymentKind: initial?.paymentKind,
+    bankCode: initial?.bankCode,
+    paymentMethodId: initial?.paymentMethodId,
+  }));
+  const [methods, setMethods] = useState<PaymentMethod[]>();
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -90,10 +108,11 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
 
   const topLevel = useMemo(
     () => ({
-      expense: categories.filter((cat) => cat.kind === 'expense' && !cat.parent).map((cat) => cat.name),
+      // รายการเดิมที่อยู่ในหมวดหนี้ (เช่น จากการชำระหนี้) ยังต้องแสดงหมวดของตัวเอง
+      expense: categories.filter((cat) => cat.kind === 'expense' && !cat.parent && (cat.name !== DEBT_CATEGORY || cat.name === initial?.category)).map((cat) => cat.name),
       income: categories.filter((cat) => cat.kind === 'income' && !cat.parent).map((cat) => cat.name),
     }),
-    [categories],
+    [categories, initial?.category],
   );
 
   useEffect(() => {
@@ -101,6 +120,23 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
       .then(setCategories)
       .catch((error: unknown) => notifyLoadFailed(messages.transaction.category, error));
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    fetchPaymentMethods()
+      .then(setMethods)
+      .catch((error: unknown) => notifyLoadFailed(t('วิธีจ่าย', 'payment methods'), error));
+  }, [isOpen]);
+
+  // บัตรเครดิตและจ่ายทีหลังใช้รับเงินไม่ได้
+  const usable = (methods ?? []).filter((method) => kind === 'expense' || (method.kind !== 'card' && method.kind !== 'paylater'));
+  const selected = usable.find((method) => method.id === payment.paymentMethodId);
+  const options = usable.map((method) => ({ key: method.id, label: methodLabel(method) }));
+  // รายการที่วิธีจ่ายถูกลบไปแล้ว (หรือยังโหลดไม่เสร็จ) ยังต้องเห็นค่าเดิม
+  if (!selected && payment.paymentKind) {
+    options.push({ key: CURRENT, label: paymentSuffix(payment).slice(' · '.length) });
+  }
+  const selectedKey = selected?.id ?? (payment.paymentKind ? CURRENT : undefined);
 
   useEffect(() => {
     if (!category && topLevel[kind][0]) setCategory(topLevel[kind][0]);
@@ -126,6 +162,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
     setCategory(topLevel.expense[0] ?? '');
     setSubcategory(NO_SUB);
     setDate(todayISO());
+    setPayment({});
     setSubmitted(false);
     onClose();
   }
@@ -145,6 +182,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
       subcategory: subcategory === NO_SUB ? undefined : subcategory,
       date,
       amountSatang: locked ? initial.amountSatang : kind === 'expense' ? -amountSatang : amountSatang,
+      ...payment,
     });
     setSaving(false);
     if (saved) close();
@@ -194,7 +232,18 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
           </Button>
           <ModalHeader className="pr-16 text-lg">{initial ? t('แก้ไขรายการ', 'Edit transaction') : messages.transaction.add}</ModalHeader>
           <ModalBody className="gap-5">
-            {locked && <p className="text-sm text-muted">{t('รายการนี้มาจากการชำระหรือลงทุน แก้ได้เฉพาะหมวดหมู่', 'From a payment or investment: only the category can be changed')}</p>}
+            {locked && <p className="text-sm text-muted">{t('รายการนี้มาจากการชำระหรือลงทุน แก้ได้เฉพาะหมวดหมู่และวิธีจ่าย', 'From a payment or investment: only the category and payment method can be changed')}</p>}
+            <Input
+              label={messages.transaction.name}
+              isRequired
+              autoComplete="off"
+              value={name}
+              isDisabled={locked}
+              onValueChange={setName}
+              isInvalid={submitted && Boolean(nameError)}
+              errorMessage={submitted ? nameError : undefined}
+            />
+
             <RadioGroup
               label={messages.transaction.type}
               orientation="horizontal"
@@ -205,6 +254,7 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
                 setKind(next);
                 setCategory(topLevel[next][0] ?? '');
                 setSubcategory(NO_SUB);
+                if (next === 'income' && (payment.paymentKind === 'card' || payment.paymentKind === 'paylater')) setPayment({});
               }}
             >
               <Radio value="expense">{messages.transaction.expense}</Radio>
@@ -222,17 +272,6 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
               onValueChange={setAmount}
               isInvalid={submitted && Boolean(amountError)}
               errorMessage={submitted ? amountError : undefined}
-            />
-
-            <Input
-              label={messages.transaction.name}
-              isRequired
-              autoComplete="off"
-              value={name}
-              isDisabled={locked}
-              onValueChange={setName}
-              isInvalid={submitted && Boolean(nameError)}
-              errorMessage={submitted ? nameError : undefined}
             />
 
             <Select
@@ -266,6 +305,42 @@ export function AddTransactionSheet({ isOpen, onClose, onSubmit, initial, onDele
                   const label = item === NO_SUB ? messages.transaction.noSubcategory : displayName(item);
                   return <SelectItem key={item} textValue={label}>{label}</SelectItem>;
                 })}
+              </Select>
+            )}
+
+            <Select
+              popoverProps={MODAL_SELECT_POPOVER}
+              label={kind === 'expense' ? t('วิธีจ่าย', 'Paid by') : t('วิธีรับเงิน', 'Received by')}
+              description={methods && options.length === 0
+                ? t('เพิ่มวิธีจ่ายได้ที่ โปรไฟล์ > วิธีจ่าย', 'Add methods in Profile > Payment methods')
+                : undefined}
+              selectedKeys={selectedKey ? [selectedKey] : []}
+              onSelectionChange={(keys) => {
+                const key = Array.from(keys)[0];
+                if (key === CURRENT) return;
+                const method = methods?.find((item) => item.id === key);
+                setPayment(method ? paymentOf(method) : {});
+              }}
+            >
+              {options.map((option) => (
+                <SelectItem key={option.key} textValue={option.label}>{option.label}</SelectItem>
+              ))}
+            </Select>
+
+            {/* พร้อมเพย์ไม่ผูกธนาคารในโปรไฟล์ จึงเลือกตอนบันทึก */}
+            {selected?.kind === 'transfer' && (
+              <Select
+                popoverProps={MODAL_SELECT_POPOVER}
+                label={kind === 'income' ? t('รับเข้าธนาคาร', 'Received into bank') : t('จ่ายจากธนาคาร', 'Paid from bank')}
+                selectedKeys={payment.bankCode ? [payment.bankCode] : []}
+                onSelectionChange={(keys) => {
+                  const bankCode = Array.from(keys)[0];
+                  setPayment({ ...payment, bankCode: bankCode ? String(bankCode) : undefined });
+                }}
+              >
+                {THAI_BANKS.map((bank) => (
+                  <SelectItem key={bank.code} textValue={displayName(bank.name)}>{displayName(bank.name)}</SelectItem>
+                ))}
               </Select>
             )}
 

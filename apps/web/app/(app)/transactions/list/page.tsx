@@ -9,6 +9,7 @@ import { createTransaction, fetchTransactionRows, type TransactionRow } from '@/
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { AddTransactionSheet, EditTransactionSheet } from '@/components/add-transaction-sheet';
 import { SectionTabs } from '@/components/section-tabs';
+import { paymentSuffix } from '@/lib/finance';
 import { displayName, t } from '@/i18n';
 
 type Filter = 'all' | 'expense' | 'income';
@@ -333,7 +334,7 @@ export default function TransactionsPage() {
                     <button key={tx.id} type="button" onClick={() => setEditing(tx)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-black/5 dark:hover:bg-white/10 lg:px-6">
                       <span className="flex min-w-0 flex-col">
                         <span className="break-words font-medium">{tx.name}</span>
-                        <span className="text-xs text-muted">{displayName(tx.category)}{tx.subcategory && ` / ${displayName(tx.subcategory)}`}</span>
+                        <span className="text-xs text-muted">{displayName(tx.category)}{tx.subcategory && ` / ${displayName(tx.subcategory)}`}{paymentSuffix(tx)}</span>
                       </span>
                       <span className={`shrink-0 font-medium tabular-nums ${amountClass(tx.amountSatang)}`}>
                         {formatTHB(tx.amountSatang)}

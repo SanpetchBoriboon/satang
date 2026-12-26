@@ -143,36 +143,41 @@ export const CategorySchema = z.object({
 });
 export type Category = z.infer<typeof CategorySchema>;
 
-export const DEFAULT_CATEGORIES: Category[] = CategorySchema.array().parse([
-  { id: 'c-food', name: 'อาหาร', kind: 'expense' },
+/** หมวดย่อยที่เคยเป็นค่าเริ่มต้น — บัญชีใหม่ไม่ได้รับ ใช้เฉพาะกับข้อมูลเดิมที่อ้างถึง */
+export const LEGACY_SUBCATEGORIES: Category[] = CategorySchema.array().parse([
   { id: 'sc-food-coffee', name: 'กาแฟ', kind: 'expense', parent: 'อาหาร' },
   { id: 'sc-food-lunch', name: 'อาหารกลางวัน', kind: 'expense', parent: 'อาหาร' },
   { id: 'sc-food-grocery', name: 'ซื้อกับข้าว', kind: 'expense', parent: 'อาหาร' },
-  { id: 'c-transport', name: 'เดินทาง', kind: 'expense' },
   { id: 'sc-transport-rail', name: 'BTS/MRT', kind: 'expense', parent: 'เดินทาง' },
   { id: 'sc-transport-bus', name: 'รถเมล์/วิน', kind: 'expense', parent: 'เดินทาง' },
   { id: 'sc-transport-fuel', name: 'น้ำมัน', kind: 'expense', parent: 'เดินทาง' },
-  { id: 'c-home', name: 'ที่อยู่อาศัย', kind: 'expense' },
   { id: 'sc-home-rent', name: 'ค่าเช่า/ผ่อนบ้าน', kind: 'expense', parent: 'ที่อยู่อาศัย' },
   { id: 'sc-home-common', name: 'ค่าส่วนกลาง', kind: 'expense', parent: 'ที่อยู่อาศัย' },
-  { id: 'c-utilities', name: 'สาธารณูปโภค', kind: 'expense' },
   { id: 'sc-utilities-power', name: 'ค่าไฟฟ้า', kind: 'expense', parent: 'สาธารณูปโภค' },
   { id: 'sc-utilities-water', name: 'ค่าน้ำ', kind: 'expense', parent: 'สาธารณูปโภค' },
   { id: 'sc-utilities-net', name: 'ค่าเน็ต/มือถือ', kind: 'expense', parent: 'สาธารณูปโภค' },
-  { id: 'c-shopping', name: 'ช้อปปิ้ง', kind: 'expense' },
   { id: 'sc-shopping-house', name: 'ของใช้ในบ้าน', kind: 'expense', parent: 'ช้อปปิ้ง' },
   { id: 'sc-shopping-clothes', name: 'เสื้อผ้า', kind: 'expense', parent: 'ช้อปปิ้ง' },
   { id: 'sc-shopping-it', name: 'อุปกรณ์ไอที', kind: 'expense', parent: 'ช้อปปิ้ง' },
-  { id: 'c-health', name: 'สุขภาพ', kind: 'expense' },
   { id: 'sc-health-med', name: 'ค่ายา', kind: 'expense', parent: 'สุขภาพ' },
   { id: 'sc-health-doctor', name: 'พบแพทย์', kind: 'expense', parent: 'สุขภาพ' },
   { id: 'sc-health-insurance', name: 'ประกันสุขภาพ', kind: 'expense', parent: 'สุขภาพ' },
-  { id: 'c-subscription', name: 'สมาชิกรายเดือน', kind: 'expense' },
   { id: 'sc-sub-streaming', name: 'บริการสตรีมมิ่ง', kind: 'expense', parent: 'สมาชิกรายเดือน' },
   { id: 'sc-sub-app', name: 'แอป/ซอฟต์แวร์', kind: 'expense', parent: 'สมาชิกรายเดือน' },
-  { id: 'c-education', name: 'การศึกษา', kind: 'expense' },
   { id: 'sc-education-course', name: 'คอร์สเรียน', kind: 'expense', parent: 'การศึกษา' },
   { id: 'sc-education-book', name: 'หนังสือ', kind: 'expense', parent: 'การศึกษา' },
+]);
+
+/** หมวดเริ่มต้นของบัญชีใหม่ — หมวดหลักเท่านั้น ผู้ใช้เพิ่มหมวดย่อยเอง */
+export const DEFAULT_CATEGORIES: Category[] = CategorySchema.array().parse([
+  { id: 'c-food', name: 'อาหาร', kind: 'expense' },
+  { id: 'c-transport', name: 'เดินทาง', kind: 'expense' },
+  { id: 'c-home', name: 'ที่อยู่อาศัย', kind: 'expense' },
+  { id: 'c-utilities', name: 'สาธารณูปโภค', kind: 'expense' },
+  { id: 'c-shopping', name: 'ช้อปปิ้ง', kind: 'expense' },
+  { id: 'c-health', name: 'สุขภาพ', kind: 'expense' },
+  { id: 'c-subscription', name: 'สมาชิกรายเดือน', kind: 'expense' },
+  { id: 'c-education', name: 'การศึกษา', kind: 'expense' },
   { id: 'c-investment', name: 'ลงทุน', kind: 'expense' },
   { id: 'c-tax-social', name: 'ภาษีและประกันสังคม', kind: 'expense' },
   { id: 'c-living', name: 'ชีวิตประจำวัน', kind: 'expense' },
@@ -189,12 +194,22 @@ export const PaymentMethodSchema = z
   .object({
     id: z.string().min(1),
     name: z.string().trim().min(1),
-    // ponytail: optional เฉพาะตอนอ่าน (มีรายการที่บันทึกโดยไม่มีรายละเอียด) การบันทึกยังบังคับที่ Mongoose -> กลับเป็น required เมื่อข้อมูลครบแล้ว
     detail: z.string().trim().min(1).optional(),
     kind: z.enum(['cash', 'card', 'transfer', 'account', 'paylater']),
     bankCode: z.string().min(1).optional(),
+    /** บัตรเครดิต: วันตัดยอดและวันเรียกเก็บ (เกินจำนวนวันของเดือน = วันสุดท้ายของเดือน) */
+    statementDay: z.number().int().min(1).max(31).optional(),
+    dueDay: z.number().int().min(1).max(31).optional(),
   })
   .superRefine((method, context) => {
+    const hasStatementDay = method.statementDay !== undefined;
+    if (hasStatementDay !== (method.dueDay !== undefined) || (hasStatementDay && method.kind !== 'card')) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'วันตัดยอดและวันเรียกเก็บต้องระบุคู่กัน และใช้กับบัตรเครดิตเท่านั้น',
+        path: ['statementDay'],
+      });
+    }
     if (['card', 'account', 'paylater'].includes(method.kind) && !method.bankCode) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
@@ -244,6 +259,23 @@ export const TransactionSchema = z
     date: IsoDateSchema,
     amountSatang: z.number().int().safe(),
     investmentPlanId: z.string().min(1).optional(),
+    paymentKind: z.enum(['cash', 'transfer', 'card', 'paylater']).optional(),
+    /** ธนาคารที่จ่ายออกหรือรับเข้า */
+    bankCode: z.string().refine((code) => THAI_BANKS.some((bank) => bank.code === code)).optional(),
+    /** วิธีจ่ายที่บันทึกไว้ในโปรไฟล์ บัตรเครดิตใช้คิดยอดรอบบิล */
+    paymentMethodId: z.string().min(1).optional(),
+  })
+  .refine((transaction) => !transaction.bankCode || transaction.paymentKind === 'transfer' || transaction.paymentKind === 'card', {
+    message: 'ระบุธนาคารได้เฉพาะการโอนหรือบัตรเครดิต',
+    path: ['bankCode'],
+  })
+  .refine((transaction) => !transaction.paymentMethodId || transaction.paymentKind !== undefined, {
+    message: 'วิธีจ่ายต้องระบุชนิดด้วย',
+    path: ['paymentMethodId'],
+  })
+  .refine((transaction) => (transaction.paymentKind !== 'card' && transaction.paymentKind !== 'paylater') || transaction.amountSatang < 0, {
+    message: 'บัตรเครดิตและจ่ายทีหลังใช้กับรายจ่ายเท่านั้น',
+    path: ['paymentKind'],
   })
   .refine((transaction) => transaction.amountSatang !== 0, {
     message: 'จำนวนเงินต้องไม่เป็นศูนย์',
@@ -399,11 +431,11 @@ export function summarizePeriodBudgets(
   budgets: Budget[],
   transactions: Transaction[],
   { startDate, endDateExclusive }: { startDate: string; endDateExclusive: string },
-): { category: string; limitSatang: number; spentSatang: number }[] {
+): { category: string; limitSatang: number | null; spentSatang: number }[] {
   const limits = new Map(budgets.map((budget) => [budget.category, budget.limitSatang]));
   const inPeriod = transactions.filter((item) => item.date >= startDate && item.date < endDateExclusive);
   const spending = new Map(summarizeExpenses(inPeriod).categories.map((item) => [item.category, item.amountSatang]));
-  return categories.filter((category) => category.kind === 'expense' && !category.parent).flatMap((category) => {
+  const budgeted = categories.filter((category) => category.kind === 'expense' && !category.parent).flatMap((category) => {
     const limit = parentBudgetLimit(
       limits.get(category.name),
       categories.filter((child) => child.parent === category.name).map((child) => limits.get(child.name)),
@@ -411,6 +443,70 @@ export function summarizePeriodBudgets(
     if (limit === null) return [];
     if (!Number.isSafeInteger(limit)) throw new RangeError('Budget exceeds the safe satang range');
     return [{ category: category.name, limitSatang: limit, spentSatang: spending.get(category.name) ?? 0 }];
+  });
+  const shown = new Set(budgeted.map((item) => item.category));
+  const unbudgeted = [...spending]
+    .filter(([category]) => !shown.has(category))
+    .map(([category, spentSatang]) => ({ category, limitSatang: null, spentSatang }));
+  return [...budgeted, ...unbudgeted];
+}
+
+/** วันที่ `day` ของเดือนที่ห่างจาก `month` (YYYY-MM) ไป `offset` เดือน; เดือนสั้นใช้วันสุดท้าย */
+function monthDay(month: string, offset: number, day: number): string {
+  const date = new Date(`${month}-01T00:00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() + offset + 1, 0);
+  date.setUTCDate(Math.min(day, date.getUTCDate()));
+  return date.toISOString().slice(0, 10);
+}
+
+/** ข้อมูลการจ่ายที่รายการได้จากวิธีจ่ายในโปรไฟล์ */
+export function paymentOf({ id, kind, bankCode }: PaymentMethod) {
+  const paymentKind = kind === 'account' || kind === 'transfer' ? 'transfer' as const : kind;
+  const usesBank = paymentKind === 'transfer' || paymentKind === 'card';
+  return {
+    paymentKind,
+    bankCode: usesBank && THAI_BANKS.some((bank) => bank.code === bankCode) ? bankCode : undefined,
+    paymentMethodId: id,
+  };
+}
+
+export interface CardBill {
+  method: PaymentMethod;
+  closingDate: string;
+  dueDate: string;
+  amountSatang: number;
+}
+
+/**
+ * ยอดบัตรเครดิตที่จะถูกเรียกเก็บตั้งแต่วันนี้ถึงสิ้นเดือน — รอบบิลรวมวันตัดยอด,
+ * วันเรียกเก็บคือ `dueDay` แรกหลังวันตัดยอด
+ * ponytail: ไม่ได้เก็บว่าจ่ายบิลแล้ว จึงไม่มีสถานะค้างชำระ -> เก็บการชำระรอบบิลแล้วค่อยแสดงยอดค้าง
+ */
+export function cardBillsDue(methods: PaymentMethod[], transactions: Transaction[], today: string): CardBill[] {
+  const month = today.slice(0, 7);
+  const cards = methods.filter((method) => method.kind === 'card');
+  const cardIds = new Set(cards.map((card) => card.id));
+  return cards.flatMap((method) => {
+    const { statementDay, dueDay } = method;
+    if (statementDay === undefined || dueDay === undefined) return [];
+    // รายการที่ไม่ได้ผูกบัตร (หรือบัตรถูกลบ) นับให้เมื่อธนาคารนั้นมีบัตรใบเดียว
+    const onlyCardOfBank = cards.filter((card) => card.bankCode === method.bankCode).length === 1;
+    const charges = transactions.filter((item) => item.paymentKind === 'card' && (
+      item.paymentMethodId && cardIds.has(item.paymentMethodId)
+        ? item.paymentMethodId === method.id
+        : onlyCardOfBank && item.bankCode === method.bankCode
+    ));
+    return [-1, 0].flatMap((offset) => {
+      const closingDate = monthDay(month, offset, statementDay);
+      const sameMonth = monthDay(month, offset, dueDay);
+      const dueDate = sameMonth > closingDate ? sameMonth : monthDay(month, offset + 1, dueDay);
+      if (dueDate < today || dueDate.slice(0, 7) !== month) return [];
+      const previousClosing = monthDay(month, offset - 1, statementDay);
+      const amountSatang = summarizeExpenses(
+        charges.filter((item) => item.date > previousClosing && item.date <= closingDate),
+      ).totalSatang;
+      return amountSatang === 0 ? [] : [{ method, closingDate, dueDate, amountSatang }];
+    });
   });
 }
 

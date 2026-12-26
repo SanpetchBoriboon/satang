@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { addCalendarMonths, PaymentRecordSchema, RecurringItemSchema, RecurringPaymentInputSchema, TransactionSchema } from '@expense-planner/shared';
+import { addCalendarMonths, paymentOf, PaymentRecordSchema, RecurringItemSchema, RecurringPaymentInputSchema, TransactionSchema } from '@expense-planner/shared';
 import type { PaymentMethod, PaymentRecord, RecurringItem, Transaction } from '@expense-planner/shared';
 import { randomUUID } from 'node:crypto';
 import { Model, type ClientSession } from 'mongoose';
@@ -94,6 +94,13 @@ export class RecurringItemService implements OnModuleInit {
     }
   }
 
+  /** วิธีจ่ายที่จะติดไปกับรายการ */
+  private async paidWith(userId: string, paymentMethodId: string | undefined, session: ClientSession | null) {
+    if (!paymentMethodId) return {};
+    const method = await this.methods.findOne({ userId, id: paymentMethodId }).session(session);
+    return method ? paymentOf(method) : {};
+  }
+
   async pay(userId: string, id: string, ifMatch: string | undefined, body: unknown) {
     const version = expectedVersion(ifMatch);
     const { dueDate } = parseInput(body, ['dueDate'], RecurringPaymentInputSchema);
@@ -114,13 +121,15 @@ export class RecurringItemService implements OnModuleInit {
         const category = item.category ?? 'สมาชิกรายเดือน';
         const { subcategory } = item;
         await this.categories.validateExpense(userId, { category, subcategory }, session);
-        const paidAt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+        // Auto-pay is charged on the due date no matter when it gets recorded, which also picks the card cycle.
+        const paidAt = item.autoPay && dueDate < today ? dueDate : today;
         const transactionId = randomUUID();
         record.set({ lastPaidDate: dueDate, nextDueDate: addCalendarMonths(dueDate, item.cycle === 'yearly' ? 12 : 1) });
         await record.save({ session });
         const transaction = new this.transactions({
           userId, id: transactionId, name: item.name, category, subcategory, date: paidAt,
-          amountSatang: -item.amountSatang, sourceKind: 'payment',
+          amountSatang: -item.amountSatang, sourceKind: 'payment', ...await this.paidWith(userId, item.paymentMethodId, session),
         });
         await transaction.save({ session });
         const payment = new this.payments({

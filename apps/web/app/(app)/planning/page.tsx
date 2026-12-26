@@ -14,11 +14,10 @@ import type { Budget, BudgetCycle, Category, Transaction } from '@expense-planne
 import { addDays, formatPeriod, todayISO } from '@/lib/date';
 import { subCategoriesOf } from '@/lib/finance';
 import {
-  createExpenseCategory, deleteBudget, fetchBudgetCycle, fetchBudgets, fetchCategories, fetchTransactions, saveBudget, type Stored,
+  deleteBudget, fetchBudgetCycle, fetchBudgets, fetchCategories, fetchTransactions, saveBudget, type Stored,
 } from '@/lib/finance-api';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { BudgetSheet } from '@/components/budget-sheet';
-import { ExpenseCategorySheet } from '@/components/expense-category-sheet';
 import { displayName, t } from '@/i18n';
 
 const CARD = 'rounded-3xl border border-border bg-surface shadow-sm';
@@ -146,7 +145,6 @@ export default function PlanningPage() {
   const [anchor, setAnchor] = useState(today);
   /** ชื่อหมวดย่อย (หรือหมวดที่ไม่มีหมวดย่อย) ที่กำลังตั้งงบ — null = ปิดฟอร์ม */
   const [editing, setEditing] = useState<string | null>(null);
-  const [isAddingCategory, setIsAddingCategory] = useState(false);
   /** ชื่อหมวดหลักที่กางหมวดย่อยออกอยู่ */
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
@@ -266,21 +264,6 @@ export default function PlanningPage() {
     }
   }
 
-  async function addCategory(name: string) {
-    try {
-      const created = await createExpenseCategory(name);
-      setCategories((current) => [...current, created]);
-      notifySaved(t('เพิ่มหมวดแล้ว', 'Category added'), displayName(created.name));
-      return true;
-    } catch (error: unknown) {
-      notifySaveFailed(error);
-      void fetchCategories()
-        .then(setCategories)
-        .catch((reason: unknown) => notifyLoadFailed(t('หมวดหมู่', 'categories'), reason));
-      return false;
-    }
-  }
-
   const editingBudget = editing ? (budgets.find((b) => b.category === editing) ?? null) : null;
   // หมวดหลักของรายการที่กำลังแก้ (โชว์เป็น "อาหาร · กาแฟ" ในฟอร์ม) — ไม่มี = ตั้งงบที่หมวดหลักเอง
   const editingParent = editing
@@ -394,15 +377,9 @@ export default function PlanningPage() {
       <section className="flex min-w-0 flex-col gap-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-xl font-semibold">{t('งบตามหมวด', 'Category budgets')}</h2>
-          <Button
-            color="primary"
-            radius="full"
-            className="min-h-11 shrink-0 px-6 font-medium"
-            isDisabled={isLoading}
-            onPress={() => setIsAddingCategory(true)}
-          >
-            + {t('เพิ่มหมวด', 'Add category')}
-          </Button>
+          <Link href="/profile/categories" className="flex min-h-11 items-center text-sm text-muted underline underline-offset-2">
+            {t('จัดการหมวดหมู่', 'Manage categories')}
+          </Link>
         </div>
         {!isLoading && !isEditable && (
           <p className="text-xs text-muted">{t('แก้ไขได้เฉพาะรอบปัจจุบัน', 'Only the current period can be edited')}</p>
@@ -528,13 +505,6 @@ export default function PlanningPage() {
         initial={editingBudget}
         onSubmit={upsert}
         onDelete={editingBudget ? () => remove(editingBudget) : undefined}
-      />
-      <ExpenseCategorySheet
-        key={isAddingCategory ? 'category:open' : 'category:closed'}
-        isOpen={isAddingCategory}
-        onClose={() => setIsAddingCategory(false)}
-        onSubmit={addCategory}
-        existingNames={categories.map((category) => category.name)}
       />
     </div>
   );

@@ -3,13 +3,13 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Button, Card, CardBody } from '@heroui/react';
-import { budgetPeriodForSchedule, formatTHB, summarizeMonthlyExpenses, summarizePeriodBudgets } from '@expense-planner/shared';
-import type { Budget, BudgetCycle, Category, Debt, PaymentRecord, RecurringItem, Transaction } from '@expense-planner/shared';
+import { budgetPeriodForSchedule, cardBillsDue, formatTHB, summarizeMonthlyExpenses, summarizePeriodBudgets } from '@expense-planner/shared';
+import type { Budget, BudgetCycle, Category, Debt, PaymentMethod, PaymentRecord, RecurringItem, Transaction } from '@expense-planner/shared';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { AddTransactionSheet, EditTransactionSheet } from '@/components/add-transaction-sheet';
 import { formatFullDate, formatPeriod, isDueByMonth, todayISO } from '@/lib/date';
-import { PAYMENT_RECORD_LABEL } from '@/lib/finance';
-import { createTransaction, fetchBudgetCycle, fetchBudgets, fetchCategories, fetchDebts, fetchPayments, fetchRecurring, fetchTransactionRows, type TransactionRow } from '@/lib/finance-api';
+import { maskDetail, PAYMENT_RECORD_LABEL, paymentSuffix } from '@/lib/finance';
+import { createTransaction, fetchBudgetCycle, fetchBudgets, fetchCategories, fetchDebts, fetchPaymentMethods, fetchPayments, fetchRecurring, fetchTransactionRows, type TransactionRow } from '@/lib/finance-api';
 import { displayName, locale } from '@/i18n';
 import { messages } from '@/i18n/messages';
 
@@ -46,6 +46,7 @@ export default function DashboardPage() {
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [recurring, setRecurring] = useState<RecurringItem[]>([]);
+  const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [budgetCycle, setBudgetCycle] = useState<BudgetCycle | null>(null);
@@ -93,10 +94,11 @@ export default function DashboardPage() {
           setBudgetError(true);
           notifyLoadFailed(messages.dashboard.budgetEntity, error);
         }),
-      Promise.all([fetchDebts(), fetchRecurring()])
-        .then(([loadedDebts, loadedRecurring]) => {
+      Promise.all([fetchDebts(), fetchRecurring(), fetchPaymentMethods()])
+        .then(([loadedDebts, loadedRecurring, loadedMethods]) => {
           setDebts(loadedDebts);
           setRecurring(loadedRecurring);
+          setMethods(loadedMethods);
         })
         .catch((error: unknown) => {
           setUpcomingError(true);
@@ -138,6 +140,15 @@ export default function DashboardPage() {
         amountSatang: item.amountSatang,
         href: `/transactions/recurring?month=${item.nextDueDate.slice(0, 7)}`,
       })),
+    ...cardBillsDue(methods, items, today).map((bill) => ({
+      id: `card:${bill.method.id}:${bill.closingDate}`,
+      name: messages.dashboard.cardBill(
+        `${displayName(bill.method.name)}${bill.method.detail ? ` ${maskDetail(bill.method.detail)}` : ''}`,
+      ),
+      due: bill.dueDate,
+      amountSatang: bill.amountSatang,
+      href: '/transactions/list',
+    })),
   ].sort((a, b) => a.due.localeCompare(b.due));
 
   async function addTransaction(tx: Transaction) {
@@ -203,7 +214,93 @@ export default function DashboardPage() {
       </section>
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
-      <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm font-medium text-muted">{messages.dashboard.expenseTitle(formatMonth(today.slice(0, 7)))}</h2>
+        <Card shadow="none" className={CARD}>
+          <CardBody className="gap-5 p-5">
+            {isLoading ? (
+              <p role="status" className="text-sm text-muted">{messages.dashboard.expenseLoading}</p>
+            ) : transactionsError ? (
+              <p role="alert" className="text-sm text-danger">{messages.dashboard.expenseFailed}</p>
+            ) : monthlyExpenses.totalSatang === 0 ? (
+              <p className="text-sm text-muted">{messages.dashboard.noExpenses}</p>
+            ) : (
+              <>
+                <div className="mx-auto flex size-36 items-center justify-center rounded-full" aria-hidden="true" style={{ background: `conic-gradient(${chartSegments.join(', ')})` }}>
+                  <div className="flex size-24 flex-col items-center justify-center rounded-full bg-surface">
+                    <span className="text-xs text-muted">{messages.dashboard.monthlyExpense}</span>
+                  </div>
+                </div>
+                <p className="text-center text-sm font-semibold tabular-nums">{messages.dashboard.monthlyExpense} {formatTHB(monthlyExpenses.totalSatang)}</p>
+                <ul className="space-y-3">
+                  {monthlyExpenses.categories.map((category, index) => (
+                    <li key={category.category} className="flex items-center justify-between gap-3 text-sm">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }} />
+                        <span>{displayName(category.category)}</span>
+                      </span>
+                      <span className="shrink-0 tabular-nums">{formatTHB(category.amountSatang)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </CardBody>
+        </Card>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm font-medium text-muted">{messages.dashboard.budgetTitle(formatPeriod(budgetPeriod))}</h2>
+        <Card shadow="none" className={CARD}>
+          <CardBody className="gap-4 p-5">
+            {isLoading ? (
+              <p role="status" className="text-sm text-muted">{messages.dashboard.budgetLoading}</p>
+            ) : budgetError || transactionsError ? (
+              <p role="alert" className="text-sm text-danger">{messages.dashboard.budgetFailed}</p>
+            ) : periodBudgets.length === 0 ? (
+              <p className="text-sm text-muted">{messages.dashboard.noBudgets}</p>
+            ) : periodBudgets.map(({ category, limitSatang, spentSatang }) => {
+              const over = limitSatang !== null && spentSatang > limitSatang;
+              const percentage = !limitSatang
+                ? (spentSatang > 0 && limitSatang === 0 ? 100 : 0)
+                : Math.min(100, (spentSatang / limitSatang) * 100);
+              const names = items.filter((item) => item.category === category && item.amountSatang < 0 &&
+                item.date >= budgetPeriod.startDate && item.date < budgetPeriod.endDateExclusive);
+              return (
+                <details key={category} className="group">
+                  <summary className="flex min-h-11 cursor-pointer list-none flex-col justify-center gap-2 [&::-webkit-details-marker]:hidden">
+                    <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+                      <span className="font-medium">
+                        <span aria-hidden="true" className="mr-1 inline-block text-muted transition-transform group-open:rotate-90">›</span>
+                        {displayName(category)}
+                      </span>
+                      <span className={`text-xs tabular-nums ${over ? 'text-rose-700 dark:text-rose-400' : 'text-muted'}`}>
+                        {formatTHB(spentSatang)} / {limitSatang === null ? messages.dashboard.noLimit : formatTHB(limitSatang)}{over ? ` · ${messages.dashboard.overBudget}` : ''}
+                      </span>
+                    </span>
+                    {limitSatang !== null && (
+                      <span role="progressbar" aria-label={messages.dashboard.budgetLabel(displayName(category))} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percentage)} aria-valuetext={messages.dashboard.budgetValue(formatTHB(spentSatang), formatTHB(limitSatang), over)} className="block h-1.5 overflow-hidden rounded-full bg-[#e5ece5] dark:bg-[#3a473b]">
+                        <span className={`block h-full rounded-full ${over ? 'bg-rose-600' : 'bg-[#719473]'}`} style={{ width: `${percentage}%` }} />
+                      </span>
+                    )}
+                  </summary>
+                  {names.length === 0 ? (
+                    <p className="py-2 pl-4 text-sm text-muted">{messages.dashboard.noTransactions}</p>
+                  ) : (
+                    <ul className="space-y-1 py-2 pl-4 text-sm text-muted">
+                      {names.map((item) => <li key={item.id} className="break-words">{item.name}</li>)}
+                    </ul>
+                  )}
+                </details>
+              );
+            })}
+          </CardBody>
+        </Card>
+        <Link href="/planning" className="flex min-h-11 items-center self-start text-sm font-medium text-[#496c4d] underline underline-offset-4 dark:text-[#a6c4a6]">
+          {messages.dashboard.viewBudget}
+        </Link>
+      </section>
+
       <section className="flex flex-col gap-2">
         <h2 className="text-sm font-medium text-muted">{messages.dashboard.recentTransactions}</h2>
         <Card shadow="none" className={CARD}>
@@ -219,7 +316,7 @@ export default function DashboardPage() {
                 <span className="flex flex-col">
                   <span className="font-medium">{item.name}</span>
                   <span className="text-xs text-muted">
-                    {displayName(item.category)}{item.subcategory && ` / ${displayName(item.subcategory)}`} · {formatDay(item.date)}
+                    {displayName(item.category)}{item.subcategory && ` / ${displayName(item.subcategory)}`}{paymentSuffix(item)} · {formatDay(item.date)}
                   </span>
                 </span>
                 <span
@@ -251,7 +348,7 @@ export default function DashboardPage() {
               <Link
                 key={item.id}
                 href={item.href}
-                aria-label={messages.dashboard.payItem(item.name)}
+                aria-label={item.id.startsWith('card:') ? undefined : messages.dashboard.payItem(item.name)}
                 className="flex min-h-11 items-center justify-between gap-3 px-4 py-3 hover:bg-black/5 dark:hover:bg-white/10"
               >
                 <span className="flex flex-col">
@@ -322,80 +419,6 @@ export default function DashboardPage() {
           </CardBody>
         </Card>
       </section>
-      </div>
-
-      <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium text-muted">{messages.dashboard.expenseTitle(formatMonth(today.slice(0, 7)))}</h2>
-        <Card shadow="none" className={CARD}>
-          <CardBody className="gap-5 p-5">
-            {isLoading ? (
-              <p role="status" className="text-sm text-muted">{messages.dashboard.expenseLoading}</p>
-            ) : transactionsError ? (
-              <p role="alert" className="text-sm text-danger">{messages.dashboard.expenseFailed}</p>
-            ) : monthlyExpenses.totalSatang === 0 ? (
-              <p className="text-sm text-muted">{messages.dashboard.noExpenses}</p>
-            ) : (
-              <>
-                <div className="mx-auto flex size-36 items-center justify-center rounded-full" aria-hidden="true" style={{ background: `conic-gradient(${chartSegments.join(', ')})` }}>
-                  <div className="flex size-24 flex-col items-center justify-center rounded-full bg-surface">
-                    <span className="text-xs text-muted">{messages.dashboard.monthlyExpense}</span>
-                  </div>
-                </div>
-                <p className="text-center text-sm font-semibold tabular-nums">{messages.dashboard.monthlyExpense} {formatTHB(monthlyExpenses.totalSatang)}</p>
-                <ul className="space-y-3">
-                  {monthlyExpenses.categories.map((category, index) => (
-                    <li key={category.category} className="flex items-center justify-between gap-3 text-sm">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }} />
-                        <span>{displayName(category.category)}</span>
-                      </span>
-                      <span className="shrink-0 tabular-nums">{formatTHB(category.amountSatang)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </CardBody>
-        </Card>
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-medium text-muted">{messages.dashboard.budgetTitle(formatPeriod(budgetPeriod))}</h2>
-        <Card shadow="none" className={CARD}>
-          <CardBody className="gap-4 p-5">
-            {isLoading ? (
-              <p role="status" className="text-sm text-muted">{messages.dashboard.budgetLoading}</p>
-            ) : budgetError || transactionsError ? (
-              <p role="alert" className="text-sm text-danger">{messages.dashboard.budgetFailed}</p>
-            ) : periodBudgets.length === 0 ? (
-              <p className="text-sm text-muted">{messages.dashboard.noBudgets}</p>
-            ) : periodBudgets.map((budget) => {
-              const over = budget.spentSatang > budget.limitSatang;
-              const percentage = budget.limitSatang === 0
-                ? (budget.spentSatang > 0 ? 100 : 0)
-                : Math.min(100, (budget.spentSatang / budget.limitSatang) * 100);
-              return (
-                <div key={budget.category} className="space-y-2">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
-                    <span className="font-medium">{displayName(budget.category)}</span>
-                    <span className={`text-xs tabular-nums ${over ? 'text-rose-700 dark:text-rose-400' : 'text-muted'}`}>
-                      {formatTHB(budget.spentSatang)} / {formatTHB(budget.limitSatang)}{over ? ` · ${messages.dashboard.overBudget}` : ''}
-                    </span>
-                  </div>
-                  <div role="progressbar" aria-label={messages.dashboard.budgetLabel(displayName(budget.category))} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percentage)} aria-valuetext={messages.dashboard.budgetValue(formatTHB(budget.spentSatang), formatTHB(budget.limitSatang), over)} className="h-1.5 overflow-hidden rounded-full bg-[#e5ece5] dark:bg-[#3a473b]">
-                    <div className={`h-full rounded-full ${over ? 'bg-rose-600' : 'bg-[#719473]'}`} style={{ width: `${percentage}%` }} />
-                  </div>
-                </div>
-              );
-            })}
-          </CardBody>
-        </Card>
-        <Link href="/planning" className="flex min-h-11 items-center self-start text-sm font-medium text-[#496c4d] underline underline-offset-4 dark:text-[#a6c4a6]">
-          {messages.dashboard.viewBudget}
-        </Link>
-      </section>
-      </div>
       </div>
 
       <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 mx-auto w-full max-w-md px-5 lg:hidden">

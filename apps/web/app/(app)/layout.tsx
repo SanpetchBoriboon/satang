@@ -7,6 +7,7 @@ import { FinanceSetup } from '@/components/finance-setup';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { useEffect, useState } from 'react';
 import { authRequest } from '@/lib/auth';
+import { runAutoPay } from '@/lib/auto-pay';
 import { fetchNeedsSetup } from '@/lib/finance-api';
 import { setStorageUser } from '@/local/mode';
 import { t } from '@/i18n';
@@ -15,6 +16,15 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const isDashboard = usePathname() === '/dashboard';
   const [status, setStatus] = useState<'checking' | 'setup' | 'ready'>('checking');
   const [error, setError] = useState('');
+  const [autoPaid, setAutoPaid] = useState(false);
+
+  // บันทึกก่อนแสดงหน้า เพื่อให้ทุกหน้าโหลดข้อมูลที่รวมรายการตัดอัตโนมัติแล้ว
+  useEffect(() => {
+    if (status !== 'ready') return;
+    let active = true;
+    void runAutoPay(() => active).then(() => { if (active) setAutoPaid(true); });
+    return () => { active = false; };
+  }, [status]);
 
   useEffect(() => {
     let active = true;
@@ -37,7 +47,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }, []);
 
   if (status === 'setup') return <FinanceSetup onDone={() => setStatus('ready')} />;
-  if (status !== 'ready') return <main className="app-theme min-h-dvh bg-canvas p-6">{error ? <p role="alert">{error} <a className="underline" href="/login">{t('เข้าสู่ระบบ', 'Sign in')}</a></p> : t('กำลังตรวจสอบบัญชี…', 'Checking your account…')}</main>;
+  if (status !== 'ready' || !autoPaid) return <main className="app-theme min-h-dvh bg-canvas p-6">{error ? <p role="alert">{error} <a className="underline" href="/login">{t('เข้าสู่ระบบ', 'Sign in')}</a></p> : t('กำลังตรวจสอบบัญชี…', 'Checking your account…')}</main>;
 
   return (
     <div className="app-theme mx-auto flex min-h-dvh w-full max-w-md flex-col bg-canvas [background-image:radial-gradient(#dce5d8_0.8px,transparent_0.8px)] [background-size:16px_16px] dark:[background-image:none] lg:max-w-none lg:pl-60">

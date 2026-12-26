@@ -136,8 +136,8 @@ const remove = (path: string, item: Stored<{ id: string }>) =>
   financeRequest(`${path}/${encodeURIComponent(item.id)}`, { method: 'DELETE', version: item.version });
 
 export const fetchCategories = () => list('categories', (value) => parse<Category>(CategorySchema, value));
-export const createExpenseCategory = async (name: string) =>
-  parse<Category>(CategorySchema, await financeRequest('categories', { method: 'POST', body: { name, kind: 'expense' } }));
+export const createExpenseCategory = async (name: string, parent?: string) =>
+  parse<Category>(CategorySchema, await financeRequest('categories', { method: 'POST', body: { name, kind: 'expense', parent } }));
 
 export const fetchTransactions = () => list('transactions', (value) => parse<Transaction>(TransactionSchema, value));
 /** editable = false คือรายการจากการชำระ/ลงทุน แก้ได้แค่หมวดหมู่ */
@@ -146,12 +146,14 @@ export const fetchTransactionRows = () => list('transactions?withVersion=true', 
   ...stored<Transaction>(TransactionSchema, value),
   editable: (value as { editable?: unknown }).editable === true,
 }));
-export const updateTransaction = ({ id, name, category, subcategory, date, amountSatang }: Transaction, version: number) =>
-  financeRequest(`transactions/${encodeURIComponent(id)}`, { method: 'PUT', body: { name, category, subcategory, date, amountSatang }, version });
+const transactionBody = ({ name, category, subcategory, date, amountSatang, paymentKind, bankCode, paymentMethodId }: Transaction) =>
+  ({ name, category, subcategory, date, amountSatang, paymentKind, bankCode, paymentMethodId });
+export const updateTransaction = (transaction: Transaction, version: number) =>
+  financeRequest(`transactions/${encodeURIComponent(transaction.id)}`, { method: 'PUT', body: transactionBody(transaction), version });
 export const deleteTransaction = (item: TransactionRow) => remove('transactions', item);
-export async function createTransaction({ name, category, subcategory, date, amountSatang }: Transaction) {
+export async function createTransaction(transaction: Transaction) {
   return parse<Transaction>(TransactionSchema, await financeRequest('transactions', {
-    method: 'POST', body: { name, category, subcategory, date, amountSatang },
+    method: 'POST', body: transactionBody(transaction),
   }));
 }
 
@@ -193,6 +195,29 @@ export async function payRecurring(item: Stored<RecurringItem>, dueDate: string)
     method: 'POST', body: { dueDate }, version: item.version,
   }) as { recurring?: unknown };
   return stored<RecurringItem>(RecurringItemSchema, result.recurring);
+}
+
+let autoPaying: Promise<{ recorded: number; error?: unknown }> | undefined;
+
+// ponytail: runs when the app is opened -> API scheduled job if it must record while nobody opens it
+/** บันทึกรายจ่ายของรายการตัดอัตโนมัติที่ถึงกำหนดแล้ว รวมรอบที่ค้าง — เรียกซ้อนกันได้ผลชุดเดียว */
+export function recordAutoPayments(today: string) {
+  return autoPaying ??= (async () => {
+    let recorded = 0;
+    let failure: unknown;
+    for (let item of await fetchRecurring()) {
+      // รายการหนึ่งบันทึกไม่ได้ ต้องไม่ขวางรายการอื่น
+      try {
+        while (item.autoPay && item.nextDueDate <= today) {
+          item = await payRecurring(item, item.nextDueDate);
+          recorded++;
+        }
+      } catch (error) {
+        failure = error;
+      }
+    }
+    return { recorded, error: failure };
+  })().finally(() => { autoPaying = undefined; });
 }
 
 export const fetchDebts = () => list('debts', (value) => stored<Debt>(DebtSchema as Schema<Debt>, value));

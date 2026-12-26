@@ -138,6 +138,11 @@ export default function PaymentMethodsPage() {
                       <span className="break-words font-medium">{methodName(method)}</span>
                       {method.bankCode && <span className="text-xs text-muted">{paymentProviderName(method.bankCode)}</span>}
                       {method.detail && <span className="text-xs text-muted">{maskDetail(method.detail)}</span>}
+                      {method.statementDay !== undefined && (
+                        <span className="text-xs text-muted">
+                          {t(`ตัดยอดวันที่ ${method.statementDay} · เรียกเก็บวันที่ ${method.dueDay}`, `Statement day ${method.statementDay} · Due day ${method.dueDay}`)}
+                        </span>
+                      )}
                     </span>
                     <span aria-hidden="true" className="shrink-0 text-xl leading-none text-muted">›</span>
                   </button>
@@ -184,16 +189,21 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
   const [detail, setDetail] = useState(initial?.detail ?? '');
   const [kind, setKind] = useState<PaymentMethod['kind']>(initial?.kind ?? 'card');
   const [bankCode, setBankCode] = useState(initial?.bankCode ?? THAI_BANKS[0].code);
+  const [statementDay, setStatementDay] = useState(initial?.statementDay?.toString() ?? '');
+  const [dueDay, setDueDay] = useState(initial?.dueDay?.toString() ?? '');
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   /** true = กำลังโชว์ขั้นยืนยันลบ */
   const [confirming, setConfirming] = useState(false);
 
-  const detailError = detail.trim() ? undefined : t('กรอกรายละเอียด เช่น เลขท้ายบัญชี', 'Enter details, e.g. last account digits');
-
   /** ปลายทางที่เลือกได้ของชนิดนี้ — ว่าง = ไม่ต้องมีช่องให้เลือก */
   const providers = PROVIDERS[kind];
 
+  const isDay = (value: string) => /^([1-9]|[12]\d|3[01])$/.test(value);
+  const dayError = (value: string, other: string) =>
+    (value || other) && !isDay(value) ? t('กรอกวันที่ 1–31', 'Enter a day from 1 to 31') : undefined;
+  const statementDayError = kind === 'card' ? dayError(statementDay, dueDay) : undefined;
+  const dueDayError = kind === 'card' ? dayError(dueDay, statementDay) : undefined;
   function close() {
     setConfirming(false);
     onClose();
@@ -202,16 +212,18 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (detailError || saving) return;
+    if (statementDayError || dueDayError || saving) return;
 
     setSaving(true);
     const provider = providers.length > 0 ? bankCode : undefined;
     const saved = await onSubmit({
       id: initial?.id ?? crypto.randomUUID(),
       name: name.trim() || defaultName(kind, provider),
-      detail: detail.trim(),
+      detail: detail.trim() || undefined,
       kind,
       bankCode: provider,
+      statementDay: kind === 'card' && statementDay ? Number(statementDay) : undefined,
+      dueDay: kind === 'card' && dueDay ? Number(dueDay) : undefined,
     });
     setSaving(false);
     if (saved) close();
@@ -268,14 +280,11 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
             />
 
             <Input
-              label={t('รายละเอียด', 'Details')}
-              isRequired
+              label={t('รายละเอียด (ไม่บังคับ)', 'Details (optional)')}
               autoComplete="off"
               value={detail}
               onValueChange={setDetail}
               description={t('เลขบัญชีหรือบัตรจะเก็บเฉพาะ 4 ตัวท้าย ห้ามใส่ CVV', 'Only the last 4 account/card digits are kept. Never enter a CVV')}
-              isInvalid={submitted && Boolean(detailError)}
-              errorMessage={submitted ? detailError : undefined}
             />
 
             <Select
@@ -322,6 +331,29 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
                   </SelectItem>
                 ))}
               </Select>
+            )}
+
+            {kind === 'card' && (
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label={t('ตัดยอดวันที่', 'Statement day')}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={statementDay}
+                  onValueChange={setStatementDay}
+                  isInvalid={submitted && Boolean(statementDayError)}
+                  errorMessage={submitted ? statementDayError : undefined}
+                />
+                <Input
+                  label={t('เรียกเก็บวันที่', 'Due day')}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={dueDay}
+                  onValueChange={setDueDay}
+                  isInvalid={submitted && Boolean(dueDayError)}
+                  errorMessage={submitted ? dueDayError : undefined}
+                />
+              </div>
             )}
           </ModalBody>
           <ModalFooter>

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { TransactionSchema } from '@expense-planner/shared';
-import type { Transaction } from '@expense-planner/shared';
+import { paymentOf, TransactionSchema } from '@expense-planner/shared';
+import type { PaymentMethod, Transaction } from '@expense-planner/shared';
 import { randomUUID } from 'node:crypto';
 import { Model, Types, type ClientSession, type HydratedDocument } from 'mongoose';
 import { CategoryService } from '../category/category.service';
@@ -9,6 +9,8 @@ import { FinanceWriteService } from '../common/finance-write.service';
 import { expectedVersion, handleWriteError, parseInput, versionedView, type Owned } from '../common/finance-utils';
 
 type OwnedTransaction = Owned<Transaction> & { sourceKind?: 'manual' | 'payment' | 'investment' };
+
+const inputFields = ['name', 'category', 'subcategory', 'date', 'amountSatang', 'paymentKind', 'bankCode', 'paymentMethodId'];
 
 function isEditable(record: OwnedTransaction) {
   return record.sourceKind === 'manual' && !record.investmentPlanId;
@@ -18,6 +20,7 @@ function isEditable(record: OwnedTransaction) {
 export class TransactionService implements OnModuleInit {
   constructor(
     @InjectModel('Transaction') private readonly transactionModel: Model<OwnedTransaction>,
+    @InjectModel('PaymentMethod') private readonly methods: Model<Owned<PaymentMethod>>,
     private readonly categories: CategoryService,
     private readonly writes: FinanceWriteService,
   ) {}
@@ -71,11 +74,22 @@ export class TransactionService implements OnModuleInit {
     if (data.subcategory) await this.categories.findCategory(userId, data.subcategory, kind, category.name, session);
   }
 
+  private async validatePaymentMethod(userId: string, { paymentMethodId, paymentKind, bankCode }: Transaction, session: ClientSession | null) {
+    if (!paymentMethodId) return;
+    const method = await this.methods.findOne({ userId, id: paymentMethodId }).session(session);
+    const expected = method && paymentOf(method);
+    // A method without a bank (PromptPay) lets the transaction name one.
+    if (!expected || expected.paymentKind !== paymentKind || (expected.bankCode && expected.bankCode !== bankCode)) {
+      throw new BadRequestException('Payment method not found');
+    }
+  }
+
   async createTransaction(userId: string, body: unknown) {
-    const data = parseInput(body, ['name', 'category', 'subcategory', 'date', 'amountSatang'], TransactionSchema, randomUUID());
+    const data = parseInput(body, inputFields, TransactionSchema, randomUUID());
     try {
       return await this.writes.run(userId, async (session) => {
         await this.validateTransactionCategory(userId, data, session);
+        await this.validatePaymentMethod(userId, data, session);
         const record = new this.transactionModel({ ...data, userId, sourceKind: 'manual' });
         await record.save({ session });
         return TransactionSchema.parse(record.toObject());
@@ -93,22 +107,28 @@ export class TransactionService implements OnModuleInit {
 
   async updateTransaction(userId: string, id: string, ifMatch: string | undefined, body: unknown) {
     const version = expectedVersion(ifMatch);
-    const data = parseInput(body, ['name', 'category', 'subcategory', 'date', 'amountSatang'], TransactionSchema, id);
+    const data = parseInput(body, inputFields, TransactionSchema, id);
     try {
       return await this.writes.run(userId, async (session) => {
         const record = await this.transactionModel.findOne({ userId, id }).session(session);
         if (!record) throw new NotFoundException();
         if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
         const editable = isEditable(record);
-        // Payment and investment amounts and dates are tied to their debt or plan; only the category may move.
+        // Payment and investment amounts and dates are tied to their debt or plan; only the category and how it was paid may move.
         const current = TransactionSchema.parse(record.toObject());
         if (!editable && (data.name !== current.name || data.date !== current.date || data.amountSatang !== current.amountSatang)) {
           throw new ConflictException('Only manual transactions can be changed here');
         }
         await this.validateTransactionCategory(userId, data, session);
-        record.set(editable
-          ? { name: data.name, category: data.category, subcategory: data.subcategory, date: data.date, amountSatang: data.amountSatang }
-          : { category: data.category, subcategory: data.subcategory });
+        // An unchanged link may point at a method that has since been edited or deleted.
+        if (data.paymentMethodId !== current.paymentMethodId || data.paymentKind !== current.paymentKind || data.bankCode !== current.bankCode) {
+          await this.validatePaymentMethod(userId, data, session);
+        }
+        const changes = {
+          category: data.category, subcategory: data.subcategory,
+          paymentKind: data.paymentKind, bankCode: data.bankCode, paymentMethodId: data.paymentMethodId,
+        };
+        record.set(editable ? { ...changes, name: data.name, date: data.date, amountSatang: data.amountSatang } : changes);
         await record.save({ session });
         return { data: TransactionSchema.parse(record.toObject()), version: record.__v };
       });

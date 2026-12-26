@@ -60,6 +60,27 @@ describe('finance API client', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it('records every missed auto-pay cycle once, and one failing item does not block the rest', async () => {
+    const api = await import('../src/lib/finance-api');
+    const item = (id, nextDueDate, autoPay = true) => ({ id, name: id, amountSatang: 100, cycle: 'monthly', nextDueDate, autoPay });
+    const paidDates = [];
+    fetchMock.mockImplementation(async (url, { method, body }) => {
+      if (method === 'GET') {
+        return json([item('broken', '2026-01-05'), item('late', '2026-01-05'), item('manual', '2026-01-05', false)]
+          .map((data) => ({ data, version: 0 })));
+      }
+      if (url.includes('broken')) return json({}, 500);
+      const { dueDate } = JSON.parse(body);
+      paidDates.push(dueDate);
+      return json({ recurring: { data: item('late', dueDate.replace(/-(\d\d)-/, (_, m) => `-0${Number(m) + 1}-`)), version: paidDates.length } });
+    });
+    const [first, second] = await Promise.all([api.recordAutoPayments('2026-02-05'), api.recordAutoPayments('2026-02-05')]);
+    expect(paidDates).toEqual(['2026-01-05', '2026-02-05']);
+    expect(first).toBe(second);
+    expect(first.recorded).toBe(2);
+    expect(first.error).toBeDefined();
+  });
+
   it('does not reuse a failed read and rejects malformed data', async () => {
     const api = await import('../src/lib/finance-api');
     fetchMock.mockResolvedValueOnce(json({}, 401)).mockResolvedValueOnce(json([{ data: debt }]));
@@ -143,6 +164,17 @@ describe('importing browser data', () => {
     storage.setItem(key('profile-settings'), '1');
     await expect(local.importLocalFinance(preview)).rejects.toThrow('เปลี่ยนหลังตรวจสอบ');
     expect(fetchMock.mock.calls.every(([url]) => url.endsWith('/preview'))).toBe(true);
+  });
+
+  it('adds only the old default subcategories that legacy data still uses', async () => {
+    storage.setItem(key('transactions'), JSON.stringify([
+      { id: 't1', name: 'Latte', category: 'อาหาร', subcategory: 'กาแฟ', date: '2026-01-02', amountSatang: -100 },
+    ]));
+    fetchMock.mockImplementation(async () => json({}, 201));
+    const local = await import('../src/local/finance-import');
+    await local.previewLocalFinanceImport();
+    const { categories } = JSON.parse(fetchMock.mock.calls[0][1].body).data;
+    expect(categories.filter((category) => category.parent).map((category) => category.name)).toEqual(['กาแฟ']);
   });
 
   it('stops on damaged, conflicting or oversized data', async () => {

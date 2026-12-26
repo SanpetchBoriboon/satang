@@ -1,5 +1,5 @@
 import { PayToSchema, THAI_BANKS } from '@expense-planner/shared';
-import type { Category, DebtKind, PaymentMethod, PaymentRecord, PayTo, RecurringItem } from '@expense-planner/shared';
+import type { Category, DebtKind, PaymentMethod, PaymentRecord, PayTo, RecurringItem, Transaction } from '@expense-planner/shared';
 import { displayName, t } from '../i18n';
 import { messages } from '../i18n/messages';
 
@@ -39,6 +39,10 @@ export const PAYMENT_KIND_LABEL: Record<PaymentMethod['kind'], string> = {
   get paylater() { return t('จ่ายทีหลัง', 'Pay Later'); },
 };
 
+/** หมวดของภาระหนี้ — ฟอร์มรายการปกติและรายการประจำไม่ให้เลือก
+ * ponytail: เทียบด้วยชื่อ ถ้าผู้ใช้เปลี่ยนชื่อหมวดจะกลับมาแสดง -> ใส่ flag ที่ Category */
+export const DEBT_CATEGORY = 'ผ่อนชำระ';
+
 /** ประวัติชำระเป็นของหนี้หรือรายการประจำ */
 export const PAYMENT_RECORD_LABEL: Record<PaymentRecord['kind'], string> = {
   get debt() { return messages.paymentKind.debt; },
@@ -77,3 +81,15 @@ export const PAY_TO_BY_CODE = new Map<string, PayTo>(
 );
 
 export const paymentProviderName = (code: string) => displayName(PAY_TO_BY_CODE.get(code)?.name ?? code);
+
+export const TRANSACTION_PAYMENT_LABEL: Record<NonNullable<Transaction['paymentKind']>, string> = {
+  get transfer() { return t('โอน', 'Transfer'); },
+  get cash() { return t('เงินสด', 'Cash'); },
+  get card() { return t('บัตรเครดิต', 'Credit card'); },
+  get paylater() { return t('จ่ายทีหลัง', 'Pay Later'); },
+};
+
+/** ต่อท้ายบรรทัดหมวดหมู่ของรายการ เช่น ` · โอน · ธนาคารกสิกรไทย`; ไม่ได้ระบุ = ว่าง */
+export const paymentSuffix = ({ paymentKind, bankCode }: Pick<Transaction, 'paymentKind' | 'bankCode'>) =>
+  [paymentKind && TRANSACTION_PAYMENT_LABEL[paymentKind], bankCode && paymentProviderName(bankCode)]
+    .filter(Boolean).map((part) => ` · ${part}`).join('');

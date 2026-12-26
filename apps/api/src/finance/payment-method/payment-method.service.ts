@@ -7,6 +7,8 @@ import { Model } from 'mongoose';
 import { FinanceWriteService } from '../common/finance-write.service';
 import { expectedVersion, handleWriteError, parseInput, type Owned } from '../common/finance-utils';
 
+const inputFields = ['name', 'detail', 'kind', 'bankCode', 'statementDay', 'dueDay'];
+
 export function validatePaymentFields(data: PaymentMethod): void {
   for (const value of [data.name, data.detail ?? '', data.bankCode ?? '']) {
     if ((value.match(/\p{Decimal_Number}/gu) ?? []).length > 4 || /cvv|cvc|security code|รหัสหลังบัตร/i.test(value)) {
@@ -33,7 +35,7 @@ export class PaymentMethodService implements OnModuleInit {
   }
 
   async createPaymentMethod(userId: string, body: unknown) {
-    const data = parseInput(body, ['name', 'detail', 'kind', 'bankCode'], PaymentMethodSchema, randomUUID());
+    const data = parseInput(body, inputFields, PaymentMethodSchema, randomUUID());
     validatePaymentFields(data);
     try {
       return await this.writes.run(userId, async (session) => {
@@ -48,14 +50,17 @@ export class PaymentMethodService implements OnModuleInit {
 
   async updatePaymentMethod(userId: string, id: string, ifMatch: string | undefined, body: unknown) {
     const version = expectedVersion(ifMatch);
-    const data = parseInput(body, ['name', 'detail', 'kind', 'bankCode'], PaymentMethodSchema, id);
+    const data = parseInput(body, inputFields, PaymentMethodSchema, id);
     validatePaymentFields(data);
     try {
       return await this.writes.run(userId, async (session) => {
         const record = await this.paymentModel.findOne({ userId, id }).session(session);
         if (!record) throw new NotFoundException();
         if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
-        record.set({ name: data.name, detail: data.detail, kind: data.kind, bankCode: data.bankCode });
+        record.set({
+          name: data.name, detail: data.detail, kind: data.kind, bankCode: data.bankCode,
+          statementDay: data.statementDay, dueDay: data.dueDay,
+        });
         await record.save({ session });
         return { data: PaymentMethodSchema.parse(record.toObject()), version: record.__v };
       });

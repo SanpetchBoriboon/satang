@@ -6,7 +6,6 @@ export const PaymentMethodMongoSchema = financeSchema({
   name: { type: String, required: true, trim: true },
   detail: {
     type: String,
-    required: true,
     trim: true,
     validate: {
       validator: (value: string) => (value.match(/\p{Decimal_Number}/gu) ?? []).length <= 4,
@@ -15,4 +14,6 @@ export const PaymentMethodMongoSchema = financeSchema({
   },
   kind: { type: String, required: true },
   bankCode: String,
+  statementDay: Number,
+  dueDay: Number,
 }, PaymentMethodSchema);

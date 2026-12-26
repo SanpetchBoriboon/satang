@@ -6,10 +6,10 @@ const { createRequire } = require('node:module');
 const requireApi = createRequire(join(__dirname, '../apps/api/package.json'));
 const mongoose = requireApi('mongoose');
 const { hash } = requireApi('argon2');
-const { DEFAULT_CATEGORIES } = requireApi('@expense-planner/shared');
+const { LEGACY_SUBCATEGORIES } = requireApi('@expense-planner/shared');
 const { EJSON } = mongoose.mongo.BSON;
 // the export has no `parent` column, which would flatten every subcategory into a main category
-const PARENT_BY_ID = new Map(DEFAULT_CATEGORIES.map((category) => [category.id, category.parent]));
+const PARENT_BY_ID = new Map(LEGACY_SUBCATEGORIES.map((category) => [category.id, category.parent]));
 
 const DIR = join(__dirname, '../mock/paymentrecords');
 const PASSWORD = 'password123';

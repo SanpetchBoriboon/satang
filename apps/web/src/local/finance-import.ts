@@ -1,5 +1,5 @@
 // ข้อมูลเดิมในเบราว์เซอร์: อ่านเพื่อนำเข้าระบบครั้งเดียวเท่านั้น ห้ามแก้หรือลบต้นฉบับ
-import { DEFAULT_CATEGORIES, FinanceImportSchema } from '@expense-planner/shared';
+import { DEFAULT_CATEGORIES, FinanceImportSchema, LEGACY_SUBCATEGORIES } from '@expense-planner/shared';
 import type { FinanceImport } from '@expense-planner/shared';
 import { t } from '../i18n';
 import { maskPaymentMethod } from '../lib/finance';
@@ -38,6 +38,16 @@ function readLocalFinance() {
   const parsed = FinanceImportSchema.safeParse(raw);
   if (!parsed.success) throw new Error(t('ข้อมูลเดิมในเบราว์เซอร์ไม่ถูกต้อง จึงหยุดการนำเข้า', 'The old data in this browser is invalid, so the import was stopped'));
 
+  // ข้อมูลเดิมที่ไม่ได้เก็บหมวดไว้ อาจอ้างหมวดย่อยที่เคยเป็นค่าเริ่มต้น — เติมให้เฉพาะตัวที่ใช้
+  let { categories } = parsed.data;
+  if (localStorage.getItem(storageKey(KEYS.categories)) === null) {
+    const used = new Set([
+      ...parsed.data.transactions.map((transaction) => transaction.subcategory),
+      ...parsed.data.budgets.map((budget) => budget.category),
+    ]);
+    categories = [...categories, ...LEGACY_SUBCATEGORIES.filter((category) => used.has(category.name))];
+  }
+
   const paymentMethods = parsed.data.paymentMethods.map(maskPaymentMethod);
   const methodIds = new Set(paymentMethods.map((method) => method.id));
   let missingMethods = 0;
@@ -47,7 +57,7 @@ function readLocalFinance() {
     missingMethods++;
     return { ...item, paymentMethodId: undefined };
   });
-  return { data: { ...parsed.data, paymentMethods, recurringItems }, missingMethods };
+  return { data: { ...parsed.data, categories, paymentMethods, recurringItems }, missingMethods };
 }
 
 /** ตรวจกับระบบโดยยังไม่บันทึก */
