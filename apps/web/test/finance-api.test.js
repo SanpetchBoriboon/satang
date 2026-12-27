@@ -60,14 +60,18 @@ describe('finance API client', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it('records every missed auto-pay cycle once, and one failing item does not block the rest', async () => {
+  it('records every missed auto-pay or card cycle once, and one failing item does not block the rest', async () => {
     const api = await import('../src/lib/finance-api');
-    const item = (id, nextDueDate, autoPay = true) => ({ id, name: id, amountSatang: 100, cycle: 'monthly', nextDueDate, autoPay });
+    const item = (id, nextDueDate, autoPay = true, paymentMethodId) =>
+      ({ id, name: id, amountSatang: 100, cycle: 'monthly', nextDueDate, autoPay, paymentMethodId });
     const paidDates = [];
     fetchMock.mockImplementation(async (url, { method, body }) => {
+      if (url.includes('payment-methods')) {
+        return json([{ data: { id: 'visa', name: 'Visa', kind: 'card', bankCode: 'KBANK' }, version: 0 }]);
+      }
       if (method === 'GET') {
-        return json([item('broken', '2026-01-05'), item('late', '2026-01-05'), item('manual', '2026-01-05', false)]
-          .map((data) => ({ data, version: 0 })));
+        return json([item('broken', '2026-01-05'), item('late', '2026-01-05'), item('manual', '2026-01-05', false),
+          item('oncard', '2026-02-05', false, 'visa')].map((data) => ({ data, version: 0 })));
       }
       if (url.includes('broken')) return json({}, 500);
       const { dueDate } = JSON.parse(body);
@@ -75,9 +79,9 @@ describe('finance API client', () => {
       return json({ recurring: { data: item('late', dueDate.replace(/-(\d\d)-/, (_, m) => `-0${Number(m) + 1}-`)), version: paidDates.length } });
     });
     const [first, second] = await Promise.all([api.recordAutoPayments('2026-02-05'), api.recordAutoPayments('2026-02-05')]);
-    expect(paidDates).toEqual(['2026-01-05', '2026-02-05']);
+    expect(paidDates).toEqual(['2026-01-05', '2026-02-05', '2026-02-05']);
     expect(first).toBe(second);
-    expect(first.recorded).toBe(2);
+    expect(first.recorded).toBe(3);
     expect(first.error).toBeDefined();
   });
 

@@ -17,6 +17,7 @@ type Schema<T> = { safeParse(value: unknown): { success: true; data: T } | { suc
 const errorMessages = (): Record<string, string> => ({
   'Record changed; reload and try again': t('ข้อมูลนี้ถูกแก้ไขจากที่อื่นแล้ว กรุณาปิดฟอร์มแล้วเปิดใหม่เพื่อดูข้อมูลล่าสุด', 'This record was changed elsewhere. Close and reopen the form to see the latest data'),
   'Record already exists': t('มีข้อมูลนี้อยู่แล้ว', 'This record already exists'),
+  'System category cannot be changed': t('หมวดนี้ระบบใช้งานอยู่ แก้ไขหรือลบไม่ได้', 'The app relies on this category, so it can’t be changed or deleted'),
   'Account changed; reload and try again': t('บัญชีเปลี่ยนไป กรุณาโหลดหน้าใหม่', 'The account has changed. Please reload the page'),
   'Payment method is used by a recurring item': t('มีรายการประจำใช้วิธีจ่ายนี้อยู่ กรุณาเปลี่ยนวิธีจ่ายของรายการนั้นก่อน', 'A recurring item uses this payment method. Change that item first'),
   'This period was already paid or superseded': t('รอบนี้ชำระแล้วหรือผ่านไปแล้ว', 'This period has already been paid or has passed'),
@@ -144,6 +145,13 @@ const remove = (path: string, item: Stored<{ id: string }>) =>
 export const fetchCategories = () => list('categories', (value) => parse<Category>(CategorySchema, value));
 export const createCategory = async (name: string, kind: Category['kind'], parent?: string) =>
   parse<Category>(CategorySchema, await financeRequest('categories', { method: 'POST', body: { name, kind, parent } }));
+export const fetchCategoryRows = () =>
+  list('categories?withVersion=true', (value) => stored<Category>(CategorySchema, value));
+export const renameCategory = (item: Stored<Category>, name: string) =>
+  financeRequest(`categories/${encodeURIComponent(item.id)}`, {
+    method: 'PUT', body: { name, kind: item.kind, parent: item.parent }, version: item.version,
+  });
+export const deleteCategory = (item: Stored<Category>) => remove('categories', item);
 
 export const fetchTransactions = () => list('transactions', (value) => parse<Transaction>(TransactionSchema, value));
 /** editable = false คือรายการจากการชำระ/ลงทุน แก้ได้แค่หมวดหมู่ */
@@ -211,15 +219,17 @@ export async function payRecurring(item: Stored<RecurringItem>, dueDate: string)
 let autoPaying: Promise<{ recorded: number; error?: unknown }> | undefined;
 
 // ponytail: runs when the app is opened -> API scheduled job if it must record while nobody opens it
-/** บันทึกรายจ่ายของรายการตัดอัตโนมัติที่ถึงกำหนดแล้ว รวมรอบที่ค้าง — เรียกซ้อนกันได้ผลชุดเดียว */
+/** บันทึกรายจ่ายของรายการตัดอัตโนมัติและรายการบัตรเครดิตที่ถึงกำหนดแล้ว รวมรอบที่ค้าง — เรียกซ้อนกันได้ผลชุดเดียว */
 export function recordAutoPayments(today: string) {
   return autoPaying ??= (async () => {
     let recorded = 0;
     let failure: unknown;
-    for (let item of await fetchRecurring()) {
+    const [items, methods] = await Promise.all([fetchRecurring(), fetchPaymentMethods()]);
+    const cards = new Set(methods.filter((method) => method.kind === 'card').map((method) => method.id));
+    for (let item of items) {
       // รายการหนึ่งบันทึกไม่ได้ ต้องไม่ขวางรายการอื่น
       try {
-        while (item.autoPay && item.nextDueDate <= today) {
+        while ((item.autoPay || cards.has(item.paymentMethodId ?? '')) && item.nextDueDate <= today) {
           item = await payRecurring(item, item.nextDueDate);
           recorded++;
         }

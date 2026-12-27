@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import { Button, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Radio, RadioGroup, Select, SelectItem } from '@heroui/react';
-import type { Category } from '@expense-planner/shared';
+import { FALLBACK_CATEGORY, type Category } from '@expense-planner/shared';
 import { displayName, t } from '@/i18n';
 import { messages } from '@/i18n/messages';
 import { MODAL_SELECT_POPOVER } from '@/lib/select';
@@ -17,6 +17,108 @@ interface Props {
 
 const normalizeName = (name: string) => name.trim().normalize('NFC').toLocaleLowerCase();
 
+function validateName(name: string, categories: Category[], ownId?: string) {
+  if (!name.trim()) return t('กรอกชื่อหมวด', 'Enter a category name');
+  return categories.some((existing) => existing.id !== ownId && normalizeName(existing.name) === normalizeName(name))
+    ? t('มีหมวดชื่อนี้แล้ว', 'This category already exists')
+    : undefined;
+}
+
+interface EditProps {
+  category: Category;
+  categories: Category[];
+  onClose: () => void;
+  /** true = บันทึกสำเร็จ จึงปิดฟอร์ม */
+  onRename: (name: string) => Promise<boolean>;
+  onDelete: () => Promise<boolean>;
+}
+
+export function CategoryEditSheet({ category, categories, onClose, onRename, onDelete }: EditProps) {
+  const [name, setName] = useState(category.name);
+  const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const nameError = validateName(name, categories, category.id);
+  const subCount = categories.filter((cat) => cat.parent === category.name).length;
+  const fallback = displayName(FALLBACK_CATEGORY[category.kind]);
+
+  async function run(action: () => Promise<boolean>) {
+    setSaving(true);
+    const done = await action();
+    setSaving(false);
+    if (done) onClose();
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setSubmitted(true);
+    if (!nameError && !saving) void run(() => onRename(name.trim()));
+  }
+
+  return (
+    <Modal isOpen onOpenChange={(open) => !open && !saving && onClose()} size="lg">
+      <ModalContent>
+        {/* ขั้นยืนยันลบ: แทนที่ฟอร์มเพื่อไม่ให้ซ้อน Modal */}
+        {confirming ? (
+          <>
+            <ModalHeader className="flex-col gap-1 text-lg">
+              {t('ลบหมวดนี้?', 'Delete this category?')}
+              <span className="text-sm font-normal text-muted">{displayName(category.name)}</span>
+            </ModalHeader>
+            <ModalBody className="text-sm text-muted">
+              <p>
+                {category.parent
+                  ? t(`รายการจะยังอยู่ในหมวด “${displayName(category.parent)}” โดยไม่มีหมวดย่อย`, `Its records stay under “${displayName(category.parent)}” without a subcategory.`)
+                  : t(`รายการ รายจ่ายประจำ และหนี้ในหมวดนี้จะย้ายไปหมวด “${fallback}”`, `Its transactions, recurring items and debts move to “${fallback}”.`)}
+              </p>
+              {subCount > 0 && <p>{t(`หมวดย่อย ${subCount} หมวดจะถูกลบด้วย`, `Its ${subCount} subcategories are deleted too.`)}</p>}
+              <p>{t('งบของหมวดที่ลบจะถูกลบ และกู้คืนไม่ได้', 'Budgets of deleted categories are removed. This can’t be undone.')}</p>
+            </ModalBody>
+            <ModalFooter>
+              <Button variant="light" className="min-h-11" isDisabled={saving} onPress={() => setConfirming(false)}>
+                {t('ยกเลิก', 'Cancel')}
+              </Button>
+              <Button color="danger" className="min-h-11" isLoading={saving} onPress={() => void run(onDelete)}>
+                {t('ลบหมวด', 'Delete category')}
+              </Button>
+            </ModalFooter>
+          </>
+        ) : (
+          <form onSubmit={handleSubmit} noValidate>
+            <ModalHeader className="flex-col gap-1 text-lg">
+              {t('แก้ไขหมวด', 'Edit category')}
+              <span className="text-sm font-normal text-muted">{t('รายการเดิมจะเปลี่ยนเป็นชื่อใหม่ด้วย', 'Existing records take the new name')}</span>
+            </ModalHeader>
+            <ModalBody>
+              <Input
+                label={t('ชื่อหมวด', 'Category name')}
+                isRequired
+                autoFocus
+                maxLength={60}
+                value={name}
+                onValueChange={setName}
+                isInvalid={submitted && Boolean(nameError)}
+                errorMessage={submitted ? nameError : undefined}
+              />
+            </ModalBody>
+            <ModalFooter>
+              <Button variant="light" color="danger" className="mr-auto min-h-11" isDisabled={saving} onPress={() => setConfirming(true)}>
+                {t('ลบ', 'Delete')}
+              </Button>
+              <Button variant="light" className="min-h-11" isDisabled={saving} onPress={onClose}>
+                {t('ยกเลิก', 'Cancel')}
+              </Button>
+              <Button type="submit" color="primary" className="min-h-11" isLoading={saving}>
+                {t('บันทึก', 'Save')}
+              </Button>
+            </ModalFooter>
+          </form>
+        )}
+      </ModalContent>
+    </Modal>
+  );
+}
+
 export function CategorySheet({ isOpen, onClose, onSubmit, categories }: Props) {
   const [name, setName] = useState('');
   const [kind, setKind] = useState<Category['kind']>('expense');
@@ -27,11 +129,7 @@ export function CategorySheet({ isOpen, onClose, onSubmit, categories }: Props) 
   /** หมวดหลักของประเภทที่เลือก — เลือกไว้ = เพิ่มเป็นหมวดย่อย */
   const parents = categories.filter((cat) => cat.kind === kind && !cat.parent).map((cat) => cat.name);
   const trimmedName = name.trim();
-  const nameError = !trimmedName
-    ? t('กรอกชื่อหมวด', 'Enter a category name')
-    : categories.some((existing) => normalizeName(existing.name) === normalizeName(trimmedName))
-      ? t('มีหมวดชื่อนี้แล้ว', 'This category already exists')
-      : undefined;
+  const nameError = validateName(name, categories);
 
   function close() {
     setName('');

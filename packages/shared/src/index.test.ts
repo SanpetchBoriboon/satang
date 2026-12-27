@@ -248,7 +248,7 @@ describe('credit card bills', () => {
     ], '2026-12-20').cards[0];
     expect(result.bills).toEqual([]);
     expect(result.projected.map((entry) => [entry.id, entry.date, entry.billingDate])).toEqual([
-      ['manual-overdue', '2026-11-28', '2027-01-10'],
+      ['manual-overdue', '2026-11-28', '2026-12-10'],
       ['manual-overdue', '2026-12-28', '2027-01-10'],
       ['auto', '2027-01-09', '2027-01-10'],
     ]);

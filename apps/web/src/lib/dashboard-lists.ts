@@ -41,6 +41,16 @@ export function hasBilledCardDue(methods: PaymentMethod[], transactions: Transac
     bills.some((bill) => bill.billingDate !== undefined && bill.billingDate <= today));
 }
 
+/** รายจ่ายประจำที่ค้างในเดือนนี้หรือเลยกำหนด — ไม่นับรายการบัตร เพราะเข้าบิลเองและเตือนที่บิลบัตร */
+export function hasRecurringDue(recurring: RecurringItem[], methods: PaymentMethod[], today: string) {
+  const cards = new Set(methods.filter((method) => method.kind === 'card').map((method) => method.id));
+  return recurring.some((item) => !cards.has(item.paymentMethodId ?? '') && isDueByMonth(item.nextDueDate, today));
+}
+
+export function hasDebtDue(debts: Debt[], today: string) {
+  return debts.some((debt) => debt.outstandingSatang > 0 && isDueByMonth(debt.dueDate, today));
+}
+
 export function groupPaymentsByMonth(payments: PaymentRecord[], limit = payments.length) {
   const groups = new Map<string, { totalSatang: number; items: PaymentRecord[] }>();
   const sorted = [...payments].sort((a, b) => b.paidAt.localeCompare(a.paidAt));

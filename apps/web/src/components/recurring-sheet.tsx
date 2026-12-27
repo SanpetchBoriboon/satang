@@ -69,6 +69,7 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
         : undefined;
   const nameError = name.trim() ? undefined : t('กรอกชื่อรายการ', 'Enter a name');
   const dateError = nextDueDate ? undefined : t('เลือกวันครบกำหนด', 'Choose a due date');
+  const usesCard = sources.some((source) => source.id === paymentMethodId && source.kind === 'card');
   const paymentMethodError = autoPay && !sources.some((source) => source.id === paymentMethodId);
 
   function close() {
@@ -258,10 +259,12 @@ export function RecurringSheet({ isOpen, onClose, onSubmit, initial, onDelete, s
               </p>
             )}
 
-            <Switch isSelected={autoPay} onValueChange={setAutoPay}>
-              {t('ตัดชำระอัตโนมัติ', 'Auto-pay')}
-            </Switch>
-            {autoPay && (
+            {!usesCard && (
+              <Switch isSelected={autoPay} onValueChange={setAutoPay}>
+                {t('ตัดชำระอัตโนมัติ', 'Auto-pay')}
+              </Switch>
+            )}
+            {(autoPay || usesCard) && (
               <p className="text-sm text-muted">
                 {t('เมื่อถึงวันครบกำหนด แอปจะบันทึกเป็นรายจ่ายให้ตอนเปิดแอป รวมรอบที่ค้าง และลบรายการนั้นไม่ได้ (แอปไม่ได้ตัดเงินจริง)', 'When due, the app records the expense the next time you open it, including missed periods. Those entries can’t be deleted. No money is actually charged.')}
               </p>

@@ -2,14 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CardDueDot } from '@/components/card-due-dot';
+import { DueDot } from '@/components/due-dot';
 import { t } from '@/i18n';
 
 const TABS = [
   { href: '/transactions/list', get label() { return t('รายการ', 'Transactions'); } },
-  { href: '/transactions/card-upcoming', get label() { return t('รายจ่ายที่จะถึง', 'Upcoming card expenses'); } },
-  { href: '/transactions/recurring', get label() { return t('รายจ่ายประจำ', 'Recurring'); } },
-  { href: '/transactions/debts', get label() { return t('ภาระหนี้', 'Debts'); } },
+  { href: '/transactions/card-upcoming', alert: 'card', get label() { return t('รายจ่ายที่จะถึง', 'Upcoming card expenses'); } },
+  { href: '/transactions/recurring', alert: 'recurring', get label() { return t('รายจ่ายประจำ', 'Recurring'); } },
+  { href: '/transactions/debts', alert: 'debts', get label() { return t('ภาระหนี้', 'Debts'); } },
 ] as const;
 
 /** ตัวสลับหน้ารายการที่อยู่ภายใต้เมนูเดียวกัน */
@@ -30,7 +30,7 @@ export function SectionTabs() {
             }`}
           >
             {tab.label}
-            {tab.href === '/transactions/card-upcoming' && <CardDueDot className="ml-1.5" />}
+            {'alert' in tab && <DueDot kind={tab.alert} className="ml-1.5" />}
           </Link>
         );
       })}

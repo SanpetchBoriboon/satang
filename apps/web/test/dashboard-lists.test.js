@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { DASHBOARD_LIST_LIMIT, dueItems, groupPaymentsByMonth, hasBilledCardDue } from '../src/lib/dashboard-lists';
+import {
+  DASHBOARD_LIST_LIMIT, dueItems, groupPaymentsByMonth, hasBilledCardDue, hasDebtDue, hasRecurringDue,
+} from '../src/lib/dashboard-lists';
+
+describe('due dots', () => {
+  const recurring = (nextDueDate, paymentMethodId) => [{ nextDueDate, paymentMethodId }];
+  const debt = (dueDate, outstandingSatang = 100) => [{ dueDate, outstandingSatang }];
+  const methods = [{ id: 'visa', kind: 'card' }, { id: 'bank', kind: 'bank' }];
+
+  it('covers this month and overdue items, not next month', () => {
+    for (const [due, expected] of [['2026-12-31', true], ['2027-01-01', false], ['2026-11-01', true]]) {
+      expect(hasRecurringDue(recurring(due, 'bank'), methods, '2026-12-26')).toBe(expected);
+      expect(hasDebtDue(debt(due), '2026-12-26')).toBe(expected);
+    }
+  });
+
+  it('ignores paid-off debts and card items, which are alerted by the card bill', () => {
+    expect(hasDebtDue(debt('2026-12-26', 0), '2026-12-26')).toBe(false);
+    expect(hasRecurringDue(recurring('2026-12-26', 'visa'), methods, '2026-12-26')).toBe(false);
+  });
+});
 import { groupCardPayments } from '../src/lib/finance';
 
 describe('dashboard payment history', () => {

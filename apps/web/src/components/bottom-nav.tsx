@@ -4,7 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { APP_NAME } from '@expense-planner/shared';
-import { CardDueDot } from '@/components/card-due-dot';
+import { DueDot } from '@/components/due-dot';
 import { SessionControl } from '@/components/session-control';
 import { t } from '@/i18n';
 import { messages } from '@/i18n/messages';
@@ -71,7 +71,7 @@ export function BottomNav() {
                   >
                     <path d={item.icon} />
                   </svg>
-                  {item.href === '/transactions/list' && <CardDueDot className="absolute -right-1 -top-0.5" />}
+                  {item.href === '/transactions/list' && <DueDot className="absolute -right-1 -top-0.5" />}
                 </span>
                 {item.label}
               </Link>

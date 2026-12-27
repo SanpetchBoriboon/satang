@@ -91,14 +91,14 @@ function InvestmentCard({ plan, contributions, due, isFuture }: {
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-sm font-medium">{plan.name}</p>
-            <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
               <span>{t('แผนลงทุน · รายเดือน', 'Investment plan · Monthly')}</span>
               {invested > 0 && (
                 <Chip size="sm" color={done ? 'success' : 'warning'} variant="flat" className="h-5 text-xs">
                   {done ? t('ลงทุนเดือนนี้แล้ว', 'Invested this month') : t('ลงทุนแล้วบางส่วน', 'Partly invested')}
                 </Chip>
               )}
-            </p>
+            </div>
           </div>
           <div className="text-right text-sm tabular-nums">
             <p>{t('ลงทุนแล้ว', 'Invested')} {formatTHB(invested)}</p>
@@ -303,8 +303,9 @@ export default function RecurringPage() {
       setSelectedDate(null);
       setStatusFilter('all');
       notifySaved(editing ? t('บันทึกการแก้ไขแล้ว', 'Changes saved') : t('เพิ่มรายการประจำแล้ว', 'Recurring item added'), saved.name);
-      // เปิดตัดอัตโนมัติและถึงกำหนดแล้ว บันทึกรายจ่ายทันที
-      if (saved.autoPay && saved.nextDueDate <= today) void runAutoPay().then(loadRecurring);
+      // ตัดอัตโนมัติหรือจ่ายด้วยบัตร และถึงกำหนดแล้ว บันทึกรายจ่ายทันที
+      const auto = saved.autoPay || methodById.get(saved.paymentMethodId ?? '')?.kind === 'card';
+      if (auto && saved.nextDueDate <= today) void runAutoPay().then(loadRecurring);
       return true;
     } catch (error: unknown) {
       notifySaveFailed(error);
@@ -587,6 +588,8 @@ export default function RecurringPage() {
                 : '';
             const method =
               !isDebt && row.item.paymentMethodId ? methodById.get(row.item.paymentMethodId) : undefined;
+            // รายการบัตรเครดิตเข้าบิลเองเมื่อถึงกำหนด ไม่มีการกดจ่าย
+            const onCard = method?.kind === 'card';
             const lastPaid = rowLastPaid(row);
             const due = paid && lastPaid ? lastPaid : row.due;
             return (
@@ -609,14 +612,14 @@ export default function RecurringPage() {
                             {t('ภาระหนี้', 'Debt')}
                           </Chip>
                         )}
-                        {!isDebt && row.item.autoPay && (
+                        {!isDebt && (row.item.autoPay || onCard) && (
                           <Chip size="sm" variant="flat" className="h-5 text-xs">
                             {t('ตัดอัตโนมัติ', 'Auto-pay')}
                           </Chip>
                         )}
                         {paid && (
                           <Chip size="sm" color="success" variant="flat" className="h-5 text-xs">
-                            {t('จ่ายแล้ว', 'Paid')}
+                            {onCard ? t('เข้าบิลบัตรแล้ว', 'Added to card bill') : t('จ่ายแล้ว', 'Paid')}
                           </Chip>
                         )}
                       </span>
@@ -630,7 +633,7 @@ export default function RecurringPage() {
                   <div className="flex flex-col gap-2 border-t border-border pt-3 text-xs">
                     {method && (
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-muted">{!isDebt && row.item.autoPay ? t('ตัดจาก', 'Charged to') : t('จ่ายด้วย', 'Pay with')}</span>
+                        <span className="text-muted">{!isDebt && (row.item.autoPay || onCard) ? t('ตัดจาก', 'Charged to') : t('จ่ายด้วย', 'Pay with')}</span>
                         <span className="flex min-w-0 items-center gap-2 text-right">
                           {method.bankCode && <ProviderBadge code={method.bankCode} />}
                           <span className="min-w-0">
@@ -653,19 +656,25 @@ export default function RecurringPage() {
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={(event) => event.stopPropagation()}
                     >
-                      <Checkbox
-                        size="sm"
-                        radius="full"
-                        color="success"
-                        lineThrough
-                        // จ่ายแล้ว หรือเดือนอนาคต (เทา) -> ปิดการใช้งาน, ยังไม่จ่าย: กดแล้วบันทึกทันที
-                        isSelected={paid}
-                        isDisabled={paid || locked || paying !== null}
-                        onValueChange={() => void payRow(row)}
-                        classNames={{ label: 'text-xs text-ink' }}
-                      >
-                        {paid ? t('จ่ายแล้ว', 'Paid') : t('ชำระแล้ว', 'Mark paid')}
-                      </Checkbox>
+                      {onCard ? (
+                        <Link href="/transactions/card-upcoming" className="flex min-h-11 items-center text-xs text-muted">
+                          {paid ? t('ดูบิลบัตร', 'View card bill') : t('เข้าบิลบัตรอัตโนมัติเมื่อถึงกำหนด', 'Added to the card bill when due')}
+                        </Link>
+                      ) : (
+                        <Checkbox
+                          size="sm"
+                          radius="full"
+                          color="success"
+                          lineThrough
+                          // จ่ายแล้ว หรือเดือนอนาคต (เทา) -> ปิดการใช้งาน, ยังไม่จ่าย: กดแล้วบันทึกทันที
+                          isSelected={paid}
+                          isDisabled={paid || locked || paying !== null}
+                          onValueChange={() => void payRow(row)}
+                          classNames={{ label: 'text-xs text-ink' }}
+                        >
+                          {paid ? t('จ่ายแล้ว', 'Paid') : t('ชำระแล้ว', 'Mark paid')}
+                        </Checkbox>
+                      )}
                       {isDebt && (
                         <Link href="/transactions/debts" className="flex min-h-11 items-center text-xs text-muted">
                           {t('จัดการในหนี้', 'Manage in Debts')}

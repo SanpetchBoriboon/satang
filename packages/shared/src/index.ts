@@ -169,6 +169,13 @@ export const LEGACY_SUBCATEGORIES: Category[] = CategorySchema.array().parse([
 ]);
 
 /** หมวดเริ่มต้นของบัญชีใหม่ — หมวดหลักเท่านั้น ผู้ใช้เพิ่มหมวดย่อยเอง */
+/** หมวดปลายทางของรายการเมื่อหมวดหลักถูกลบ */
+export const FALLBACK_CATEGORY = { expense: 'อื่น ๆ', income: 'รายได้อื่น' } as const;
+/** ระบบอ้างหมวดเหล่านี้ด้วยชื่อ จึงเปลี่ยนชื่อหรือลบไม่ได้ */
+export const SYSTEM_CATEGORY_NAMES: readonly string[] = [
+  'ผ่อนชำระ', 'สมาชิกรายเดือน', 'ลงทุน', ...Object.values(FALLBACK_CATEGORY),
+];
+
 export const DEFAULT_CATEGORIES: Category[] = CategorySchema.array().parse([
   { id: 'c-food', name: 'อาหาร', kind: 'expense' },
   { id: 'c-transport', name: 'เดินทาง', kind: 'expense' },
@@ -574,8 +581,8 @@ export function cardBills<T extends Transaction>(
           for (let offset = 0; ; offset += step) {
             const date = addCalendarMonths(item.nextDueDate, offset);
             if (date >= horizon) break;
-            // งวดค้างที่ต้องกดจ่ายเองจะถูกบันทึกอย่างเร็วที่สุดวันนี้
-            const billingDate = nextCardBillingDate(!item.autoPay && date < today ? today : date, dueDay);
+            // งวดของบัตรถูกบันทึกลงวันครบกำหนดเสมอ แม้บันทึกช้า
+            const billingDate = nextCardBillingDate(date, dueDay);
             projected.push({ id: item.id, name: item.name, date, billingDate, amountSatang: item.amountSatang });
           }
         }

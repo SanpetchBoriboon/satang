@@ -95,7 +95,9 @@ export class RecurringItemService implements OnModuleInit {
   }
 
   /** วิธีจ่ายที่จะติดไปกับรายการ */
-  private async paidWith(userId: string, paymentMethodId: string | undefined, session: ClientSession | null) {
+  private async paidWith(
+    userId: string, paymentMethodId: string | undefined, session: ClientSession | null,
+  ): Promise<Partial<ReturnType<typeof paymentOf>>> {
     if (!paymentMethodId) return {};
     const method = await this.methods.findOne({ userId, id: paymentMethodId }).session(session);
     return method ? paymentOf(method) : {};
@@ -122,14 +124,15 @@ export class RecurringItemService implements OnModuleInit {
         const { subcategory } = item;
         await this.categories.validateExpense(userId, { category, subcategory }, session);
         const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
-        // Auto-pay is charged on the due date no matter when it gets recorded, which also picks the card cycle.
-        const paidAt = item.autoPay && dueDate < today ? dueDate : today;
+        const paidWith = await this.paidWith(userId, item.paymentMethodId, session);
+        // Auto-pay and credit cards are charged on the due date no matter when recorded, which also picks the card cycle.
+        const paidAt = (item.autoPay || paidWith.paymentKind === 'card') && dueDate < today ? dueDate : today;
         const transactionId = randomUUID();
         record.set({ lastPaidDate: dueDate, nextDueDate: addCalendarMonths(dueDate, item.cycle === 'yearly' ? 12 : 1) });
         await record.save({ session });
         const transaction = new this.transactions({
           userId, id: transactionId, name: item.name, category, subcategory, date: paidAt,
-          amountSatang: -item.amountSatang, sourceKind: 'payment', ...await this.paidWith(userId, item.paymentMethodId, session),
+          amountSatang: -item.amountSatang, sourceKind: 'payment', ...paidWith,
         });
         await transaction.save({ session });
         const payment = new this.payments({

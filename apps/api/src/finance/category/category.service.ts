@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { CategorySchema } from '@expense-planner/shared';
+import { CategorySchema, FALLBACK_CATEGORY, SYSTEM_CATEGORY_NAMES } from '@expense-planner/shared';
 import type { Budget, BudgetCycle, Category, Debt, RecurringItem, Transaction } from '@expense-planner/shared';
 import { randomUUID } from 'node:crypto';
 import { Model, type ClientSession } from 'mongoose';
@@ -49,6 +49,48 @@ export class CategoryService implements OnModuleInit {
     return Boolean(await this.debtModel.exists({ userId, $or: [{ category: name }, { subcategory: name }] }).session(session));
   }
 
+  /** รายการ รายจ่ายประจำ และหนี้ เก็บชื่อหมวดเป็นข้อความ */
+  private get namedRecords() {
+    return [this.transactionModel, this.recurringModel, this.debtModel] as unknown as Model<Owned<{ category?: string; subcategory?: string }>>[];
+  }
+
+  /** ทีละเอกสารเพราะ schema การเงินบังคับ save() เพื่อ validate; save ยังขยับ __v ให้ฟอร์มที่เปิดค้างไว้ต้องโหลดใหม่ */
+  private async rewrite<T>(model: Model<T>, filter: object, changes: object, session: ClientSession) {
+    for (const record of await model.find(filter).session(session)) {
+      record.set(changes);
+      await record.save({ session });
+    }
+  }
+
+  private async renameReferences(userId: string, from: string, to: string, session: ClientSession) {
+    await this.rewrite(this.categoryModel, { userId, parent: from }, { parent: to }, session);
+    for (const model of this.namedRecords) {
+      await this.rewrite(model, { userId, category: from }, { category: to }, session);
+      await this.rewrite(model, { userId, subcategory: from }, { subcategory: to }, session);
+    }
+    // No category is called `to` yet, so any budget still using it is left over from a deleted one.
+    await this.budgetModel.deleteMany({ userId, category: to }, { session });
+    await this.rewrite(this.budgetModel, { userId, category: from }, { category: to }, session);
+  }
+
+  /** หมวดย่อย: รายการยังอยู่ใต้หมวดหลักเดิม / หมวดหลัก: ย้ายไปหมวด "อื่น ๆ" */
+  private async releaseReferences(userId: string, record: Category, session: ClientSession) {
+    if (record.parent) {
+      for (const model of this.namedRecords) {
+        await this.rewrite(model, { userId, subcategory: record.name }, { subcategory: undefined }, session);
+      }
+      return;
+    }
+    const fallback = FALLBACK_CATEGORY[record.kind];
+    for (const model of this.namedRecords) {
+      if (!(await model.exists({ userId, category: record.name }).session(session))) continue;
+      if (!(await this.categoryModel.exists({ userId, name: fallback }).session(session))) {
+        await new this.categoryModel({ id: randomUUID(), userId, name: fallback, kind: record.kind }).save({ session });
+      }
+      await this.rewrite(model, { userId, category: record.name }, { category: fallback, subcategory: undefined }, session);
+    }
+  }
+
   async categories(userId: string, withVersion: unknown) {
     const versioned = versionedView(withVersion);
     const records = await this.categoryModel.find({ userId }).sort({ createdAt: 1, _id: 1 });
@@ -89,15 +131,19 @@ export class CategoryService implements OnModuleInit {
         if (!record) throw new NotFoundException();
         if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
         if (record.name !== data.name || record.kind !== data.kind || record.parent !== data.parent) {
-          if (await this.categoryIsReferenced(userId, record.name, session)) {
+          if (SYSTEM_CATEGORY_NAMES.includes(record.name)) throw new ConflictException('System category cannot be changed');
+          // A rename follows its records; moving to another kind or parent would change what they mean.
+          if ((record.kind !== data.kind || record.parent !== data.parent) && await this.categoryIsReferenced(userId, record.name, session)) {
             throw new ConflictException('Category is in use');
           }
           if (data.parent) {
             const parent = await this.findCategory(userId, data.parent, data.kind, undefined, session);
             if (parent.id === id) throw new BadRequestException('A category cannot be its own parent');
           }
+          const previousName = record.name;
           record.set({ name: data.name, kind: data.kind, parent: data.parent });
           await record.save({ session });
+          if (previousName !== record.name) await this.renameReferences(userId, previousName, record.name, session);
         }
         return { data: CategorySchema.parse(record.toObject()), version: record.__v };
       });
@@ -115,9 +161,13 @@ export class CategoryService implements OnModuleInit {
         const record = await this.categoryModel.findOne({ userId, id }).session(session);
         if (!record) throw new NotFoundException();
         if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
-        if (await this.categoryIsReferenced(userId, record.name, session)) {
-          throw new ConflictException('Category is in use');
-        }
+        if (SYSTEM_CATEGORY_NAMES.includes(record.name)) throw new ConflictException('System category cannot be changed');
+        const subs = await this.categoryModel.find({ userId, parent: record.name }).session(session);
+        for (const sub of subs) await this.releaseReferences(userId, sub, session);
+        await this.releaseReferences(userId, record, session);
+        const names = [record.name, ...subs.map((sub) => sub.name)];
+        await this.budgetModel.deleteMany({ userId, category: { $in: names } }, { session });
+        await this.categoryModel.deleteMany({ userId, parent: record.name }, { session });
         const result = await this.categoryModel.deleteOne({ userId, id, __v: version }).session(session);
         if (result.deletedCount !== 1) throw new ConflictException('Record changed; reload and try again');
         return { ok: true };
