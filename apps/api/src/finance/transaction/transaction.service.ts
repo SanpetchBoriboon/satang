@@ -1,12 +1,12 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { paymentOf, TransactionSchema } from '@expense-planner/shared';
+import { IsoDateSchema, paymentOf, TransactionSchema } from '@expense-planner/shared';
 import type { PaymentMethod, Transaction } from '@expense-planner/shared';
 import { randomUUID } from 'node:crypto';
 import { Model, Types, type ClientSession, type HydratedDocument } from 'mongoose';
 import { CategoryService } from '../category/category.service';
 import { FinanceWriteService } from '../common/finance-write.service';
-import { expectedVersion, handleWriteError, parseInput, versionedView, type Owned } from '../common/finance-utils';
+import { assertObjectFields, expectedVersion, handleWriteError, parseInput, versionedView, type Owned } from '../common/finance-utils';
 
 type OwnedTransaction = Owned<Transaction> & { sourceKind?: 'manual' | 'payment' | 'investment' };
 
@@ -99,6 +99,65 @@ export class TransactionService implements OnModuleInit {
     }
   }
 
+  /** ชำระบิลบัตร: ทำเครื่องหมายรายการเดิม ไม่สร้างรายจ่ายใหม่ ยอดจึงไม่ซ้ำ */
+  async payCardCharges(userId: string, body: unknown) {
+    assertObjectFields(body, ['items', 'paidDate']);
+    const { items, paidDate } = body as { items?: unknown; paidDate?: unknown };
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
+    if (typeof paidDate !== 'string' || !IsoDateSchema.safeParse(paidDate).success || paidDate > today) {
+      throw new BadRequestException('Invalid payment date');
+    }
+    // ponytail: capped at 500 per payment to stay under the body limit -> pay in batches
+    if (!Array.isArray(items) || items.length === 0 || items.length > 500) throw new BadRequestException('Invalid card charges');
+    const versions = new Map<string, number>();
+    for (const item of items) {
+      assertObjectFields(item, ['id', 'version']);
+      const { id, version } = item as { id?: unknown; version?: unknown };
+      if (typeof id !== 'string' || !Number.isSafeInteger(version) || versions.has(id)) {
+        throw new BadRequestException('Invalid card charges');
+      }
+      versions.set(id, version as number);
+    }
+    this.writes.requireTransactions('Card payments');
+    const cardPaymentId = randomUUID();
+    try {
+      return await this.writes.run(userId, async (session) => {
+        const records = await this.transactionModel.find({ userId, id: { $in: [...versions.keys()] } }).session(session);
+        if (records.length !== versions.size) throw new NotFoundException();
+        for (const record of records) {
+          if (record.__v !== versions.get(record.id as string)) throw new ConflictException('Record changed; reload and try again');
+          if (record.cardPaidDate) throw new ConflictException('Card charge is already paid');
+          if (record.paymentKind !== 'card' || record.paymentMethodId !== records[0].paymentMethodId) {
+            throw new BadRequestException('Invalid card charges');
+          }
+          if (paidDate < record.date) throw new BadRequestException('Invalid payment date');
+          record.set({ cardPaidDate: paidDate, cardPaymentId });
+          await record.save({ session });
+        }
+        return { cardPaymentId };
+      });
+    } catch (error) {
+      return handleWriteError(error);
+    }
+  }
+
+  async cancelCardPayment(userId: string, cardPaymentId: string) {
+    this.writes.requireTransactions('Card payments');
+    try {
+      return await this.writes.run(userId, async (session) => {
+        const records = await this.transactionModel.find({ userId, cardPaymentId }).session(session);
+        if (records.length === 0) throw new NotFoundException();
+        for (const record of records) {
+          record.set({ cardPaidDate: undefined, cardPaymentId: undefined });
+          await record.save({ session });
+        }
+        return { ok: true };
+      });
+    } catch (error) {
+      return handleWriteError(error);
+    }
+  }
+
   async transaction(userId: string, id: string) {
     const record = await this.transactionModel.findOne({ userId, id });
     if (!record) throw new NotFoundException();
@@ -118,6 +177,10 @@ export class TransactionService implements OnModuleInit {
         const current = TransactionSchema.parse(record.toObject());
         if (!editable && (data.name !== current.name || data.date !== current.date || data.amountSatang !== current.amountSatang)) {
           throw new ConflictException('Only manual transactions can be changed here');
+        }
+        if (current.cardPaidDate && (data.name !== current.name || data.date !== current.date || data.amountSatang !== current.amountSatang
+          || data.paymentKind !== current.paymentKind || data.bankCode !== current.bankCode || data.paymentMethodId !== current.paymentMethodId)) {
+          throw new ConflictException('Card charge is already paid');
         }
         await this.validateTransactionCategory(userId, data, session);
         // An unchanged link may point at a method that has since been edited or deleted.
@@ -147,6 +210,7 @@ export class TransactionService implements OnModuleInit {
         if (!isEditable(record)) {
           throw new ConflictException('Only manual transactions can be changed here');
         }
+        if (record.cardPaidDate) throw new ConflictException('Card charge is already paid');
         const result = await this.transactionModel.deleteOne({ userId, id, __v: version }).session(session);
         if (result.deletedCount !== 1) throw new ConflictException('Record changed; reload and try again');
         return { ok: true };

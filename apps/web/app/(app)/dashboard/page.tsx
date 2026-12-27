@@ -3,22 +3,23 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Button, Card, CardBody, CardFooter, CardHeader, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@heroui/react';
-import { budgetPeriodForSchedule, formatTHB, summarizeMonthlyExpenses, summarizePeriodBudgets } from '@expense-planner/shared';
+import { budgetPeriodForSchedule, cashTransactions, formatTHB, summarizeMonthlyExpenses, summarizePeriodBudgets } from '@expense-planner/shared';
 import type { Budget, BudgetCycle, Category, Debt, PaymentMethod, PaymentRecord, RecurringItem, Transaction } from '@expense-planner/shared';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { AddTransactionSheet } from '@/components/add-transaction-sheet';
+import { cardPaymentLabel, CardPaymentSheet } from '@/components/card-payment';
 import { DuePayments } from '@/components/due-payments';
 import { PaymentHistory } from '@/components/payment-history';
 import { DASHBOARD_LIST_LIMIT, dueItems } from '@/lib/dashboard-lists';
 import { formatFullDate, formatPeriod, todayISO } from '@/lib/date';
-import { maskDetail, paymentSuffix } from '@/lib/finance';
+import { groupCardPayments, maskDetail, paymentSuffix, type CardPaymentGroup } from '@/lib/finance';
 import { createTransaction, fetchBudgetCycle, fetchBudgets, fetchCategories, fetchDebts, fetchPaymentMethods, fetchPayments, fetchRecurring, fetchTransactionRows, type TransactionRow } from '@/lib/finance-api';
 import { displayName, locale, t } from '@/i18n';
 import { messages } from '@/i18n/messages';
 
 const CARD = 'rounded-[1.5rem] border border-border bg-surface shadow-[0_8px_30px_-20px_rgba(39,56,43,0.2)]';
 const CHART_COLORS = ['#719473', '#bd987e', '#7696ad', '#bb808b', '#c4a754', '#8e88a4'];
-const BAND = 'bg-primary/20 px-5 py-3';
+const BAND = 'card-heading px-5 py-3';
 const ROW = 'flex min-h-11 w-full items-center justify-between gap-3 px-5 py-3 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10';
 
 /** `YYYY-MM` -> "ธันวาคม 2569" */
@@ -30,6 +31,7 @@ function formatMonth(key: string) {
 export default function DashboardPage() {
   const [items, setItems] = useState<TransactionRow[]>([]);
   const [selectedTransaction, setSelectedTransaction] = useState<TransactionRow | null>(null);
+  const [openPayment, setOpenPayment] = useState<CardPaymentGroup<TransactionRow> | null>(null);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [debts, setDebts] = useState<Debt[]>([]);
   const [recurring, setRecurring] = useState<RecurringItem[]>([]);
@@ -116,11 +118,14 @@ export default function DashboardPage() {
     ]).finally(() => setIsLoading(false));
   }, [today]); // reload at midnight: a new budget period may have started
 
-  const income = items.reduce((sum, tx) => (tx.amountSatang > 0 ? sum + tx.amountSatang : sum), 0);
-  const expense = items.reduce((sum, tx) => (tx.amountSatang < 0 ? sum + Math.abs(tx.amountSatang) : sum), 0);
-  const monthlyExpenses = summarizeMonthlyExpenses(items, today.slice(0, 7));
+  // บัตรเครดิตนับเป็นรายจ่ายเมื่อชำระแล้ว ในวันที่ชำระ
+  const ledger = cashTransactions(items).sort((a, b) => b.date.localeCompare(a.date));
+  const entries = groupCardPayments(ledger, items);
+  const income = ledger.reduce((sum, tx) => (tx.amountSatang > 0 ? sum + tx.amountSatang : sum), 0);
+  const expense = ledger.reduce((sum, tx) => (tx.amountSatang < 0 ? sum + Math.abs(tx.amountSatang) : sum), 0);
+  const monthlyExpenses = summarizeMonthlyExpenses(ledger, today.slice(0, 7));
   const budgetPeriod = budgetPeriodForSchedule(today, budgetCycle);
-  const periodBudgets = summarizePeriodBudgets(categories, budgets, items, budgetPeriod);
+  const periodBudgets = summarizePeriodBudgets(categories, budgets, ledger, budgetPeriod);
   const selectedMethod = methods.find((method) => method.id === selectedTransaction?.paymentMethodId);
   const selectedPayment = selectedTransaction && [
     selectedMethod && displayName(selectedMethod.name),
@@ -152,7 +157,7 @@ export default function DashboardPage() {
     try {
       const created = await createTransaction(tx);
       setItems((current) => [{ ...created, version: 0, editable: true }, ...current].sort((a, b) => b.date.localeCompare(a.date)));
-      notifySaved(messages.transaction.added, `${created.name} ${formatTHB(created.amountSatang)}`);
+      notifySaved(created.paymentKind === 'card' ? t('บันทึกแล้ว ดูได้ที่ "รายจ่ายที่จะถึง"', 'Saved. See it under Upcoming expenses') : messages.transaction.added, `${created.name} ${formatTHB(created.amountSatang)}`);
       return true;
     } catch (error: unknown) {
       notifySaveFailed(error);
@@ -175,7 +180,7 @@ export default function DashboardPage() {
       </header>
 
       {transactionsError && <p role="alert" className="text-sm text-danger">{messages.dashboard.loadTransactionsFailed}</p>}
-      <section aria-label={messages.dashboard.summary} className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4">
+      <section aria-label={messages.dashboard.summary} className="amount-cards grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4">
         <Card shadow="none" className="col-span-2 rounded-[1.5rem] bg-[#365d42] text-white shadow-[0_12px_30px_-16px_rgba(39,78,49,0.65)] lg:col-span-1">
           <CardBody className="min-h-32 justify-between gap-4 p-5 sm:p-6">
             <span className="text-sm font-medium text-white/85">{messages.dashboard.transactionBalance}</span>
@@ -323,7 +328,7 @@ export default function DashboardPage() {
               const percentage = !limitSatang
                 ? (spentSatang > 0 && limitSatang === 0 ? 100 : 0)
                 : Math.min(100, (spentSatang / limitSatang) * 100);
-              const names = items.filter((item) => item.category === category && item.amountSatang < 0 &&
+              const names = ledger.filter((item) => item.category === category && item.amountSatang < 0 &&
                 item.date >= budgetPeriod.startDate && item.date < budgetPeriod.endDateExclusive);
               return (
                 <details key={category} className="group">
@@ -377,9 +382,14 @@ export default function DashboardPage() {
               <p role="status" className="px-5 py-3 text-sm text-muted">{messages.dashboard.transactionsLoading}</p>
             ) : transactionsError ? (
               <p role="alert" className="px-5 py-3 text-sm text-danger">{messages.dashboard.transactionsFailed}</p>
-            ) : items.length === 0 ? (
+            ) : entries.length === 0 ? (
               <p className="px-5 py-3 text-sm text-muted">{messages.dashboard.noTransactions}</p>
-            ) : items.slice(0, DASHBOARD_LIST_LIMIT).map((item) => (
+            ) : entries.slice(0, DASHBOARD_LIST_LIMIT).map((item) => 'items' in item ? (
+              <button key={item.id} type="button" onClick={() => setOpenPayment(item)} className={ROW}>
+                <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{cardPaymentLabel(item, methods)}</span>
+                <span className="shrink-0 whitespace-nowrap tabular-nums text-rose-600 dark:text-rose-400">{formatTHB(item.totalSatang)}</span>
+              </button>
+            ) : (
               <button key={item.id} type="button" onClick={() => setSelectedTransaction(item)} className={ROW}>
                 <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{item.name}</span>
                 <span
@@ -394,7 +404,7 @@ export default function DashboardPage() {
               </button>
             ))}
           </CardBody>
-          {!isLoading && !transactionsError && items.length > DASHBOARD_LIST_LIMIT && (
+          {!isLoading && !transactionsError && entries.length > DASHBOARD_LIST_LIMIT && (
             <CardFooter className="border-t border-border px-5 py-0">
               <Link href="/transactions/list" className="flex min-h-11 items-center gap-2 text-sm font-semibold text-[#496c4d] hover:underline dark:text-[#b6d2b6]">
                 {t('ไปหน้ารายการ', 'Go to transactions')} <span aria-hidden="true">→</span>
@@ -482,6 +492,7 @@ export default function DashboardPage() {
           </ModalFooter>
         </ModalContent>
       </Modal>
+      <CardPaymentSheet payment={openPayment} methods={methods} onClose={() => setOpenPayment(null)} onChanged={() => void loadTransactions()} />
     </div>
   );
 }

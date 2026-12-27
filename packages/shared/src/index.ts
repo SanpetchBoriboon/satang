@@ -116,7 +116,7 @@ export function subBudgetCap(
 
 const SatangSchema = z.number().int().safe().nonnegative();
 const PositiveSatangSchema = SatangSchema.positive();
-const IsoDateSchema = z
+export const IsoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((date) => {
@@ -200,6 +200,7 @@ export const PaymentMethodSchema = z
     /** บัตรเครดิต: วันตัดยอดและวันเรียกเก็บ (เกินจำนวนวันของเดือน = วันสุดท้ายของเดือน) */
     statementDay: z.number().int().min(1).max(31).optional(),
     dueDay: z.number().int().min(1).max(31).optional(),
+    paymentDeadlineDay: z.number().int().min(1).max(31).optional(),
   })
   .superRefine((method, context) => {
     const hasStatementDay = method.statementDay !== undefined;
@@ -208,6 +209,13 @@ export const PaymentMethodSchema = z
         code: z.ZodIssueCode.custom,
         message: 'วันตัดยอดและวันเรียกเก็บต้องระบุคู่กัน และใช้กับบัตรเครดิตเท่านั้น',
         path: ['statementDay'],
+      });
+    }
+    if (method.paymentDeadlineDay !== undefined && (!hasStatementDay || method.dueDay === undefined || method.kind !== 'card')) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'วันชำระได้ถึงต้องใช้กับบัตรที่ระบุวันตัดยอดและวันเรียกเก็บ',
+        path: ['paymentDeadlineDay'],
       });
     }
     if (['card', 'account', 'paylater'].includes(method.kind) && !method.bankCode) {
@@ -264,6 +272,15 @@ export const TransactionSchema = z
     bankCode: z.string().refine((code) => THAI_BANKS.some((bank) => bank.code === code)).optional(),
     /** วิธีจ่ายที่บันทึกไว้ในโปรไฟล์ บัตรเครดิตใช้คิดยอดรอบบิล */
     paymentMethodId: z.string().min(1).optional(),
+    /** วันที่ชำระบิลบัตรของรายการนี้ — ระบบกำหนดเมื่อกดชำระ */
+    cardPaidDate: IsoDateSchema.optional(),
+    /** รายการที่ชำระพร้อมกันใช้รหัสเดียวกัน */
+    cardPaymentId: z.string().min(1).optional(),
+  })
+  .refine((transaction) => (transaction.cardPaidDate === undefined) === (transaction.cardPaymentId === undefined)
+    && (transaction.cardPaidDate === undefined || transaction.paymentKind === 'card'), {
+    message: 'ข้อมูลการชำระบัตรไม่ถูกต้อง',
+    path: ['cardPaidDate'],
   })
   .refine((transaction) => !transaction.bankCode || transaction.paymentKind === 'transfer' || transaction.paymentKind === 'card', {
     message: 'ระบุธนาคารได้เฉพาะการโอนหรือบัตรเครดิต',
@@ -459,6 +476,26 @@ function monthDay(month: string, offset: number, day: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** วันเรียกเก็บแรกหลังวันที่ซื้อ โดยเดือนสั้นใช้วันสุดท้ายของเดือน */
+export function nextCardBillingDate(date: string, billingDay: number): string {
+  if (!IsoDateSchema.safeParse(date).success || !Number.isInteger(billingDay) || billingDay < 1 || billingDay > 31) {
+    throw new RangeError('Invalid card billing date');
+  }
+  const month = date.slice(0, 7);
+  const current = monthDay(month, 0, billingDay);
+  const result = current > date ? current : monthDay(month, 1, billingDay);
+  if (!IsoDateSchema.safeParse(result).success) throw new RangeError('Card billing date out of range');
+  return result;
+}
+
+/** วันชำระได้ถึงคือวันแรกไม่ก่อนวันเรียกเก็บ ถ้าไม่ได้ตั้งใช้วันเรียกเก็บ */
+function cardDueDate(billingDate: string, deadlineDay?: number) {
+  if (deadlineDay === undefined) return billingDate;
+  const month = billingDate.slice(0, 7);
+  const sameMonth = monthDay(month, 0, deadlineDay);
+  return sameMonth >= billingDate ? sameMonth : monthDay(month, 1, deadlineDay);
+}
+
 /** ข้อมูลการจ่ายที่รายการได้จากวิธีจ่ายในโปรไฟล์ */
 export function paymentOf({ id, kind, bankCode }: PaymentMethod) {
   const paymentKind = kind === 'account' || kind === 'transfer' ? 'transfer' as const : kind;
@@ -470,44 +507,84 @@ export function paymentOf({ id, kind, bankCode }: PaymentMethod) {
   };
 }
 
-export interface CardBill {
-  method: PaymentMethod;
-  closingDate: string;
-  dueDate: string;
+/** รายการที่นับเป็นเงินออกจริง: บัตรเครดิตนับเมื่อชำระแล้ว โดยใช้วันที่ชำระ */
+export function cashTransactions<T extends Transaction>(transactions: T[]): T[] {
+  return transactions.flatMap((item) => {
+    if (item.paymentKind !== 'card') return [item];
+    return item.cardPaidDate ? [{ ...item, date: item.cardPaidDate }] : [];
+  });
+}
+
+export interface CardBill<T extends Transaction = Transaction> {
+  /** ไม่มีวันเรียกเก็บ = บัตรยังไม่ได้ตั้งวัน แต่ยังชำระได้ */
+  billingDate?: string;
+  dueDate?: string;
+  items: T[];
+  totalSatang: number;
+}
+
+/** งวดประจำที่คาดว่าจะเกิด ยังไม่ใช่รายการจริงจึงชำระไม่ได้ */
+export interface ProjectedCardCharge {
+  id: string;
+  name: string;
+  date: string;
+  billingDate: string;
   amountSatang: number;
 }
 
+export interface CardStatus<T extends Transaction = Transaction> {
+  method: PaymentMethod;
+  bills: CardBill<T>[];
+  projected: ProjectedCardCharge[];
+}
+
 /**
- * ยอดบัตรเครดิตที่จะถูกเรียกเก็บตั้งแต่วันนี้ถึงสิ้นเดือน — รอบบิลรวมวันตัดยอด,
- * วันเรียกเก็บคือ `dueDay` แรกหลังวันตัดยอด
- * ponytail: ไม่ได้เก็บว่าจ่ายบิลแล้ว จึงไม่มีสถานะค้างชำระ -> เก็บการชำระรอบบิลแล้วค่อยแสดงยอดค้าง
+ * บิลบัตรที่ยังไม่ชำระ จัดตามวันเรียกเก็บแรกหลังวันซื้อ พร้อมงวดประจำที่จะเข้าบิลถัดไป
+ * ไม่เดาบัตรให้รายการที่ระบุบัตรไม่ได้
  */
-export function cardBillsDue(methods: PaymentMethod[], transactions: Transaction[], today: string): CardBill[] {
-  const month = today.slice(0, 7);
+export function cardBills<T extends Transaction>(
+  methods: PaymentMethod[], transactions: T[], recurring: RecurringItem[], today: string,
+): { cards: CardStatus<T>[]; unassigned: T[] } {
+  if (!IsoDateSchema.safeParse(today).success) throw new RangeError('Invalid card bill date');
   const cards = methods.filter((method) => method.kind === 'card');
   const cardIds = new Set(cards.map((card) => card.id));
-  return cards.flatMap((method) => {
-    const { statementDay, dueDay } = method;
-    if (statementDay === undefined || dueDay === undefined) return [];
-    // รายการที่ไม่ได้ผูกบัตร (หรือบัตรถูกลบ) นับให้เมื่อธนาคารนั้นมีบัตรใบเดียว
-    const onlyCardOfBank = cards.filter((card) => card.bankCode === method.bankCode).length === 1;
-    const charges = transactions.filter((item) => item.paymentKind === 'card' && (
-      item.paymentMethodId && cardIds.has(item.paymentMethodId)
-        ? item.paymentMethodId === method.id
-        : onlyCardOfBank && item.bankCode === method.bankCode
-    ));
-    return [-1, 0].flatMap((offset) => {
-      const closingDate = monthDay(month, offset, statementDay);
-      const sameMonth = monthDay(month, offset, dueDay);
-      const dueDate = sameMonth > closingDate ? sameMonth : monthDay(month, offset + 1, dueDay);
-      if (dueDate < today || dueDate.slice(0, 7) !== month) return [];
-      const previousClosing = monthDay(month, offset - 1, statementDay);
-      const amountSatang = summarizeExpenses(
-        charges.filter((item) => item.date > previousClosing && item.date <= closingDate),
-      ).totalSatang;
-      return amountSatang === 0 ? [] : [{ method, closingDate, dueDate, amountSatang }];
-    });
-  });
+  const unpaid = transactions
+    .filter((item) => item.paymentKind === 'card' && !item.cardPaidDate)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+  return {
+    cards: cards.map((method) => {
+      const { dueDay } = method;
+      const byBilling = new Map<string | undefined, T[]>();
+      for (const item of unpaid.filter((charge) => charge.paymentMethodId === method.id)) {
+        const billingDate = dueDay === undefined ? undefined : nextCardBillingDate(item.date, dueDay);
+        byBilling.set(billingDate, [...(byBilling.get(billingDate) ?? []), item]);
+      }
+      const bills = [...byBilling].map(([billingDate, items]) => ({
+        billingDate,
+        dueDate: billingDate && cardDueDate(billingDate, method.paymentDeadlineDay),
+        items,
+        totalSatang: summarizeExpenses(items).totalSatang,
+      }));
+
+      const projected: ProjectedCardCharge[] = [];
+      if (dueDay !== undefined) {
+        const horizon = nextCardBillingDate(today, dueDay);
+        for (const item of recurring.filter((entry) => entry.paymentMethodId === method.id)) {
+          const step = item.cycle === 'yearly' ? 12 : 1;
+          for (let offset = 0; ; offset += step) {
+            const date = addCalendarMonths(item.nextDueDate, offset);
+            if (date >= horizon) break;
+            // งวดค้างที่ต้องกดจ่ายเองจะถูกบันทึกอย่างเร็วที่สุดวันนี้
+            const billingDate = nextCardBillingDate(!item.autoPay && date < today ? today : date, dueDay);
+            projected.push({ id: item.id, name: item.name, date, billingDate, amountSatang: item.amountSatang });
+          }
+        }
+        projected.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name));
+      }
+      return { method, bills, projected };
+    }),
+    unassigned: unpaid.filter((item) => !item.paymentMethodId || !cardIds.has(item.paymentMethodId)),
+  };
 }
 
 export const InvestmentValuationSchema = z.object({

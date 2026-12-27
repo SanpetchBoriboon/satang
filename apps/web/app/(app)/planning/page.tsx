@@ -5,6 +5,7 @@ import { Button, Card, CardBody, Progress } from '@heroui/react';
 import Link from 'next/link';
 import {
   budgetPeriodForSchedule,
+  cashTransactions,
   formatTHB,
   parentBudgetLimit,
   subBudgetCap,
@@ -162,7 +163,7 @@ export default function PlanningPage() {
     Promise.all([fetchCategories(), fetchTransactions(), fetchBudgetCycle()])
       .then(([loadedCategories, loadedTransactions, loadedCycle]) => {
         setCategories(loadedCategories);
-        setTransactions(loadedTransactions);
+        setTransactions(cashTransactions(loadedTransactions));
         setCycle(loadedCycle);
       })
       .catch((error: unknown) => {

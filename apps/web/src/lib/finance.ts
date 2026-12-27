@@ -26,6 +26,29 @@ export function maskDetail(detail: string): string {
   return digits.length >= 4 ? `•••• ${digits.slice(-4).join('')}` : detail;
 }
 
+export const cardName = ({ name, detail }: PaymentMethod) => `${displayName(name)}${detail ? ` ${maskDetail(detail)}` : ''}`;
+
+/** รายการที่ชำระพร้อมกันของบัตรหนึ่งใบ */
+export interface CardPaymentGroup<T extends Transaction = Transaction> {
+  id: string;
+  date: string;
+  totalSatang: number;
+  items: T[];
+}
+
+/** ยุบรายการที่ชำระบัตรพร้อมกันเหลือแถวเดียว ยอดและรายการมาจากทั้งการชำระ (`all`) ไม่ใช่เฉพาะแถวที่ค้นเจอ */
+export function groupCardPayments<T extends Transaction>(rows: T[], all: T[]): (T | CardPaymentGroup<T>)[] {
+  const seen = new Set<string>();
+  return rows.flatMap((row): (T | CardPaymentGroup<T>)[] => {
+    const id = row.cardPaymentId;
+    if (!id) return [row];
+    if (seen.has(id)) return [];
+    seen.add(id);
+    const items = all.filter((item) => item.cardPaymentId === id);
+    return [{ id, date: row.date, totalSatang: items.reduce((sum, item) => sum + item.amountSatang, 0), items }];
+  });
+}
+
 /** ปิดเลขเต็มก่อนออกจากเบราว์เซอร์ และไม่ยอมส่งรหัสความปลอดภัยของบัตร */
 export function maskPaymentMethod<T extends PaymentMethod>(method: T): T {
   if ([method.name, method.detail ?? '', method.bankCode ?? ''].some((value) => /cvv|cvc|security code|รหัสหลังบัตร/i.test(value))) {

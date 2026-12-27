@@ -143,7 +143,8 @@ export default function PaymentMethodsPage() {
                       {method.detail && <span className="text-xs text-muted">{maskDetail(method.detail)}</span>}
                       {method.statementDay !== undefined && (
                         <span className="text-xs text-muted">
-                          {t(`ตัดยอดวันที่ ${method.statementDay} · เรียกเก็บวันที่ ${method.dueDay}`, `Statement day ${method.statementDay} · Due day ${method.dueDay}`)}
+                          {t(`ตัดยอดวันที่ ${method.statementDay} · เรียกเก็บวันที่ ${method.dueDay}`, `Statement day ${method.statementDay} · Billing day ${method.dueDay}`)}
+                          {method.paymentDeadlineDay !== undefined && t(` · ชำระได้ถึงวันที่ ${method.paymentDeadlineDay}`, ` · Pay by day ${method.paymentDeadlineDay}`)}
                         </span>
                       )}
                     </span>
@@ -194,6 +195,7 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
   const [bankCode, setBankCode] = useState(initial?.bankCode ?? THAI_BANKS[0].code);
   const [statementDay, setStatementDay] = useState(initial?.statementDay?.toString() ?? '');
   const [dueDay, setDueDay] = useState(initial?.dueDay?.toString() ?? '');
+  const [paymentDeadlineDay, setPaymentDeadlineDay] = useState(initial?.paymentDeadlineDay?.toString() ?? '');
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
   /** true = กำลังโชว์ขั้นยืนยันลบ */
@@ -205,8 +207,10 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
   const isDay = (value: string) => /^([1-9]|[12]\d|3[01])$/.test(value);
   const dayError = (value: string, other: string) =>
     (value || other) && !isDay(value) ? t('กรอกวันที่ 1–31', 'Enter a day from 1 to 31') : undefined;
-  const statementDayError = kind === 'card' ? dayError(statementDay, dueDay) : undefined;
-  const dueDayError = kind === 'card' ? dayError(dueDay, statementDay) : undefined;
+  const statementDayError = kind === 'card' ? dayError(statementDay, dueDay || paymentDeadlineDay) : undefined;
+  const dueDayError = kind === 'card' ? dayError(dueDay, statementDay || paymentDeadlineDay) : undefined;
+  const paymentDeadlineDayError = kind === 'card' && paymentDeadlineDay && !isDay(paymentDeadlineDay)
+    ? t('กรอกวันที่ 1–31', 'Enter a day from 1 to 31') : undefined;
   function close() {
     setConfirming(false);
     onClose();
@@ -215,7 +219,7 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitted(true);
-    if (statementDayError || dueDayError || saving) return;
+    if (statementDayError || dueDayError || paymentDeadlineDayError || saving) return;
 
     setSaving(true);
     const provider = providers.length > 0 ? bankCode : undefined;
@@ -227,6 +231,7 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
       bankCode: provider,
       statementDay: kind === 'card' && statementDay ? Number(statementDay) : undefined,
       dueDay: kind === 'card' && dueDay ? Number(dueDay) : undefined,
+      paymentDeadlineDay: kind === 'card' && paymentDeadlineDay ? Number(paymentDeadlineDay) : undefined,
     });
     setSaving(false);
     if (saved) close();
@@ -337,7 +342,7 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
             )}
 
             {kind === 'card' && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Input
                   label={t('ตัดยอดวันที่', 'Statement day')}
                   inputMode="numeric"
@@ -348,13 +353,24 @@ function MethodSheet({ isOpen, onClose, onSubmit, initial, onDelete }: SheetProp
                   errorMessage={submitted ? statementDayError : undefined}
                 />
                 <Input
-                  label={t('เรียกเก็บวันที่', 'Due day')}
+                  label={t('เรียกเก็บวันที่', 'Billing day')}
                   inputMode="numeric"
                   autoComplete="off"
                   value={dueDay}
                   onValueChange={setDueDay}
                   isInvalid={submitted && Boolean(dueDayError)}
                   errorMessage={submitted ? dueDayError : undefined}
+                />
+                <Input
+                  className="sm:col-span-2"
+                  label={t('ชำระได้ถึงวันที่', 'Pay by day')}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={paymentDeadlineDay}
+                  onValueChange={setPaymentDeadlineDay}
+                  description={t('ไม่บังคับ · ถ้าไม่ระบุจะใช้วันเรียกเก็บ', 'Optional · uses the billing day if unset')}
+                  isInvalid={submitted && Boolean(paymentDeadlineDayError)}
+                  errorMessage={submitted ? paymentDeadlineDayError : undefined}
                 />
               </div>
             )}

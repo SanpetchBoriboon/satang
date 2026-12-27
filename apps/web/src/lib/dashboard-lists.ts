@@ -1,9 +1,8 @@
-import { cardBillsDue } from '@expense-planner/shared';
+import { cardBills } from '@expense-planner/shared';
 import type { Debt, PaymentMethod, PaymentRecord, RecurringItem, Transaction } from '@expense-planner/shared';
-import { displayName } from '../i18n';
 import { messages } from '../i18n/messages';
 import { isDueByMonth } from './date';
-import { maskDetail } from './finance';
+import { cardName } from './finance';
 
 export const DASHBOARD_LIST_LIMIT = 5;
 
@@ -25,16 +24,21 @@ export function dueItems(
       amountSatang: item.amountSatang,
       href: `/transactions/recurring?month=${item.nextDueDate.slice(0, 7)}`,
     })),
-    ...cardBillsDue(methods, transactions, today).map((bill) => ({
-      id: `card:${bill.method.id}:${bill.closingDate}`,
-      name: messages.dashboard.cardBill(
-        `${displayName(bill.method.name)}${bill.method.detail ? ` ${maskDetail(bill.method.detail)}` : ''}`,
-      ),
-      due: bill.dueDate,
-      amountSatang: bill.amountSatang,
-      href: '/transactions/list',
-    })),
+    ...cardBills(methods, transactions, [], today).cards.flatMap(({ method, bills }) => bills.flatMap((bill) =>
+      bill.dueDate && isDueByMonth(bill.dueDate, today) ? [{
+        id: `card:${method.id}:${bill.billingDate}`,
+        name: messages.dashboard.cardBill(cardName(method)),
+        due: bill.dueDate,
+        amountSatang: bill.totalSatang,
+        href: '/transactions/card-upcoming',
+      }] : [])),
   ].sort((a, b) => a.due.localeCompare(b.due));
+}
+
+/** มีบิลบัตรที่เรียกเก็บแล้วและยังไม่ชำระ (รวมที่เลยกำหนด) */
+export function hasBilledCardDue(methods: PaymentMethod[], transactions: Transaction[], today: string) {
+  return cardBills(methods, transactions, [], today).cards.some(({ bills }) =>
+    bills.some((bill) => bill.billingDate !== undefined && bill.billingDate <= today));
 }
 
 export function groupPaymentsByMonth(payments: PaymentRecord[], limit = payments.length) {

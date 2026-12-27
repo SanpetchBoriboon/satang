@@ -2,14 +2,15 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Autocomplete, AutocompleteItem, Button, Card, CardBody, Pagination } from '@heroui/react';
-import { formatTHB } from '@expense-planner/shared';
-import type { Transaction } from '@expense-planner/shared';
+import { cashTransactions, formatTHB } from '@expense-planner/shared';
+import type { PaymentMethod, Transaction } from '@expense-planner/shared';
 import { formatFullDate, formatMonthYear, isoFromParts, monthMatrix, todayISO } from '@/lib/date';
-import { createTransaction, fetchTransactionRows, type TransactionRow } from '@/lib/finance-api';
+import { createTransaction, fetchPaymentMethods, fetchTransactionRows, type TransactionRow } from '@/lib/finance-api';
 import { notifyLoadFailed, notifySaved, notifySaveFailed } from '@/lib/toast';
 import { AddTransactionSheet, EditTransactionSheet } from '@/components/add-transaction-sheet';
+import { cardPaymentLabel, CardPaymentSheet } from '@/components/card-payment';
 import { SectionTabs } from '@/components/section-tabs';
-import { paymentSuffix, transactionSearchSuggestions } from '@/lib/finance';
+import { groupCardPayments, paymentSuffix, transactionSearchSuggestions, type CardPaymentGroup } from '@/lib/finance';
 import { displayName, t } from '@/i18n';
 
 type Filter = 'all' | 'expense' | 'income';
@@ -25,6 +26,8 @@ export default function TransactionsPage() {
   const today = todayISO();
   const [items, setItems] = useState<TransactionRow[]>([]);
   const [editing, setEditing] = useState<TransactionRow | null>(null);
+  const [openPayment, setOpenPayment] = useState<CardPaymentGroup<TransactionRow> | null>(null);
+  const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [year, setYear] = useState(() => Number(today.slice(0, 4)));
   const [month, setMonth] = useState(() => Number(today.slice(5, 7)));
@@ -44,13 +47,16 @@ export default function TransactionsPage() {
 
   useEffect(() => {
     void load().finally(() => setIsLoading(false));
+    fetchPaymentMethods()
+      .then(setMethods)
+      .catch((error: unknown) => notifyLoadFailed(t('วิธีจ่าย', 'payment methods'), error));
   }, []);
 
   async function addTransaction(tx: Transaction) {
     try {
       const created = await createTransaction(tx);
       setItems((current) => [{ ...created, version: 0, editable: true }, ...current]);
-      notifySaved(t('เพิ่มรายการแล้ว', 'Transaction added'), `${created.name} ${formatTHB(created.amountSatang)}`);
+      notifySaved(created.paymentKind === 'card' ? t('บันทึกแล้ว ดูได้ที่ "รายจ่ายที่จะถึง"', 'Saved. See it under Upcoming expenses') : t('เพิ่มรายการแล้ว', 'Transaction added'), `${created.name} ${formatTHB(created.amountSatang)}`);
       return true;
     } catch (error: unknown) {
       notifySaveFailed(error);
@@ -59,15 +65,18 @@ export default function TransactionsPage() {
     }
   }
 
+  // บัตรเครดิตขึ้นหน้านี้เมื่อชำระแล้ว ในวันที่ชำระ
+  const ledger = useMemo(() => cashTransactions(items), [items]);
+
   const byDate = useMemo(() => {
     const map = new Map<string, Transaction[]>();
-    for (const tx of items) {
+    for (const tx of ledger) {
       const list = map.get(tx.date);
       if (list) list.push(tx);
       else map.set(tx.date, [tx]);
     }
     return map;
-  }, [items]);
+  }, [ledger]);
 
   function moveMonth(delta: number) {
     const next = new Date(Date.UTC(year, month - 1 + delta, 1));
@@ -85,10 +94,10 @@ export default function TransactionsPage() {
 
   const periodItems = useMemo(
     () =>
-      items.filter(
+      ledger.filter(
         (tx) => tx.date.startsWith(monthPrefix) && (!selected || tx.date === selected),
       ),
-    [items, monthPrefix, selected],
+    [ledger, monthPrefix, selected],
   );
 
   const visible = useMemo(() => {
@@ -148,7 +157,7 @@ export default function TransactionsPage() {
       <div
         role="group"
         aria-label={t('กรองประเภทรายการ', 'Filter by type')}
-        className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4"
+        className="amount-cards grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4"
       >
         {([
           ['all', t('คงเหลือ', 'Net'), t('ดูทั้งหมด', 'Show all'), income - expense],
@@ -348,11 +357,21 @@ export default function TransactionsPage() {
             <section key={date}>
               <Card shadow="none" className={CARD}>
                 <CardBody className="divide-y divide-border p-0">
-                  <div className="flex items-center justify-between gap-3 bg-primary/20 px-4 py-3 text-sm text-ink lg:px-6">
-                    <h2 className="text-base text-ink">{formatFullDate(date)}</h2>
+                  <div className="card-heading flex items-center justify-between gap-3 px-4 py-3 text-sm lg:px-6">
+                    <h2 className="text-base">{formatFullDate(date)}</h2>
                     <span className="tabular-nums">{t('รวม', 'Total')} {formatTHB(list.reduce((sum, tx) => sum + tx.amountSatang, 0))}</span>
                   </div>
-                  {list.map((tx) => (
+                  {groupCardPayments(list, items).map((tx) => 'items' in tx ? (
+                    <button key={tx.id} type="button" onClick={() => setOpenPayment(tx)} className="flex min-h-11 w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10 lg:px-6">
+                      <span className="flex min-w-0 flex-col">
+                        <span className="break-words font-medium">{cardPaymentLabel(tx, methods)}</span>
+                        <span className="text-xs text-muted">{t(`${tx.items.length} รายการ · กดเพื่อดู`, `${tx.items.length} charges · View`)}</span>
+                      </span>
+                      <span className={`shrink-0 font-medium tabular-nums ${amountClass(tx.totalSatang)}`}>
+                        {formatTHB(tx.totalSatang)}
+                      </span>
+                    </button>
+                  ) : (
                     <button key={tx.id} type="button" onClick={() => setEditing(tx)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10 lg:px-6">
                       <span className="flex min-w-0 flex-col">
                         <span className="break-words font-medium">{tx.name}</span>
@@ -412,6 +431,7 @@ export default function TransactionsPage() {
         onSubmit={addTransaction}
       />
       <EditTransactionSheet transaction={editing} onClose={() => setEditing(null)} onChanged={() => void load()} />
+      <CardPaymentSheet payment={openPayment} methods={methods} onClose={() => setOpenPayment(null)} onChanged={() => void load()} />
     </div>
   );
 }

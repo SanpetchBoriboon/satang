@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DASHBOARD_LIST_LIMIT, dueItems, groupPaymentsByMonth } from '../src/lib/dashboard-lists';
+import { DASHBOARD_LIST_LIMIT, dueItems, groupPaymentsByMonth, hasBilledCardDue } from '../src/lib/dashboard-lists';
+import { groupCardPayments } from '../src/lib/finance';
 
 describe('dashboard payment history', () => {
   const payment = (id, paidAt, amountSatang) => ({ id, paidAt, amountSatang });
@@ -32,6 +33,29 @@ describe('dashboard payment history', () => {
   });
 });
 
+describe('card payment rows', () => {
+  it('collapses one payment into a single row with its full total even when only some charges matched', () => {
+    const charge = (id, cardPaymentId, amountSatang) => ({ id, cardPaymentId, amountSatang, date: '2026-12-10' });
+    const all = [charge('a', 'p', -100), charge('b', 'p', -200), { id: 'cash', amountSatang: -5, date: '2026-12-10' }];
+    expect(groupCardPayments([all[1], all[2]], all)).toEqual([
+      { id: 'p', date: '2026-12-10', totalSatang: -300, items: [all[0], all[1]] },
+      all[2],
+    ]);
+  });
+});
+
+describe('card bill dot', () => {
+  const methods = [{ id: 'card', name: 'บัตร', kind: 'card', bankCode: 'KBANK', statementDay: 20, dueDay: 28, paymentDeadlineDay: 10 }];
+  const charge = { id: 'c', date: '2026-12-10', amountSatang: -500, category: 'อาหาร', paymentKind: 'card', paymentMethodId: 'card', bankCode: 'KBANK' };
+
+  it('shows from the billing date, stays while overdue, and clears once paid', () => {
+    expect(hasBilledCardDue(methods, [charge], '2026-12-27')).toBe(false);
+    expect(hasBilledCardDue(methods, [charge], '2026-12-28')).toBe(true);
+    expect(hasBilledCardDue(methods, [charge], '2027-01-11')).toBe(true);
+    expect(hasBilledCardDue(methods, [{ ...charge, cardPaidDate: '2026-12-28', cardPaymentId: 'p' }], '2026-12-28')).toBe(false);
+  });
+});
+
 describe('dashboard payments due', () => {
   it('prioritizes overdue items and retains links to their source while excluding future and settled debts', () => {
     const debts = [
@@ -47,7 +71,7 @@ describe('dashboard payments due', () => {
     expect(dueItems(debts, recurring, methods, transactions, '2026-12-26')).toEqual([
       { id: 'recurring:overdue', name: 'Overdue', due: '2026-11-15', amountSatang: 200, href: '/transactions/recurring?month=2026-11' },
       { id: 'debt:later', name: 'Later', due: '2026-12-28', amountSatang: 300, href: '/transactions/debts' },
-      { id: 'card:card:2026-12-20', name: 'บิลบัตรเครดิต บัตร', due: '2026-12-28', amountSatang: 500, href: '/transactions/list' },
+      { id: 'card:card:2026-12-28', name: 'บิลบัตรเครดิต บัตร', due: '2026-12-28', amountSatang: 500, href: '/transactions/card-upcoming' },
     ]);
   });
 });

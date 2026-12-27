@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Card, CardBody } from '@heroui/react';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { FontSizeToggle } from '@/components/font-size-toggle';
 import { HealthCheck } from '@/components/health-check';
 import { FinanceManagement } from '@/components/finance-management';
 import { SessionControl } from '@/components/session-control';
@@ -54,6 +55,10 @@ export default function ProfilePage() {
             <div className="flex min-h-16 flex-1 items-center justify-between gap-3 px-4 py-2 lg:px-6">
               <span>{t('ธีม', 'Theme')}</span>
               <ThemeToggle />
+            </div>
+            <div className="flex min-h-16 flex-1 flex-col justify-center gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between lg:px-6">
+              <span>{t('ขนาดตัวอักษร', 'Font size')}</span>
+              <FontSizeToggle />
             </div>
             <div className="flex min-h-16 flex-1 items-center justify-between gap-3 px-4 py-2 lg:px-6">
               <span>{t('ภาษา', 'Language')}</span>

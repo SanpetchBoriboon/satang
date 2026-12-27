@@ -29,6 +29,8 @@ const errorMessages = (): Record<string, string> => ({
   'Subcategory not found': t('ไม่พบหมวดย่อยที่เลือก', 'The selected subcategory was not found'),
   'Payment method not found': t('ไม่พบวิธีจ่ายที่เลือก', 'The selected payment method was not found'),
   'Debt not found': t('ไม่พบหนี้ที่เลือก', 'The selected debt was not found'),
+  'Card charge is already paid': t('รายการบัตรนี้ชำระแล้ว กรุณายกเลิกการชำระก่อนแก้ไข', 'This card charge is already paid. Cancel the payment first'),
+  'Invalid payment date': t('วันที่ชำระต้องไม่ก่อนวันซื้อและไม่เกินวันนี้', 'The payment date cannot be before the purchase or after today'),
   'Finance data was already imported': t('บัญชีนี้นำเข้าข้อมูลแล้ว กรุณาโหลดหน้าใหม่', 'This account has already imported data. Please reload the page'),
   'Finance data already exists; import stopped': t('บัญชีนี้มีข้อมูลในระบบแล้ว กรุณาโหลดหน้าใหม่', 'This account already has data. Please reload the page'),
   'Duplicate import ID': t('ข้อมูลเดิมมีรหัสรายการซ้ำ', 'The old data has duplicate record IDs'),
@@ -64,6 +66,7 @@ const invalidResponse = () => new Error(t('ข้อมูลที่ได้�
 // other devices or browser tabs show up late -> query library if live sync is needed.
 const CACHE_MS = 10 * 60_000;
 const cache = new Map<string, { at: number; value: Promise<unknown> }>();
+export const FINANCE_CHANGED = 'finance-changed';
 
 export async function financeRequest(
   path: string,
@@ -87,7 +90,10 @@ export async function financeRequest(
       : t('การเชื่อมต่อขาดระหว่างบันทึก กรุณาตรวจสอบรายการก่อนลองใหม่', 'The connection dropped while saving. Check your records before trying again'));
   } finally {
     // A failed write may still have reached the server, so never keep earlier reads.
-    if (method !== 'GET') cache.clear();
+    if (method !== 'GET') {
+      cache.clear();
+      if (typeof window !== 'undefined') window.dispatchEvent(new Event(FINANCE_CHANGED));
+    }
   }
   if (!response.ok) throw new Error(failureMessage(response.status, await response.json().catch(() => null)));
   return response.json();
@@ -151,6 +157,11 @@ const transactionBody = ({ name, category, subcategory, date, amountSatang, paym
 export const updateTransaction = (transaction: Transaction, version: number) =>
   financeRequest(`transactions/${encodeURIComponent(transaction.id)}`, { method: 'PUT', body: transactionBody(transaction), version });
 export const deleteTransaction = (item: TransactionRow) => remove('transactions', item);
+export const payCardCharges = (charges: TransactionRow[], paidDate: string) => financeRequest('card-payments', {
+  method: 'POST', body: { paidDate, items: charges.map(({ id, version }) => ({ id, version })) },
+});
+export const cancelCardPayment = (cardPaymentId: string) =>
+  financeRequest(`card-payments/${encodeURIComponent(cardPaymentId)}`, { method: 'DELETE' });
 export async function createTransaction(transaction: Transaction) {
   return parse<Transaction>(TransactionSchema, await financeRequest('transactions', {
     method: 'POST', body: transactionBody(transaction),

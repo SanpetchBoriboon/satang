@@ -24,7 +24,7 @@ import { RecurringItemController } from './recurring-item/recurring-item.control
 import { RecurringItemService } from './recurring-item/recurring-item.service';
 import { StatementController } from './statement/statement.controller';
 import { StatementService } from './statement/statement.service';
-import { TransactionController } from './transaction/transaction.controller';
+import { CardPaymentController, TransactionController } from './transaction/transaction.controller';
 import { TransactionService } from './transaction/transaction.service';
 import {
   BudgetMongoSchema,
@@ -54,7 +54,7 @@ import {
     { name: 'InvestmentPlan', schema: InvestmentPlanMongoSchema },
     { name: 'PaymentRecord', schema: PaymentRecordMongoSchema },
   ])],
-  controllers: [BankController, BudgetController, BudgetCycleController, CategoryController, DebtController, FinanceImportController, InvestmentPlanController, PaymentMethodController, PaymentRecordController, ProfileSettingsController, RecurringItemController, StatementController, TransactionController],
+  controllers: [BankController, CardPaymentController, BudgetController, BudgetCycleController, CategoryController, DebtController, FinanceImportController, InvestmentPlanController, PaymentMethodController, PaymentRecordController, ProfileSettingsController, RecurringItemController, StatementController, TransactionController],
   providers: [FinanceWriteService, FinanceImportService, BudgetService, BudgetCycleService, CategoryService, DebtService, InvestmentPlanService, PaymentMethodService, ProfileSettingsService, RecurringItemService, StatementService, TransactionService],
   exports: [MongooseModule],
 })

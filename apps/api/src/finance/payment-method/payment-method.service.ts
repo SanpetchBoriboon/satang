@@ -7,7 +7,7 @@ import { Model } from 'mongoose';
 import { FinanceWriteService } from '../common/finance-write.service';
 import { expectedVersion, handleWriteError, parseInput, type Owned } from '../common/finance-utils';
 
-const inputFields = ['name', 'detail', 'kind', 'bankCode', 'statementDay', 'dueDay'];
+const inputFields = ['name', 'detail', 'kind', 'bankCode', 'statementDay', 'dueDay', 'paymentDeadlineDay'];
 
 export function validatePaymentFields(data: PaymentMethod): void {
   for (const value of [data.name, data.detail ?? '', data.bankCode ?? '']) {
@@ -59,7 +59,7 @@ export class PaymentMethodService implements OnModuleInit {
         if (record.__v !== version) throw new ConflictException('Record changed; reload and try again');
         record.set({
           name: data.name, detail: data.detail, kind: data.kind, bankCode: data.bankCode,
-          statementDay: data.statementDay, dueDay: data.dueDay,
+          statementDay: data.statementDay, dueDay: data.dueDay, paymentDeadlineDay: data.paymentDeadlineDay,
         });
         await record.save({ session });
         return { data: PaymentMethodSchema.parse(record.toObject()), version: record.__v };

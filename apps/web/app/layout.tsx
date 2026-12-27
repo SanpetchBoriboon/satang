@@ -26,11 +26,11 @@ export const viewport: Viewport = {
 };
 
 // ponytail: inline theme init -> move to a cookie-based server read if the flash ever shows up
-const THEME_INIT = `try{if(localStorage.getItem('theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}`;
+const THEME_INIT = `try{if(localStorage.getItem('theme')==='dark')document.documentElement.classList.add('dark');var f=localStorage.getItem('font-size');if(f)document.documentElement.dataset.font=f}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    // suppressHydrationWarning: THEME_INIT adds class="dark" to <html> before React hydrates,
+    // suppressHydrationWarning: THEME_INIT adds class="dark" / data-font to <html> before React hydrates,
     // so this element's attributes are expected to differ from the server output by design.
     <html lang="th" className={appFont.variable} suppressHydrationWarning>
       <body className="bg-canvas font-sans text-ink antialiased">

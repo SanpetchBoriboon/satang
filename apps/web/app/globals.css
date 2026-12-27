@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer components {
+  .card-heading {
+    @apply bg-ink text-canvas dark:bg-primary/20 dark:text-ink;
+  }
+}
+
 :root {
   color-scheme: light;
   --canvas: 255 255 255;
@@ -139,7 +145,43 @@ body {
   input,
   select,
   textarea {
-    font-size: 16px !important;
+    font-size: max(16px, 1rem) !important;
+  }
+}
+
+/* ขนาดตัวอักษรที่เลือกในโปรไฟล์: ทั้งแอปใช้ rem จึงปรับที่ root จุดเดียว เป็น % เพื่อยังเคารพค่าของเบราว์เซอร์ */
+html[data-font='small'] {
+  font-size: 87.5%;
+}
+
+html[data-font='large'] {
+  font-size: 112.5%;
+}
+
+html[data-font='xlarge'] {
+  font-size: 125%;
+}
+
+/* ขนาด "เล็ก" ต้องไม่ย่อเป้ากดให้ต่ำกว่า 44px */
+html[data-font='small'] .min-h-11,
+html[data-font='small'] :is(button, a):is(.h-10, .h-11, .h-12) {
+  min-height: 44px;
+}
+
+html[data-font='small'] .size-11 {
+  width: 44px;
+  height: 44px;
+}
+
+/* จอมือถือ + ตัวใหญ่: แท็บเรียง 2×2 และการ์ดยอดเงินเต็มแถว ตัวเลขจะได้ไม่ถูกหักกลาง */
+@media (max-width: 639px) {
+  html:is([data-font='large'], [data-font='xlarge']) .section-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  html:is([data-font='large'], [data-font='xlarge']) .amount-cards > * {
+    grid-column: 1 / -1;
   }
 }
 

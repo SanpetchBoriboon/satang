@@ -38,7 +38,7 @@ export function PaymentHistory({ payments, isLoading, error, preview = false }: 
     <>
       <Card shadow="none" className="rounded-[1.5rem] border border-border bg-surface shadow-[0_8px_30px_-20px_rgba(39,56,43,0.2)]">
         {preview && (isLoading || error || groups.length === 0) && (
-          <CardHeader className="bg-primary/20 px-5 py-3">
+          <CardHeader className="card-heading px-5 py-3">
             <h2 className="text-sm font-semibold">{messages.dashboard.paymentHistory}</h2>
           </CardHeader>
         )}
@@ -51,7 +51,7 @@ export function PaymentHistory({ payments, isLoading, error, preview = false }: 
             <p className="px-5 py-3 text-sm text-muted">{messages.dashboard.noPaymentHistory}</p>
           ) : groups.map(([month, group], index) => (
             <div key={month} className="flex flex-col divide-y divide-border">
-              <div className="flex items-center justify-between gap-3 bg-primary/20 px-5 py-3">
+              <div className="card-heading flex items-center justify-between gap-3 px-5 py-3">
                 {preview && index === 0 ? (
                   <h2 className="min-w-0 text-sm font-semibold">{messages.dashboard.paymentHistory}</h2>
                 ) : (

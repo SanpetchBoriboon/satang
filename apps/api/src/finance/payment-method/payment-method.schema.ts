@@ -16,4 +16,5 @@ export const PaymentMethodMongoSchema = financeSchema({
   bankCode: String,
   statementDay: Number,
   dueDay: Number,
+  paymentDeadlineDay: Number,
 }, PaymentMethodSchema);

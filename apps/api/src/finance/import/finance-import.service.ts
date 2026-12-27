@@ -16,7 +16,7 @@ import { validatePaymentFields } from '../payment-method/payment-method.service'
 
 const fields = {
   categories: ['id', 'name', 'kind', 'parent'],
-  paymentMethods: ['id', 'name', 'detail', 'kind', 'bankCode'],
+  paymentMethods: ['id', 'name', 'detail', 'kind', 'bankCode', 'statementDay', 'dueDay', 'paymentDeadlineDay'],
   transactions: ['id', 'name', 'category', 'subcategory', 'date', 'amountSatang', 'investmentPlanId'],
   budgets: ['category', 'limitSatang'],
   recurringItems: ['id', 'name', 'amountSatang', 'cycle', 'category', 'nextDueDate', 'lastPaidDate', 'paymentMethodId', 'autoPay'],

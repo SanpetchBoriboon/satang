@@ -24,7 +24,7 @@ export function DuePayments({ items, today, isLoading, error, preview = false }:
   return (
     <>
       <Card shadow="none" className="flex-1 rounded-[1.5rem] border border-border bg-surface shadow-[0_8px_30px_-20px_rgba(39,56,43,0.2)]">
-        <CardHeader className="bg-primary/20 px-5 py-3">
+        <CardHeader className="card-heading px-5 py-3">
           <h2 className="text-sm font-semibold">{messages.dashboard.upcoming}</h2>
         </CardHeader>
         <CardBody className="divide-y divide-border p-0">
@@ -77,7 +77,7 @@ export function DuePayments({ items, today, isLoading, error, preview = false }:
           </ModalBody>
           <ModalFooter>
             <Button className="min-h-11" variant="light" onPress={() => setSelected(null)}>{messages.common.close}</Button>
-            {selected && <Button as={Link} href={selected.href} color="primary" className="min-h-11">{selected.id.startsWith('card:') ? t('ดูรายการ', 'View transactions') : t('ไปหน้าชำระ', 'Go to pay')}</Button>}
+            {selected && <Button as={Link} href={selected.href} color="primary" className="min-h-11">{t('ไปหน้าชำระ', 'Go to pay')}</Button>}
           </ModalFooter>
         </ModalContent>
       </Modal>

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { APP_NAME } from '@expense-planner/shared';
+import { CardDueDot } from '@/components/card-due-dot';
 import { SessionControl } from '@/components/session-control';
 import { t } from '@/i18n';
 import { messages } from '@/i18n/messages';
@@ -58,17 +59,20 @@ export function BottomNav() {
                     : 'text-muted lg:hover:bg-[#f1f5f0] lg:hover:text-[#213f2c] lg:dark:hover:bg-[#29392d] lg:dark:hover:text-[#e7f2e7]'
                 }`}
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="size-5"
-                >
-                  <path d={item.icon} />
-                </svg>
+                <span className="relative">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="block size-5"
+                  >
+                    <path d={item.icon} />
+                  </svg>
+                  {item.href === '/transactions/list' && <CardDueDot className="absolute -right-1 -top-0.5" />}
+                </span>
                 {item.label}
               </Link>
             </li>

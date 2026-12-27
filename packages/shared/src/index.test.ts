@@ -7,7 +7,9 @@ import {
   calculateDebtPaymentFromBalance,
   calculateInvestmentSummary,
   calculateLoanPlan,
-  cardBillsDue,
+  cardBills,
+  cashTransactions,
+  nextCardBillingDate,
   paymentOf,
   CategorySchema,
   DebtSchema,
@@ -31,6 +33,27 @@ import {
   THAI_BANKS,
   TransactionSchema,
 } from './index';
+
+describe('next card billing date', () => {
+  it('uses the first billing day strictly after the purchase date', () => {
+    expect(nextCardBillingDate('2026-12-26', 5)).toBe('2027-01-05');
+    expect(nextCardBillingDate('2026-12-04', 5)).toBe('2026-12-05');
+    expect(nextCardBillingDate('2026-12-05', 5)).toBe('2027-01-05');
+  });
+
+  it('clamps short months without shifting the following billing day', () => {
+    expect(nextCardBillingDate('2026-01-31', 31)).toBe('2026-02-28');
+    expect(nextCardBillingDate('2026-02-28', 31)).toBe('2026-03-31');
+    expect(nextCardBillingDate('2028-02-28', 31)).toBe('2028-02-29');
+  });
+
+  it('rejects invalid dates, days and dates beyond the supported range', () => {
+    expect(() => nextCardBillingDate('2026-02-30', 5)).toThrow(RangeError);
+    expect(() => nextCardBillingDate('2026-01-01', 0)).toThrow(RangeError);
+    expect(() => nextCardBillingDate('2026-01-01', 1.5)).toThrow(RangeError);
+    expect(() => nextCardBillingDate('9999-12-31', 31)).toThrow(RangeError);
+  });
+});
 
 describe('salary budget periods', () => {
   it('extends the current period to the next new payday without changing earlier periods', () => {
@@ -187,37 +210,79 @@ describe('credit card bills', () => {
     paymentKind: 'card' as const, bankCode: 'KBANK', paymentMethodId,
   });
 
-  it('bills the cycle ending on the statement day on the next due day', () => {
-    const charges = [charge('2026-11-25', 1), charge('2026-11-26', 100, 'card'), charge('2026-12-25', 200), charge('2026-12-26', 400)];
-    expect(cardBillsDue([card], charges, '2027-01-02')).toEqual([
-      { method: card, closingDate: '2026-12-25', dueDate: '2027-01-10', amountSatang: 300 },
-    ]);
-    expect(cardBillsDue([card], charges, '2027-01-11')).toEqual([]);
-    expect(cardBillsDue([card], charges, '2026-12-26')).toEqual([]);
-  });
-
-  it('clamps days to short months', () => {
-    const endOfMonth = { ...card, statementDay: 31, dueDay: 31 };
-    expect(cardBillsDue([endOfMonth], [charge('2027-01-31', 100)], '2027-02-01')).toEqual([
-      { method: endOfMonth, closingDate: '2027-01-31', dueDate: '2027-02-28', amountSatang: 100 },
-    ]);
-  });
-
-  it('does not guess between two cards of one bank', () => {
+  it('groups unpaid charges by the first billing day after the purchase, never guessing the card', () => {
     const other = { ...card, id: 'other' };
-    const bills = cardBillsDue([card, other], [charge('2026-12-01', 100), charge('2026-12-02', 200, 'other')], '2027-01-02');
-    expect(bills.map((bill) => [bill.method.id, bill.amountSatang])).toEqual([['other', 200]]);
+    const paid = { ...charge('2026-12-02', 50, 'card'), cardPaidDate: '2026-12-10', cardPaymentId: 'p' };
+    const charges = [
+      charge('2026-12-09', 100, 'card'), charge('2026-12-10', 200, 'card'), charge('2027-01-09', 400, 'card'),
+      charge('2026-12-03', 500, 'other'), charge('2026-12-04', 600), charge('2026-12-05', 700, 'deleted'), paid,
+    ];
+    const result = cardBills([card, other], charges, [], '2027-01-20');
+    expect(result.cards[0].bills.map((bill) => [bill.billingDate, bill.dueDate, bill.totalSatang])).toEqual([
+      ['2026-12-10', '2026-12-10', 100],
+      ['2027-01-10', '2027-01-10', 600],
+    ]);
+    expect(result.cards[1].bills.map((bill) => bill.totalSatang)).toEqual([500]);
+    expect(result.unassigned.map((item) => item.id)).toEqual([charges[4].id, charges[5].id]);
+  });
+
+  it('sets the due date on the first deadline day from billing, clamped in short months', () => {
+    const due = (method: typeof card & { paymentDeadlineDay?: number }, date: string) =>
+      cardBills([method], [charge(date, 1, 'card')], [], date).cards[0].bills[0];
+    expect(due({ ...card, dueDay: 28, paymentDeadlineDay: 5 }, '2026-12-01')).toMatchObject({ billingDate: '2026-12-28', dueDate: '2027-01-05' });
+    expect(due({ ...card, dueDay: 25, paymentDeadlineDay: 25 }, '2026-12-01')).toMatchObject({ billingDate: '2026-12-25', dueDate: '2026-12-25' });
+    expect(due({ ...card, dueDay: 31, paymentDeadlineDay: 30 }, '2027-02-01')).toMatchObject({ billingDate: '2027-02-28', dueDate: '2027-02-28' });
+  });
+
+  it('keeps charges payable on a card without billing days', () => {
+    const unset = { ...card, statementDay: undefined, dueDay: undefined };
+    const [bill] = cardBills([unset], [charge('2026-12-01', 100, 'card')], [], '2026-12-02').cards[0].bills;
+    expect(bill).toMatchObject({ billingDate: undefined, dueDate: undefined, totalSatang: 100 });
+  });
+
+  it('projects recurring occurrences up to the next bill separately from payable bills', () => {
+    const item = (id: string, nextDueDate: string, autoPay: boolean) =>
+      ({ id, name: id, amountSatang: 300, cycle: 'monthly' as const, nextDueDate, paymentMethodId: 'card', autoPay });
+    const result = cardBills([card], [], [
+      item('manual-overdue', '2026-11-28', false), item('auto', '2027-01-09', true), item('later', '2027-01-10', false),
+    ], '2026-12-20').cards[0];
+    expect(result.bills).toEqual([]);
+    expect(result.projected.map((entry) => [entry.id, entry.date, entry.billingDate])).toEqual([
+      ['manual-overdue', '2026-11-28', '2027-01-10'],
+      ['manual-overdue', '2026-12-28', '2027-01-10'],
+      ['auto', '2027-01-09', '2027-01-10'],
+    ]);
+  });
+
+  it('counts card charges as money out only once paid, on the payment date', () => {
+    const paid = { ...charge('2026-12-02', 50, 'card'), cardPaidDate: '2027-01-10', cardPaymentId: 'p' };
+    const cash = { ...charge('2026-12-03', 70), paymentKind: 'cash' as const, bankCode: undefined };
+    expect(cashTransactions([paid, charge('2026-12-04', 80, 'card'), cash]).map((item) => [item.date, item.amountSatang]))
+      .toEqual([['2027-01-10', -50], ['2026-12-03', -70]]);
+  });
+
+  it('rejects bill totals outside the exact satang range', () => {
+    expect(() => cardBills([card], [
+      charge('2026-12-01', Number.MAX_SAFE_INTEGER, 'card'),
+      charge('2026-12-02', 1, 'card'),
+    ], [], '2026-12-20')).toThrow(RangeError);
   });
 
   it('keeps statement and due days together on credit cards only', () => {
     expect(PaymentMethodSchema.safeParse(card).success).toBe(true);
     expect(PaymentMethodSchema.safeParse({ ...card, dueDay: undefined }).success).toBe(false);
     expect(PaymentMethodSchema.safeParse({ ...card, kind: 'account' }).success).toBe(false);
+    expect(PaymentMethodSchema.safeParse({ ...card, paymentDeadlineDay: 5 }).success).toBe(true);
+    expect(PaymentMethodSchema.safeParse({ ...card, paymentDeadlineDay: 32 }).success).toBe(false);
+    expect(PaymentMethodSchema.safeParse({ ...card, statementDay: undefined, dueDay: undefined, paymentDeadlineDay: 5 }).success).toBe(false);
   });
 
   it('rejects payment details that do not fit the payment kind', () => {
     const base = charge('2026-12-01', 100, 'card');
     expect(TransactionSchema.safeParse(base).success).toBe(true);
+    expect(TransactionSchema.safeParse({ ...base, cardPaidDate: '2026-12-02', cardPaymentId: 'p' }).success).toBe(true);
+    expect(TransactionSchema.safeParse({ ...base, cardPaidDate: '2026-12-02' }).success).toBe(false);
+    expect(TransactionSchema.safeParse({ ...base, paymentKind: 'cash', bankCode: undefined, cardPaidDate: '2026-12-02', cardPaymentId: 'p' }).success).toBe(false);
     expect(TransactionSchema.safeParse({ ...base, paymentKind: 'cash' }).success).toBe(false);
     expect(TransactionSchema.safeParse({ ...base, paymentKind: undefined, bankCode: undefined }).success).toBe(false);
     expect(TransactionSchema.safeParse({ ...base, amountSatang: 100 }).success).toBe(false);
